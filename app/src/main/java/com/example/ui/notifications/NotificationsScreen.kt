@@ -201,12 +201,20 @@ fun NotificationsScreen(
                                 )
                                 Spacer(modifier = Modifier.width(12.dp))
                                 Column(modifier = Modifier.weight(1f)) {
-                                    val isNetworkNotification = notif.type.equals("follow", ignoreCase = true)
+                                    val displayTitle = when (notif.type.lowercase()) {
+                                        "follow", "new_follower" -> "New connection"
+                                        "new_message" -> "New message"
+                                        "post_like" -> "New like"
+                                        "post_comment" -> "New comment"
+                                        "community_post", "community_update" -> "Community update"
+                                        "safety" -> "Account update"
+                                        else -> notif.title.ifBlank { notif.type.replaceFirstChar { it.uppercase() } }
+                                    }
                                     Text(
-                                        text = if (isNetworkNotification) "New network connection" else notif.title.ifBlank { notif.type.replaceFirstChar { it.uppercase() } },
+                                        text = displayTitle,
                                         style = MaterialTheme.typography.titleSmall,
                                     )
-                                    val visibleBody = if (isNetworkNotification) "Connected with your Skillect profile." else notif.body
+                                    val visibleBody = notif.body
                                     if (visibleBody.isNotBlank()) {
                                         Text(
                                             text = visibleBody,
