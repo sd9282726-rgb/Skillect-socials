@@ -1017,20 +1017,15 @@ class SkillectRepository(
 
     suspend fun fetchNetworkProfiles(userId: String, followers: Boolean): Result<List<ProfileDto>> = guardConfigured {
         if (userId.isBlank()) return@guardConfigured Result.success(emptyList())
-        val follows = if (followers) {
-            postgrestApi.getFollows(followingIdEq = "eq." + userId, limit = 1000)
-        } else {
-            postgrestApi.getFollows(followerIdEq = "eq." + userId, limit = 1000)
+        val response = postgrestApi.getProfileNetwork(
+            mapOf("p_user_id" to userId, "p_followers" to followers),
+        )
+        if (!response.isSuccessful) {
+            return@guardConfigured Result.failure(IllegalStateException("We couldn’t load this network right now. Please try again."))
         }
-        if (!follows.isSuccessful) return@guardConfigured Result.failure(IllegalStateException(follows.parseError()))
-        val ids = follows.body().orEmpty().map { if (followers) it.followerId else it.followingId }.distinct()
-        if (ids.isEmpty()) return@guardConfigured Result.success(emptyList())
-        val profiles = postgrestApi.getProfiles(idFilter = "in.(" + ids.joinToString(",") + ")", limit = ids.size.coerceAtMost(1000))
-        if (!profiles.isSuccessful) return@guardConfigured Result.failure(IllegalStateException(profiles.parseError()))
-        val profileRows = profiles.body().orEmpty()
-        profileRows.forEach { profile -> profileByIdCache[profile.id] = profile }
-        val byId = profileRows.associateBy { it.id }
-        Result.success(ids.mapNotNull(byId::get))
+        val profiles = response.body().orEmpty()
+        profiles.forEach { profile -> profileByIdCache[profile.id] = profile }
+        Result.success(profiles)
     }
 
     suspend fun muteUser(targetUserId: String): Result<Unit> = guardConfigured {
