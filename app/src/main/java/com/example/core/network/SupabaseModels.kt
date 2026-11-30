@@ -106,6 +106,14 @@ data class ProfileDto(
 }
 
 @JsonClass(generateAdapter = true)
+data class ProfileCountsDto(
+    @Json(name = "posts_count") val postsCount: Int = 0,
+    @Json(name = "followers_count") val followersCount: Int = 0,
+    @Json(name = "following_count") val followingCount: Int = 0,
+    @Json(name = "is_following") val isFollowing: Boolean = false,
+)
+
+@JsonClass(generateAdapter = true)
 data class ModerationGatewayResponse(
     val status: String = "",
     @Json(name = "profile_saved") val profileSaved: Boolean? = null,
@@ -113,6 +121,10 @@ data class ModerationGatewayResponse(
     @Json(name = "post_id") val postId: String? = null,
     @Json(name = "comment_id") val commentId: String? = null,
     @Json(name = "message_id") val messageId: String? = null,
+    @Json(name = "author_id") val authorId: String? = null,
+    @Json(name = "parent_id") val parentId: String? = null,
+    @Json(name = "moderation_status") val moderationStatus: String? = null,
+    val author: ProfileDto? = null,
     @Json(name = "conversation_id") val conversationId: String? = null,
     @Json(name = "sender_id") val senderId: String? = null,
     val content: String? = null,
