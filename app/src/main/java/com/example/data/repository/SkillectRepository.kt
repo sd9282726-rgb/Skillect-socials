@@ -433,7 +433,7 @@ class SkillectRepository(
             return@guardConfigured Result.failure(IllegalStateException(moderated.parseError()))
         }
         if (moderated.body()?.profileSaved != true) {
-            return@guardConfigured Result.failure(IllegalStateException("Profile save could not be confirmed by Skillect safety screening."))
+            return@guardConfigured Result.failure(IllegalStateException("We couldn’t save your profile. Please try again."))
         }
 
         // The first moderation-gateway request already persists all profile fields.
@@ -443,7 +443,7 @@ class SkillectRepository(
             return@guardConfigured Result.failure(IllegalStateException(savedResponse.parseError()))
         }
         val saved = savedResponse.body()?.firstOrNull()
-            ?: return@guardConfigured Result.failure(IllegalStateException("Profile save returned no profile."))
+            ?: return@guardConfigured Result.failure(IllegalStateException("We couldn’t finish saving your profile. Please try again."))
         Result.success(saved)
     }
 
@@ -504,12 +504,12 @@ class SkillectRepository(
         val moderated = postgrestApi.moderateText(body)
         if (!moderated.isSuccessful) return@guardConfigured Result.failure(IllegalStateException(moderated.parseError()))
         if (moderated.body()?.profileSaved != true) {
-            return@guardConfigured Result.failure(IllegalStateException("Profile update could not be confirmed by Skillect safety screening."))
+            return@guardConfigured Result.failure(IllegalStateException("We couldn’t update your profile. Please try again."))
         }
         val savedResponse = postgrestApi.getProfiles(idFilter = "eq.$uid", limit = 1)
         if (!savedResponse.isSuccessful) return@guardConfigured Result.failure(IllegalStateException(savedResponse.parseError()))
         val saved = savedResponse.body()?.firstOrNull()
-            ?: return@guardConfigured Result.failure(IllegalStateException("Profile update returned no profile."))
+            ?: return@guardConfigured Result.failure(IllegalStateException("We couldn’t finish updating your profile. Please try again."))
 
         val unpersistedFields = sanitized.keys.filter { key ->
             val expected = sanitized[key]
@@ -688,7 +688,7 @@ class SkillectRepository(
         }
         val cleanLink = request.linkUrl?.trim()?.takeIf { it.isNotBlank() }
         if (cleanLink != null && !AppConfig.isValidHttpUrl(cleanLink)) {
-            return@guardConfigured Result.failure(IllegalArgumentException("Attached link must be a valid http:// or https:// URL."))
+            return@guardConfigured Result.failure(IllegalArgumentException("Please enter a valid website link."))
         }
         val cleanPollOptions = pollOptionTexts.map { it.trim() }.filter { it.isNotBlank() }
         if (request.postType == "poll" && cleanPollOptions.size < 2) {
@@ -723,11 +723,11 @@ class SkillectRepository(
         val moderated = postgrestApi.moderateText(body)
         if (!moderated.isSuccessful) return@guardConfigured Result.failure(IllegalStateException(moderated.parseError()))
         val createdId = moderated.body()?.id ?: moderated.body()?.postId
-            ?: return@guardConfigured Result.failure(IllegalStateException("Post could not be confirmed by Skillect safety screening."))
+            ?: return@guardConfigured Result.failure(IllegalStateException("Your post couldn’t be published. Please try again."))
         val postResponse = postgrestApi.getPosts(idFilter = "eq.$createdId", limit = 1)
         if (!postResponse.isSuccessful) return@guardConfigured Result.failure(IllegalStateException(postResponse.parseError()))
         val created = postResponse.body()?.firstOrNull()?.normalizedForUi()
-            ?: return@guardConfigured Result.failure(IllegalStateException("Published post could not be loaded."))
+            ?: return@guardConfigured Result.failure(IllegalStateException("Your post couldn’t be shown. Please refresh and try again."))
         if (cleanPollOptions.isNotEmpty()) {
             val rows = cleanPollOptions.mapIndexed { idx, option ->
                 mapOf("post_id" to created.id, "option_text" to option.take(120), "sort_order" to idx)
@@ -777,7 +777,7 @@ class SkillectRepository(
         )
         if (!resp.isSuccessful) return@guardConfigured Result.failure(IllegalStateException(resp.parseError()))
         val updated = resp.body()?.firstOrNull()?.normalizedForUi()
-            ?: return@guardConfigured Result.failure(IllegalStateException("Update returned empty body"))
+            ?: return@guardConfigured Result.failure(IllegalStateException("Your post couldn’t be updated. Please try again."))
         Result.success(updated)
     }
 
@@ -826,10 +826,10 @@ class SkillectRepository(
             )
             if (!moderated.isSuccessful) return@guardConfigured Result.failure(IllegalStateException(moderated.parseError()))
             val commentId = moderated.body()?.commentId ?: moderated.body()?.id
-                ?: return@guardConfigured Result.failure(IllegalStateException("Comment could not be confirmed by Skillect safety screening."))
+                ?: return@guardConfigured Result.failure(IllegalStateException("Your comment couldn’t be posted. Please try again."))
             val saved = postgrestApi.getComments(postIdEq = "eq.$postId", idEq = "eq.$commentId")
             if (!saved.isSuccessful) return@guardConfigured Result.failure(IllegalStateException(saved.parseError()))
-            Result.success(saved.body()?.firstOrNull() ?: return@guardConfigured Result.failure(IllegalStateException("Comment was saved but could not be loaded.")))
+            Result.success(saved.body()?.firstOrNull() ?: return@guardConfigured Result.failure(IllegalStateException("Your comment couldn’t be shown. Please refresh and try again.")))
         }
 
     suspend fun fetchActiveStories(): Result<List<StoryDto>> = guardConfigured {
@@ -885,9 +885,9 @@ class SkillectRepository(
         val resp = postgrestApi.createStory(CreateStoryRequest(uid, mediaUrl, mediaType, caption.trim().take(280)))
         if (!resp.isSuccessful) return@guardConfigured Result.failure(IllegalStateException(resp.parseError()))
         val created = resp.body()?.firstOrNull()
-            ?: return@guardConfigured Result.failure(IllegalStateException("Memory was uploaded but the saved item could not be loaded."))
+            ?: return@guardConfigured Result.failure(IllegalStateException("We couldn’t save your Memory. Please try again."))
         val signed = createSignedStory(created)
-            ?: return@guardConfigured Result.failure(IllegalStateException("Memory was saved, but its private media link could not be prepared."))
+            ?: return@guardConfigured Result.failure(IllegalStateException("We couldn’t make your Memory available. Please try again."))
         Result.success(signed)
     }
 
@@ -922,7 +922,7 @@ class SkillectRepository(
             val followerRows = postgrestApi.getFollows(followingIdEq = "eq.$userId")
             val followingRows = postgrestApi.getFollows(followerIdEq = "eq.$userId")
             if (!followerRows.isSuccessful || !followingRows.isSuccessful) {
-                return@guardConfigured Result.failure(IllegalStateException("Could not load network counts."))
+                return@guardConfigured Result.failure(IllegalStateException("We couldn’t load your connections right now. Please try again."))
             }
             return@guardConfigured Result.success(followerRows.body().orEmpty().size to followingRows.body().orEmpty().size)
         }
@@ -933,7 +933,7 @@ class SkillectRepository(
         val response = postgrestApi.countPostsByAuthor(authorIdEq = "eq.$userId")
         if (!response.isSuccessful) return@guardConfigured Result.failure(IllegalStateException(response.parseError()))
         val count = response.headers()["Content-Range"]?.substringAfterLast("/")?.toIntOrNull()
-            ?: return@guardConfigured Result.failure(IllegalStateException("Post count was not returned."))
+            ?: return@guardConfigured Result.failure(IllegalStateException("We couldn’t load this profile’s post count."))
         Result.success(count)
     }
 
@@ -1336,7 +1336,7 @@ class SkillectRepository(
             val clean = content.trim()
             if (clean.isBlank()) return@guardConfigured Result.failure(IllegalArgumentException("Message content is required."))
             if (!mediaUrl.isNullOrBlank()) {
-                return@guardConfigured Result.failure(IllegalArgumentException("Media attachments are not enabled for private messages yet."))
+                return@guardConfigured Result.failure(IllegalArgumentException("Photos and videos aren’t available in private messages yet."))
             }
             val moderated = postgrestApi.moderateText(
                 mapOf(
