@@ -57,6 +57,10 @@ fun NotificationsScreen(
     onRequireAuth: (createAccount: Boolean, reason: String) -> Unit = { _, _ -> },
     modifier: Modifier = Modifier,
 ) {
+    LaunchedEffect(currentUserId) {
+        if (currentUserId.isNotBlank()) viewModel.refreshNotifications()
+    }
+
     Box(
         modifier = modifier
             .fillMaxSize()
