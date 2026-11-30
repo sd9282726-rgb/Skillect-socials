@@ -570,23 +570,20 @@ class SkillectRepository(
             if (tab == FeedTab.FOLLOWING && session.userId.isBlank()) {
                 return@guardConfigured Result.success(emptyList())
             }
-            val order = when (tab) {
-                FeedTab.FOLLOWING -> "created_at.desc"
-                FeedTab.RECOMMENDED -> "likes_count.desc,created_at.desc"
-                FeedTab.DISCOVER -> "created_at.desc"
-            }
-            val authorFilter = if (tab == FeedTab.FOLLOWING && session.userId.isNotBlank()) {
-                val followingIds = getFollowingIds(session.userId).getOrDefault(emptyList()) + session.userId
-                "in.(${followingIds.joinToString(",")})"
+            val resp = if (tab == FeedTab.FOLLOWING) {
+                // One database-side query replaces the old sequential
+                // "load followed IDs, then load posts" round trip.
+                postgrestApi.getFollowingFeed(
+                    mapOf("p_limit" to limit, "p_offset" to offset),
+                )
             } else {
-                null
+                val order = if (tab == FeedTab.RECOMMENDED) {
+                    "likes_count.desc,created_at.desc"
+                } else {
+                    "created_at.desc"
+                }
+                postgrestApi.getPosts(order = order, limit = limit, offset = offset)
             }
-            val resp = postgrestApi.getPosts(
-                authorIdFilter = authorFilter,
-                order = order,
-                limit = limit,
-                offset = offset,
-            )
             if (!resp.isSuccessful) return@guardConfigured Result.failure(IllegalStateException(resp.parseError()))
             val posts = resp.body().orEmpty().map { it.normalizedForUi() }
             posts.mapNotNull { it.author }.forEach { author -> profileByIdCache[author.id] = author }
