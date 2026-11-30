@@ -1335,6 +1335,44 @@ class SkillectRepository(
             )
         }
 
+    suspend fun fetchNotificationPreferences(): Result<UserPreferences> = guardConfigured {
+        val uid = requireUserId("load notification preferences")
+            ?: return@guardConfigured Result.failure(AuthenticationRequiredException("load notification preferences"))
+        val response = postgrestApi.getMyNotificationPreferences("eq.$uid")
+        if (!response.isSuccessful) {
+            return@guardConfigured Result.failure(IllegalStateException(response.parseError()))
+        }
+        val row = response.body().orEmpty().firstOrNull().orEmpty()
+        Result.success(
+            UserPreferences(
+                pushLikes = row["notify_likes"] ?: true,
+                pushComments = row["notify_comments"] ?: true,
+                pushMessages = row["notify_messages"] ?: true,
+                pushCommunities = row["notify_community_updates"] ?: true,
+            ),
+        )
+    }
+
+    suspend fun updateNotificationPreferences(
+        likes: Boolean,
+        comments: Boolean,
+        messages: Boolean,
+        communities: Boolean,
+    ): Result<Unit> = guardConfigured {
+        requireUserId("update notification preferences")
+            ?: return@guardConfigured Result.failure(AuthenticationRequiredException("update notification preferences"))
+        val response = postgrestApi.upsertMyNotificationPreferences(
+            mapOf(
+                "p_notify_likes" to likes,
+                "p_notify_comments" to comments,
+                "p_notify_messages" to messages,
+                "p_notify_community_updates" to communities,
+            ),
+        )
+        if (response.isSuccessful) Result.success(Unit)
+        else Result.failure(IllegalStateException(response.parseError()))
+    }
+
     suspend fun fetchNotifications(): Result<List<NotificationDto>> = guardConfigured {
         val uid = requireUserId("view notifications") ?: return@guardConfigured Result.failure(AuthenticationRequiredException("view notifications"))
         val resp = postgrestApi.getNotifications("eq.$uid")
