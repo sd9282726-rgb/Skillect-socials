@@ -1356,6 +1356,7 @@ fun ProfileScreen(
         var category by remember { mutableStateOf("Technology") }
         var skills by remember { mutableStateOf("") }
         var collaborators by remember { mutableStateOf("") }
+        var projectLink by remember { mutableStateOf("") }
 
         AlertDialog(
             onDismissRequest = { showProjectDialog = false },
