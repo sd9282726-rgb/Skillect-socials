@@ -445,6 +445,7 @@ class SkillectRepository(
         }
         val saved = savedResponse.body()?.firstOrNull()
             ?: return@guardConfigured Result.failure(IllegalStateException("We couldn’t finish saving your profile. Please try again."))
+        profileByIdCache[uid] = saved
         Result.success(saved)
     }
 
@@ -541,6 +542,7 @@ class SkillectRepository(
                 ),
             )
         }
+        profileByIdCache[uid] = saved
         Result.success(saved)
     }
 
@@ -1033,6 +1035,35 @@ class SkillectRepository(
         if (uid == targetUserId) return@guardConfigured Result.failure(IllegalArgumentException("Cannot mute yourself"))
         val resp = postgrestApi.muteUser(MuteRowDto(uid, targetUserId))
         if (resp.isSuccessful) Result.success(Unit) else Result.failure(IllegalStateException(resp.parseError()))
+    }
+
+    suspend fun fetchSkillBasedProfileSuggestions(
+        skillNames: List<String>,
+        interestNames: List<String>,
+        limit: Int = 8,
+    ): Result<List<ProfileDto>> = guardConfigured {
+        val uid = requireUserId("find creators")
+            ?: return@guardConfigured Result.failure(AuthenticationRequiredException("find creators"))
+        val cleanSkills = skillNames.map { it.trim() }.filter { it.isNotBlank() }.distinct()
+        if (cleanSkills.isEmpty()) {
+            return@guardConfigured Result.failure(IllegalArgumentException("Choose at least one skill to find creators."))
+        }
+        val cleanInterests = interestNames.map { it.trim() }.filter { it.isNotBlank() }.distinct()
+        val response = postgrestApi.getSkillBasedProfileSuggestions(
+            mapOf(
+                "p_skill_names" to cleanSkills,
+                "p_interest_names" to cleanInterests,
+                "p_limit" to limit.coerceIn(1, 20),
+            ),
+        )
+        if (!response.isSuccessful) {
+            return@guardConfigured Result.failure(
+                IllegalStateException("We couldn’t find creators right now. Please try again."),
+            )
+        }
+        val profiles = response.body().orEmpty().filterNot { it.id == uid }
+        profiles.forEach { profile -> profileByIdCache[profile.id] = profile }
+        Result.success(profiles)
     }
 
     suspend fun searchProfiles(query: String): Result<List<ProfileDto>> = guardConfigured {
