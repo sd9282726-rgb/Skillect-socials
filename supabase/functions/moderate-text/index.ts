@@ -497,7 +497,7 @@ Deno.serve(async (request: Request) => {
     }
     const table = type === "post" ? "posts" : type === "comment" ? "comments" : type === "community" ? "communities" : "messages";
     if (type === "comment") {
-      const created = await rest(base, service, "comments?select=*,author:profiles(*)", "POST", record);
+      const created = await rest(base, service, "comments?select=*,author:profiles(id,username,display_name,avatar_url,is_verified,role,account_status)", "POST", record);
       const saved = Array.isArray(created) ? created[0] : null;
       if (!saved?.id) throw new Error("Comment could not be saved.");
       return json(200, {
