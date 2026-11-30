@@ -351,6 +351,15 @@ class FeedViewModel(
         }
     }
 
+    fun refreshSavedCollections() {
+        if (!AppConfig.isSupabaseConfigured) return
+        viewModelScope.launch {
+            repository.fetchSavedCollections().onSuccess { collections ->
+                _uiState.update { it.copy(savedCollections = collections) }
+            }
+        }
+    }
+
     fun createSavedCollection(name: String, onCreated: (SavedCollectionDto) -> Unit = {}) {
         viewModelScope.launch {
             repository.createSavedCollection(name).fold(
