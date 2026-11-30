@@ -136,23 +136,17 @@ class FeedViewModel(
         viewModelScope.launch {
             val uid = repository.sessionStore.currentSession().userId
             if (uid.isBlank()) return@launch
-            val (likesResult, savedResult, collectionsResult, pollVotesResult) = coroutineScope {
+            val ((likesResult, savedResult), (collectionsResult, pollVotesResult)) = coroutineScope {
                 val likes = async { repository.fetchMyLikedPostIds() }
                 val saved = async { repository.fetchSavedPosts() }
                 val collections = async { repository.fetchSavedCollections() }
                 val votes = async { repository.fetchMyPollVotes() }
-                listOf(likes, saved, collections, votes).let {
-                    listOf(it[0].await(), it[1].await(), it[2].await(), it[3].await())
-                }
+                (likes.await() to saved.await()) to (collections.await() to votes.await())
             }
-            @Suppress("UNCHECKED_CAST")
-            val likes = (likesResult as Result<Set<String>>).getOrNull()
-            @Suppress("UNCHECKED_CAST")
-            val saved = (savedResult as Result<List<com.example.core.network.SavedPostDto>>).getOrNull()?.map { it.postId }?.toSet()
-            @Suppress("UNCHECKED_CAST")
-            val collections = (collectionsResult as Result<List<SavedCollectionDto>>).getOrNull()
-            @Suppress("UNCHECKED_CAST")
-            val pollVotes = (pollVotesResult as Result<Map<String, String>>).getOrNull()
+            val likes = likesResult.getOrNull()
+            val saved = savedResult.getOrNull()?.map { it.postId }?.toSet()
+            val collections = collectionsResult.getOrNull()
+            val pollVotes = pollVotesResult.getOrNull()
             val interactionError = listOfNotNull(
                 likesResult.exceptionOrNull()?.message,
                 savedResult.exceptionOrNull()?.message,
