@@ -157,16 +157,7 @@ object AppConfig {
     }
 
     fun formatRelativeTimestamp(isoTimestamp: String, locale: Locale = Locale.getDefault()): String {
-        val parsed = parseIsoTimestamp(isoTimestamp) ?: return isoTimestamp
-        val now = System.currentTimeMillis()
-        val diffSeconds = abs(now - parsed.time) / 1000L
-        return when {
-            diffSeconds < 60 -> "Just now"
-            diffSeconds < 3600 -> "${diffSeconds / 60}m"
-            diffSeconds < 86400 -> "${diffSeconds / 3600}h"
-            diffSeconds < 604800 -> "${diffSeconds / 86400}d"
-            else -> DateFormat.getDateInstance(DateFormat.MEDIUM, locale).format(parsed)
-        }
+        return com.example.core.util.TimeCompat.formatRelativeTime(isoTimestamp)
     }
 
     fun formatPostTimestamp(isoTimestamp: String, locale: Locale = Locale.getDefault()): String {
