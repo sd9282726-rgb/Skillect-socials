@@ -443,6 +443,10 @@ class FeedViewModel(
             _uiState.update { it.copy(snackbarMessage = if (isQuote) "Sharing your quote..." else "Sharing your repost...") }
             repository.createPost(req).fold(
                 onSuccess = { created ->
+                    if (isQuote) {
+                        _uiState.update { it.copy(snackbarMessage = "Quote added to your Quotes page.") }
+                        return@fold
+                    }
                     val cached = feedCache[selectedTabAtStart].orEmpty()
                     val updated = (listOf(created) + cached.filterNot { it.id == created.id }).take(200)
                     feedCache[selectedTabAtStart] = updated
