@@ -530,14 +530,17 @@ object SupabaseClientFactory {
         val authInterceptor = Interceptor { chain ->
             val session = runBlocking { sessionStore.currentSession() }
             val original = chain.request()
+            val isRealtimeWebSocket = original.url.encodedPath == "/realtime/v1/websocket"
             val anonKey = anonKeyProvider()
             val builder = original.newBuilder()
-            if (anonKey.isNotBlank()) {
+            // Realtime authenticates the WebSocket upgrade with the API key in the URL.
+            // The user JWT is supplied later in each phx_join payload, not as a REST header.
+            if (anonKey.isNotBlank() && !isRealtimeWebSocket) {
                 builder.header("apikey", anonKey)
             }
             val fallbackJwt = anonKey.takeIf { !it.startsWith("sb_publishable_") }.orEmpty()
             val token = session.accessToken.ifBlank { fallbackJwt }
-            if (original.header("Authorization") == null && token.isNotBlank()) {
+            if (!isRealtimeWebSocket && original.header("Authorization") == null && token.isNotBlank()) {
                 builder.header("Authorization", "Bearer $token")
             }
             chain.proceed(builder.build())
@@ -551,6 +554,8 @@ object SupabaseClientFactory {
         val tokenAuthenticator = Authenticator { _: Route?, response: okhttp3.Response ->
             if (!AppConfig.isSupabaseConfigured) return@Authenticator null
             if (response.request.url.encodedPath.contains("/auth/v1/token")) return@Authenticator null
+            // A WebSocket 401 is not a REST token-refresh challenge.
+            if (response.request.url.encodedPath == "/realtime/v1/websocket") return@Authenticator null
             if (responseCount(response) >= 2) return@Authenticator null
 
             synchronized(refreshLock) {
