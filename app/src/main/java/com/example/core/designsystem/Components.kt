@@ -264,6 +264,7 @@ fun SkillectAvatar(
     onClick: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
+    val normalizedAvatarUrl = avatarUrl?.trim()?.takeIf { it.isNotBlank() }
     val outerSize = if (hasActiveStory) size + 8.dp else size
     val clickableModifier = if (onClick != null) {
         modifier
@@ -289,23 +290,25 @@ fun SkillectAvatar(
         }
 
         Box(modifier = frameModifier, contentAlignment = Alignment.Center) {
-            if (avatarUrl.isNullOrBlank() || avatarUrl == "avatar-1") {
+            when (normalizedAvatarUrl) {
+                null, "avatar-1" -> {
                 Image(
                     painter = painterResource(id = R.drawable.img_avatar_placeholder),
                     contentDescription = contentDescription,
                     modifier = Modifier.size(size).clip(CircleShape),
                     contentScale = ContentScale.Crop,
                 )
-            } else if (avatarUrl == "avatar-6") {
-                Image(
-                    painter = painterResource(id = R.drawable.img_avatar_girl),
-                    contentDescription = contentDescription,
-                    modifier = Modifier.size(size).clip(CircleShape),
-                    contentScale = ContentScale.Crop,
-                )
-            } else {
-                AsyncImage(
-                    model = avatarUrl,
+                "avatar-6" -> {
+                    Image(
+                        painter = painterResource(id = R.drawable.img_avatar_girl),
+                        contentDescription = contentDescription,
+                        modifier = Modifier.size(size).clip(CircleShape),
+                        contentScale = ContentScale.Crop,
+                    )
+                }
+                else -> {
+                    AsyncImage(
+                    model = normalizedAvatarUrl,
                     contentDescription = contentDescription,
                     placeholder = painterResource(id = R.drawable.img_avatar_placeholder),
                     error = painterResource(id = R.drawable.img_avatar_placeholder),
@@ -313,7 +316,8 @@ fun SkillectAvatar(
                         .size(size)
                         .clip(CircleShape),
                     contentScale = ContentScale.Crop,
-                )
+                    )
+                }
             }
         }
 
