@@ -30,6 +30,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import java.time.LocalDate
 
 data class ProfileSettingsUiState(
     val viewedProfile: ProfileDto? = null,
@@ -433,17 +434,35 @@ class ProfileSettingsViewModel(
         }
     }
 
-    fun addExperience(title: String, organization: String, startDate: String, description: String) {
+    fun addExperience(
+        title: String,
+        organization: String,
+        startDate: String,
+        description: String,
+        isCurrent: Boolean,
+        endDate: String,
+    ) {
         viewModelScope.launch {
             val uid = repository.sessionStore.currentSession().userId
             if (uid.isBlank()) return@launch
+            val parsedStart = runCatching { LocalDate.parse(startDate.trim()) }.getOrNull()
+            val parsedEnd = if (isCurrent) null else runCatching { LocalDate.parse(endDate.trim()) }.getOrNull()
+            if (parsedStart == null || (!isCurrent && parsedEnd == null)) {
+                _uiState.update { it.copy(statusMessage = "Enter dates in YYYY-MM-DD format.") }
+                return@launch
+            }
+            if (parsedEnd != null && parsedEnd.isBefore(parsedStart)) {
+                _uiState.update { it.copy(statusMessage = "End date cannot be before the start date.") }
+                return@launch
+            }
             repository.createExperience(
                 CreateExperienceRequest(
                     userId = uid,
                     title = title.trim(),
                     organization = organization.trim(),
-                    startDate = startDate.trim().ifBlank { "2024-01-01" },
-                    isCurrent = true,
+                    startDate = parsedStart.toString(),
+                    endDate = parsedEnd?.toString(),
+                    isCurrent = isCurrent,
                     description = description.trim(),
                 ),
             ).fold(
