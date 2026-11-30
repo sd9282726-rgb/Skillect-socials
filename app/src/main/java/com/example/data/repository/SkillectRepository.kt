@@ -622,12 +622,15 @@ class SkillectRepository(
     }
 
     suspend fun fetchShortVideos(): Result<List<PostDto>> = guardConfigured {
-        val resp = postgrestApi.getPosts(order = "created_at.desc", limit = 30)
+        // Filter on Postgres/PostgREST instead of downloading 30 mixed posts and
+        // discarding image/text posts on the device.
+        val resp = postgrestApi.getPosts(
+            orFilter = "(post_type.eq.video,media_types.cs.{video})",
+            order = "created_at.desc",
+            limit = 30,
+        )
         if (!resp.isSuccessful) return@guardConfigured Result.failure(IllegalStateException(resp.parseError()))
-        val videos = resp.body().orEmpty()
-            .map { it.normalizedForUi() }
-            .filter { it.postType == "video" || it.mediaTypes.contains("video") }
-        Result.success(videos)
+        Result.success(resp.body().orEmpty().map { it.normalizedForUi() })
     }
 
     suspend fun fetchPostsByAuthor(authorId: String): Result<List<PostDto>> = guardConfigured {
@@ -798,11 +801,24 @@ class SkillectRepository(
                 ),
             )
             if (!moderated.isSuccessful) return@guardConfigured Result.failure(IllegalStateException(moderated.parseError()))
-            val commentId = moderated.body()?.commentId ?: moderated.body()?.id
+            val saved = moderated.body()
                 ?: return@guardConfigured Result.failure(IllegalStateException("Comment could not be confirmed by Skillect safety screening."))
-            val saved = postgrestApi.getComments(postIdEq = "eq.$postId", idEq = "eq.$commentId")
-            if (!saved.isSuccessful) return@guardConfigured Result.failure(IllegalStateException(saved.parseError()))
-            Result.success(saved.body()?.firstOrNull() ?: return@guardConfigured Result.failure(IllegalStateException("Comment was saved but could not be loaded.")))
+            val commentId = saved.commentId ?: saved.id
+                ?: return@guardConfigured Result.failure(IllegalStateException("Comment could not be confirmed by Skillect safety screening."))
+            val authorId = saved.authorId ?: requireUserId("comment or reply")
+                ?: return@guardConfigured Result.failure(AuthenticationRequiredException("comment or reply"))
+            Result.success(
+                CommentDto(
+                    id = commentId,
+                    postId = saved.postId ?: postId,
+                    authorId = authorId,
+                    parentCommentId = saved.parentId ?: parentCommentId,
+                    content = saved.content ?: clean,
+                    moderationStatus = saved.moderationStatus ?: "approved",
+                    createdAt = saved.createdAt.orEmpty(),
+                    author = saved.author,
+                ),
+            )
         }
 
     suspend fun fetchActiveStories(): Result<List<StoryDto>> = guardConfigured {
@@ -878,6 +894,12 @@ class SkillectRepository(
             return@guardConfigured Result.success(followerRows.body().orEmpty().size to followingRows.body().orEmpty().size)
         }
         Result.success(followerCount to followingCount)
+    }
+
+    suspend fun fetchProfileCounts(userId: String): Result<ProfileCountsDto> = guardConfigured {
+        val response = postgrestApi.getProfileCounts(mapOf("p_user_id" to userId))
+        if (!response.isSuccessful) return@guardConfigured Result.failure(IllegalStateException(response.parseError()))
+        Result.success(response.body() ?: return@guardConfigured Result.failure(IllegalStateException("Profile counts were not returned.")))
     }
 
     suspend fun fetchPostCount(userId: String): Result<Int> = guardConfigured {
