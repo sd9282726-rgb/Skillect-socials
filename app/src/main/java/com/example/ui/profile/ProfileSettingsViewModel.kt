@@ -148,6 +148,24 @@ class ProfileSettingsViewModel(
         }
     }
 
+    fun refreshSavedContent() {
+        if (!AppConfig.isSupabaseConfigured) return
+        viewModelScope.launch {
+            if (!repository.sessionStore.currentSession().isAuthenticated) return@launch
+            val (collections, saved) = coroutineScope {
+                val collectionsTask = async { repository.fetchSavedCollections() }
+                val savedTask = async { repository.fetchSavedPosts() }
+                collectionsTask.await() to savedTask.await()
+            }
+            _uiState.update { state ->
+                state.copy(
+                    savedCollections = collections.getOrDefault(state.savedCollections),
+                    savedPosts = saved.getOrDefault(state.savedPosts),
+                )
+            }
+        }
+    }
+
     fun clearPrivateState() {
         profileLoadJob?.cancel()
         profileLoadJob = null
