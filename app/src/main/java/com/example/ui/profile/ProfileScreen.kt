@@ -763,6 +763,19 @@ fun ProfileScreen(
                                         proj.skillsUsed.forEach { SkillChip(label = it) }
                                     }
                                 }
+                                if (proj.collaboratorsNote.isNotBlank()) {
+                                    Spacer(modifier = Modifier.height(6.dp))
+                                    Text("Collaborators: ${proj.collaboratorsNote}", style = MaterialTheme.typography.bodySmall)
+                                }
+                                if (!proj.link.isNullOrBlank()) {
+                                    TextButton(
+                                        onClick = {
+                                            val link = proj.link.trim()
+                                            val url = if (link.startsWith("http://") || link.startsWith("https://")) link else "https://$link"
+                                            runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
+                                        },
+                                    ) { Text("Open project") }
+                                }
                             }
                         }
                     }
@@ -926,10 +939,24 @@ fun ProfileScreen(
                         }
                         items(uiState.savedPosts, key = { it.postId }) { saved ->
                             SkillectCard(modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp).fillMaxWidth()) {
+                                val collectionName = uiState.savedCollections.firstOrNull { it.id == saved.collectionId }?.name
+                                    ?: "Saved items"
+                                Text(
+                                    text = collectionName,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.primary,
+                                )
                                 Text(
                                     text = (saved.post?.content ?: "Saved post ${saved.postId}").withProfileLineBreaks(),
                                     style = MaterialTheme.typography.bodyMedium,
                                 )
+                                if (saved.post?.mediaUrls?.isNotEmpty() == true) {
+                                    Text(
+                                        text = if (saved.post.mediaTypes.any { it.equals("video", true) }) "Saved video" else "Saved media",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
                             }
                         }
                     }
@@ -1340,6 +1367,7 @@ fun ProfileScreen(
                     OutlinedTextField(value = category, onValueChange = { category = it }, label = { Text("Category") })
                     OutlinedTextField(value = skills, onValueChange = { skills = it }, label = { Text("Skills used (comma-separated)") })
                     OutlinedTextField(value = collaborators, onValueChange = { collaborators = it }, label = { Text("Collaborators note") })
+                    OutlinedTextField(value = projectLink, onValueChange = { projectLink = it }, label = { Text("Project link (optional)") })
                 }
             },
             confirmButton = {
@@ -1347,7 +1375,7 @@ fun ProfileScreen(
                     text = "Publish",
                     enabled = title.isNotBlank() && desc.isNotBlank(),
                     onClick = {
-                        viewModel.addProject(title, desc, category, skills, collaborators)
+                        viewModel.addProject(title, desc, category, skills, collaborators, projectLink)
                         showProjectDialog = false
                     },
                 )
