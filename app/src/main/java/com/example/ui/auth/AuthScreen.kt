@@ -495,6 +495,7 @@ fun OnboardingScreen(
     var avatarUrl by remember { mutableStateOf<String?>("avatar-1") }
     var customSkillInput by remember { mutableStateOf("") }
     var localPreviewUri by remember { mutableStateOf<Uri?>(null) }
+    var isAvatarUploading by remember { mutableStateOf(false) }
     var uploadMessage by remember { mutableStateOf<String?>(null) }
     var skillSearch by remember { mutableStateOf("") }
     var localStepError by remember { mutableStateOf<String?>(null) }
@@ -514,15 +515,21 @@ fun OnboardingScreen(
                 return@rememberLauncherForActivityResult
             }
             localPreviewUri = uri
+            isAvatarUploading = true
             scope.launch {
                 mediaUploadManager.uploadMedia(uri, "avatars", uid).collect { state ->
                     when (state) {
                         is UploadProgressState.Uploading -> uploadMessage = "Uploading avatar ${(state.progress * 100).toInt()}%"
                         is UploadProgressState.Success -> {
                             avatarUrl = state.publicUrl
+                            isAvatarUploading = false
                             uploadMessage = "Avatar uploaded"
                         }
-                        is UploadProgressState.Failed -> uploadMessage = state.message
+                        is UploadProgressState.Failed -> {
+                            isAvatarUploading = false
+                            localPreviewUri = null
+                            uploadMessage = state.message
+                        }
                         else -> Unit
                     }
                 }
@@ -683,13 +690,21 @@ fun OnboardingScreen(
                                     hasActiveStory = true,
                                     showCameraBadge = true,
                                     onClick = {
-                                        photoPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                                        if (!isAvatarUploading) {
+                                            photoPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                                        }
                                     },
                                 )
                             }
                             Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                                TextButton(onClick = { avatarUrl = "avatar-1"; localPreviewUri = null; uploadMessage = "Boy avatar selected." }) { Text("Boy avatar") }
-                                TextButton(onClick = { avatarUrl = "avatar-6"; localPreviewUri = null; uploadMessage = "Girl avatar selected." }) { Text("Girl avatar") }
+                                TextButton(
+                                    enabled = !isAvatarUploading,
+                                    onClick = { avatarUrl = "avatar-1"; localPreviewUri = null; uploadMessage = "Boy avatar selected." },
+                                ) { Text("Boy avatar") }
+                                TextButton(
+                                    enabled = !isAvatarUploading,
+                                    onClick = { avatarUrl = "avatar-6"; localPreviewUri = null; uploadMessage = "Girl avatar selected." },
+                                ) { Text("Girl avatar") }
                             }
                             if (uploadMessage != null) {
                                 Spacer(modifier = Modifier.height(8.dp))
@@ -827,7 +842,10 @@ fun OnboardingScreen(
                                                 SkillChip(
                                                     label = skill,
                                                     selected = skill in uiState.selectedSkills,
-                                                    onClick = { viewModel.toggleSkill(skill) },
+                                                    onClick = {
+                                                        localStepError = null
+                                                        viewModel.toggleSkill(skill)
+                                                    },
                                                 )
                                             }
                                         }
@@ -840,15 +858,34 @@ fun OnboardingScreen(
                                     OutlinedTextField(value = customSkillInput, onValueChange = { customSkillInput = it.take(40) }, placeholder = { Text("Type any skill not listed") }, singleLine = true, modifier = Modifier.weight(1f))
                                     TextButton(onClick = {
                                         val custom = customSkillInput.trim()
-                                        if (custom.isNotBlank()) { viewModel.toggleSkill(custom); customSkillInput = "" }
+                                        if (custom.isNotBlank()) {
+                                            localStepError = null
+                                            viewModel.toggleSkill(custom)
+                                            customSkillInput = ""
+                                        }
                                     }, enabled = customSkillInput.isNotBlank()) { Text("Add") }
                                 }
                             }
 
+                            if (localStepError != null) {
+                                Text(
+                                    text = localStepError.orEmpty(),
+                                    color = MaterialTheme.colorScheme.error,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    modifier = Modifier.fillMaxWidth(),
+                                )
+                            }
                             SkillectPrimaryButton(
-                                text = if (uiState.selectedSkills.isEmpty()) "Continue"
+                                text = if (uiState.selectedSkills.isEmpty()) "Choose at least one skill"
                                 else "Continue (${uiState.selectedSkills.size} selected)",
-                                onClick = { currentStep = 3 },
+                                onClick = {
+                                    if (uiState.selectedSkills.isEmpty()) {
+                                        localStepError = "Choose at least one skill to continue."
+                                    } else {
+                                        localStepError = null
+                                        currentStep = 3
+                                    }
+                                },
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .padding(vertical = 14.dp),
@@ -1013,6 +1050,12 @@ fun OnboardingScreen(
                                     Text("No creator suggestions yet. You can skip this step and explore later.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 }
                                 uiState.suggestedProfiles.forEach { profile ->
+                                    val sharedSkills = profile.skills.filter { candidate ->
+                                        uiState.selectedSkills.any { it.equals(candidate, ignoreCase = true) }
+                                    }.take(3)
+                                    val sharedInterests = profile.interests.filter { candidate ->
+                                        uiState.selectedInterests.any { it.equals(candidate, ignoreCase = true) }
+                                    }.take(2)
                                     Surface(
                                         modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
                                         shape = RoundedCornerShape(14.dp),
@@ -1023,9 +1066,27 @@ fun OnboardingScreen(
                                             modifier = Modifier.fillMaxWidth().padding(12.dp),
                                             verticalAlignment = Alignment.CenterVertically,
                                         ) {
+                                            SkillectAvatar(
+                                                avatarUrl = profile.avatarUrl,
+                                                contentDescription = "${profile.displayName} profile photo",
+                                                size = 46.dp,
+                                            )
+                                            Spacer(modifier = Modifier.width(10.dp))
                                             Column(modifier = Modifier.weight(1f)) {
                                                 Text(profile.displayName.ifBlank { "Skillect Member" }, style = MaterialTheme.typography.titleSmall)
-                                                if (profile.bio.isNotBlank()) Text(profile.bio, style = MaterialTheme.typography.bodySmall, maxLines = 2, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                                if (profile.bio.isNotBlank()) {
+                                                    Text(profile.bio, style = MaterialTheme.typography.bodySmall, maxLines = 2, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                                }
+                                                val matchText = when {
+                                                    sharedSkills.isNotEmpty() -> "Shares: ${sharedSkills.joinToString(", ")}"
+                                                    sharedInterests.isNotEmpty() -> "Similar interests: ${sharedInterests.joinToString(", ")}"
+                                                    else -> "A creator to discover"
+                                                }
+                                                Text(
+                                                    matchText,
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = MaterialTheme.colorScheme.primary,
+                                                )
                                             }
                                             TextButton(onClick = { viewModel.followSuggestedCreator(profile.id) }) { Text("Connect") }
                                         }
@@ -1120,7 +1181,8 @@ fun OnboardingScreen(
                             SkillectPrimaryButton(
                                 text = "Start exploring",
                                 onClick = { viewModel.completeOnboarding(avatarUrl) },
-                                isLoading = uiState.isLoading,
+                                enabled = !isAvatarUploading,
+                                isLoading = uiState.isLoading || isAvatarUploading,
                                 modifier = Modifier.fillMaxWidth(),
                             )
                             Spacer(modifier = Modifier.height(8.dp))
