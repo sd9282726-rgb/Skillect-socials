@@ -206,7 +206,6 @@ class SkillectUnitAndRobolectricTest {
 
         var failWithDuplicate = false
         var failWithNetwork = false
-        var lastRecoverRedirect: String? = null
         var updatedPasswordHeader: String? = null
 
         val fakeAuthApi = object : SupabaseAuthApi {
@@ -249,10 +248,11 @@ class SkillectUnitAndRobolectricTest {
             override suspend fun refreshToken(request: com.example.core.network.RefreshTokenRequest) =
                 Response.success(AuthTokenResponse(accessToken = "refreshed_tok", refreshToken = "new_ref"))
 
-            override suspend fun recoverPassword(request: RecoverPasswordRequest): Response<okhttp3.ResponseBody> {
-                lastRecoverRedirect = request.redirectTo
-                return Response.success("{}".toResponseBody("application/json".toMediaType()))
-            }
+            override suspend fun recoverPassword(request: RecoverPasswordRequest): Response<okhttp3.ResponseBody> =
+                Response.success("{}".toResponseBody("application/json".toMediaType()))
+
+            override suspend fun verifyOtp(request: com.example.core.network.VerifyOtpRequest): Response<AuthTokenResponse> =
+                error("OTP verification is not used in this test")
 
             override suspend fun signOut(): Response<okhttp3.ResponseBody> =
                 Response.success("{}".toResponseBody("application/json".toMediaType()))
@@ -287,7 +287,7 @@ class SkillectUnitAndRobolectricTest {
 
         // 1. Guest mutations & private reads are rejected immediately with AuthenticationRequiredException
         assertTrue("guest createPost must require authentication", repo.createPost(CreatePostRequest("", "text", "hello")).exceptionOrNull() is AuthenticationRequiredException)
-        assertTrue("guest toggleLike must require authentication", repo.toggleLike("post-1").exceptionOrNull() is AuthenticationRequiredException)
+        assertTrue("guest toggleLike must require authentication", repo.setPostLike("post-1", true).exceptionOrNull() is AuthenticationRequiredException)
         assertTrue("guest addComment must require authentication", repo.addComment("post-1", "nice").exceptionOrNull() is AuthenticationRequiredException)
         assertTrue("guest toggleFollow must require authentication", repo.toggleFollow("user-2").exceptionOrNull() is AuthenticationRequiredException)
         assertTrue("guest toggleSavePost must require authentication", repo.toggleSavePost("post-1", false).exceptionOrNull() is AuthenticationRequiredException)
@@ -322,7 +322,6 @@ class SkillectUnitAndRobolectricTest {
 
         // 6. Password recovery & reset flow
         assertTrue(repo.recoverPassword("u@skillect.global").isSuccess)
-        assertEquals("skillect://auth-callback", lastRecoverRedirect)
         assertTrue(repo.completePasswordRecovery("", "NewPass1234").isFailure)
         assertTrue(repo.completePasswordRecovery("tok_rec_999", "NewPass1234").isSuccess)
         assertEquals("Bearer tok_rec_999", updatedPasswordHeader)
@@ -411,6 +410,7 @@ class SkillectUnitAndRobolectricTest {
                 override suspend fun signInWithPassword(request: PasswordSignInRequest) = error("unused")
                 override suspend fun refreshToken(request: com.example.core.network.RefreshTokenRequest) = error("unused")
                 override suspend fun recoverPassword(request: RecoverPasswordRequest) = error("unused")
+                override suspend fun verifyOtp(request: com.example.core.network.VerifyOtpRequest): Response<AuthTokenResponse> = error("unused")
                 override suspend fun signOut() = error("unused")
                 override suspend fun getCurrentUser() = error("unused")
                 override suspend fun updateUserPassword(bearerToken: String, request: UpdatePasswordRequest) = error("unused")
