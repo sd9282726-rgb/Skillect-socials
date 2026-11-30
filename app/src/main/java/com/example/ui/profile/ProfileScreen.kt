@@ -196,6 +196,7 @@ fun ProfileScreen(
     val profileMemories = remember(memories, profile?.id) { memories.filter { it.authorId == profile?.id } }
     var activeMemory by remember(profile?.id) { mutableStateOf<StoryDto?>(null) }
     var selectedTab by remember { mutableIntStateOf(0) }
+    var selectedSavedCollectionId by remember { mutableStateOf<String?>(null) }
     var showEditDialog by remember { mutableStateOf(false) }
     var showProjectDialog by remember { mutableStateOf(false) }
     var showExperienceDialog by remember { mutableStateOf(false) }
@@ -931,13 +932,48 @@ fun ProfileScreen(
                             }
                         }
                     } else {
-                        items(uiState.savedCollections, key = { it.id }) { col ->
-                            SkillectCard(modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp).fillMaxWidth()) {
-                                Text(col.name.withProfileLineBreaks(), style = MaterialTheme.typography.titleSmall, modifier = Modifier.fillMaxWidth(), softWrap = true)
-                                Text("Private collection", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        item {
+                            Row(
+                                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                TextButton(onClick = { selectedSavedCollectionId = null }) {
+                                    Text(if (selectedSavedCollectionId == null) "✓ All saved" else "All saved")
+                                }
                             }
                         }
-                        items(uiState.savedPosts, key = { it.postId }) { saved ->
+                        items(uiState.savedCollections, key = { it.id }) { col ->
+                            SkillectCard(
+                                modifier = Modifier
+                                    .padding(horizontal = 16.dp, vertical = 4.dp)
+                                    .fillMaxWidth()
+                                    .clickable { selectedSavedCollectionId = col.id },
+                            ) {
+                                Text(col.name.withProfileLineBreaks(), style = MaterialTheme.typography.titleSmall, modifier = Modifier.fillMaxWidth(), softWrap = true)
+                                Text(
+                                    if (selectedSavedCollectionId == col.id) "Selected collection" else "Private collection · tap to view",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                        }
+                        val visibleSavedPosts = if (selectedSavedCollectionId == null) {
+                            uiState.savedPosts
+                        } else {
+                            uiState.savedPosts.filter { it.collectionId == selectedSavedCollectionId }
+                        }
+                        if (visibleSavedPosts.isEmpty()) {
+                            item {
+                                Box(modifier = Modifier.padding(16.dp)) {
+                                    EmptyStateCard(
+                                        icon = Icons.Rounded.Bookmark,
+                                        title = if (selectedSavedCollectionId == null) "Nothing saved yet" else "This collection is empty",
+                                        subtitle = "Save posts and videos from the feed or Shorts to keep them here.",
+                                    )
+                                }
+                            }
+                        }
+                        items(visibleSavedPosts, key = { it.postId }) { saved ->
                             SkillectCard(modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp).fillMaxWidth()) {
                                 val collectionName = uiState.savedCollections.firstOrNull { it.id == saved.collectionId }?.name
                                     ?: "Saved items"
