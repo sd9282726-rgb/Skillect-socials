@@ -85,7 +85,7 @@ Deno.serve(async (request: Request) => {
   if (!notificationId || !userId) return json(400, { error: "notification_id and user_id are required" });
 
   const notificationResponse = await fetch(
-    base + "/rest/v1/notifications?select=id,user_id,type,entity_type,entity_id,message&id=eq." + encodeURIComponent(notificationId) + "&user_id=eq." + encodeURIComponent(userId),
+    base + "/rest/v1/notifications?select=id,user_id,actor_id,type,entity_type,entity_id,message&id=eq." + encodeURIComponent(notificationId) + "&user_id=eq." + encodeURIComponent(userId),
     { headers: { apikey: serviceKey, Authorization: "Bearer " + serviceKey } },
   );
   if (!notificationResponse.ok) return json(503, { error: "Notification record could not be verified" });
@@ -111,6 +111,9 @@ Deno.serve(async (request: Request) => {
   catch { return json(503, { error: "Could not authenticate with Firebase" }); }
 
   const notification = notifications[0];
+  if (notification.actor_id && String(notification.actor_id) === userId) {
+    return json(200, { sent: 0, message: "Self-notifications are not delivered" });
+  }
   const notificationType = String(notification.type || "activity");
   const entityId = notification.entity_id == null ? "" : String(notification.entity_id);
   const entityType = notification.entity_type == null ? "" : String(notification.entity_type);
@@ -149,6 +152,7 @@ Deno.serve(async (request: Request) => {
             // The app creates the notification locally and attaches the deep-link PendingIntent.
             data: {
               notification_id: notificationId,
+              actor_id: String(notification.actor_id || ""),
               type: notificationType,
               title,
               body,
