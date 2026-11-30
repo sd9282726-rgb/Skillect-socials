@@ -864,10 +864,18 @@ fun CommentsBottomSheet(
                             )
                             Spacer(modifier = Modifier.width(10.dp))
                             Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = comment.author?.displayName?.takeIf { it.isNotBlank() } ?: "Member",
-                                    style = MaterialTheme.typography.labelMedium,
-                                )
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Text(
+                                        text = comment.author?.displayName?.takeIf { it.isNotBlank() } ?: "Member",
+                                        style = MaterialTheme.typography.labelMedium,
+                                    )
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text(
+                                        text = AppConfig.formatRelativeTimestamp(comment.createdAt),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.primary,
+                                    )
+                                }
                                 Text(
                                     text = comment.content + if (comment.moderationStatus == "pending") "  · Sending…" else "",
                                     style = MaterialTheme.typography.bodyMedium,
