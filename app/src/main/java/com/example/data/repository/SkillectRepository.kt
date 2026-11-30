@@ -54,6 +54,7 @@ import com.example.core.network.SupabasePostgrestApi
 import com.example.core.network.SupabaseRealtimeClient
 import com.example.core.network.SupabaseStorageApi
 import com.example.core.network.UpdatePasswordRequest
+import com.example.core.network.UserPreferences
 import com.example.core.notifications.AnalyticsTracker
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CancellationException
