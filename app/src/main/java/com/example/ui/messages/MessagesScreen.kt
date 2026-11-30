@@ -67,25 +67,8 @@ import com.example.core.designsystem.SkillectOutlinedButton
 import com.example.core.designsystem.SkillectPrimaryButton
 import com.example.ui.feed.ReportContentDialog
 
-private fun relativeChatTime(rawTimestamp: String): String {
-    val timestamp = TimeCompat.parseToEpochMillis(rawTimestamp) ?: return "Just now"
-    val seconds = ((System.currentTimeMillis() - timestamp) / 1_000L).coerceAtLeast(0L)
-    return when {
-        seconds < 45 -> "A few seconds ago"
-        seconds < 90 -> "1 minute ago"
-        seconds < 3_600 -> "${seconds / 60} minutes ago"
-        seconds < 5_400 -> "1 hour ago"
-        seconds < 86_400 -> "${seconds / 3_600} hours ago"
-        seconds < 129_600 -> "1 day ago"
-        seconds < 604_800 -> "${seconds / 86_400} days ago"
-        seconds < 1_209_600 -> "1 week ago"
-        seconds < 2_592_000 -> "${seconds / 604_800} weeks ago"
-        seconds < 3_888_000 -> "1 month ago"
-        seconds < 31_536_000 -> "${seconds / 2_592_000} months ago"
-        seconds < 47_304_000 -> "1 year ago"
-        else -> "${seconds / 31_536_000} years ago"
-    }
-}
+private fun relativeChatTime(rawTimestamp: String): String =
+    TimeCompat.formatRelativeTime(rawTimestamp)
 
 private fun isAtOrAfterChatTimestamp(candidate: String?, reference: String): Boolean {
     if (candidate.isNullOrBlank() || reference.isBlank()) return false
