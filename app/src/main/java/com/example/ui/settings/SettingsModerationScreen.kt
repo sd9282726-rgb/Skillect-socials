@@ -1,7 +1,10 @@
 package com.example.ui.settings
 
 import android.Manifest
+import android.content.Intent
+import android.net.Uri
 import android.os.Build
+import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
@@ -48,6 +51,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.unit.dp
@@ -76,6 +80,7 @@ fun SettingsScreen(
     modifier: Modifier = Modifier,
 ) {
     val isGuest = currentUserId.isBlank()
+    val context = LocalContext.current
     var showGuidelinesDialog by remember { mutableStateOf(false) }
     var showDeleteConfirm by remember { mutableStateOf(false) }
     val prefs = uiState.preferences
@@ -239,13 +244,34 @@ fun SettingsScreen(
                             Text(stringResource(R.string.settings_notifications_title), style = MaterialTheme.typography.titleMedium)
                         }
                         Spacer(modifier = Modifier.height(8.dp))
+                        SkillectOutlinedButton(
+                            text = "Open notification settings",
+                            onClick = {
+                                val settingsIntent = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                                    Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                                        .putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
+                                } else {
+                                    Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS)
+                                        .setData(Uri.parse("package:${context.packageName}"))
+                                }
+                                try {
+                                    context.startActivity(settingsIntent)
+                                } catch (_: Exception) {
+                                    context.startActivity(
+                                        Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS)
+                                            .setData(Uri.parse("package:${context.packageName}")),
+                                    )
+                                }
+                            },
+                        )
                         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                            Spacer(modifier = Modifier.height(8.dp))
                             SkillectOutlinedButton(
                                 text = stringResource(R.string.settings_notifications_enable),
                                 onClick = { notificationPermLauncher.launch(Manifest.permission.POST_NOTIFICATIONS) },
                             )
-                            Spacer(modifier = Modifier.height(8.dp))
                         }
+                        Spacer(modifier = Modifier.height(8.dp))
                         NotificationToggleRow(stringResource(R.string.settings_notifications_likes), prefs.pushLikes) {
                             viewModel.updateNotificationPrefs(it, prefs.pushComments, prefs.pushMessages, prefs.pushCommunities)
                         }
