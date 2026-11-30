@@ -1336,14 +1336,15 @@ class SkillectRepository(
             )
         }
 
-    suspend fun fetchNotificationPreferences(): Result<UserPreferences> = guardConfigured {
+    suspend fun fetchNotificationPreferences(): Result<UserPreferences?> = guardConfigured {
         val uid = requireUserId("load notification preferences")
             ?: return@guardConfigured Result.failure(AuthenticationRequiredException("load notification preferences"))
         val response = postgrestApi.getMyNotificationPreferences("eq.$uid")
         if (!response.isSuccessful) {
             return@guardConfigured Result.failure(IllegalStateException(response.parseError()))
         }
-        val row = response.body().orEmpty().firstOrNull().orEmpty()
+        val row = response.body().orEmpty().firstOrNull()
+            ?: return@guardConfigured Result.success(null)
         Result.success(
             UserPreferences(
                 pushLikes = row["notify_likes"] ?: true,
