@@ -55,6 +55,7 @@ class FeedViewModel(
     private var feedLoadJob: Job? = null
     private var feedRequestGeneration: Long = 0L
     private var shortVideosLoadJob: Job? = null
+    private var shortVideosLoaded = false
     private val feedCache = mutableMapOf<FeedTab, List<PostDto>>()
     private val commentsCache = mutableMapOf<String, List<CommentDto>>()
 
@@ -66,6 +67,7 @@ class FeedViewModel(
             repository.realtimeClient.events.collect { event ->
                 if (event is RealtimeEvent.FeedUpdated) {
                     refreshFeed(reset = true)
+                    shortVideosLoaded = false
                 }
             }
         }
@@ -213,10 +215,11 @@ class FeedViewModel(
     }
 
     fun loadShortVideos() {
-        if (!AppConfig.isSupabaseConfigured || _uiState.value.shortVideos.isNotEmpty()) return
+        if (!AppConfig.isSupabaseConfigured || shortVideosLoaded) return
         if (shortVideosLoadJob?.isActive == true) return
         shortVideosLoadJob = viewModelScope.launch {
             repository.fetchShortVideos().onSuccess { vids ->
+                shortVideosLoaded = true
                 _uiState.update { it.copy(shortVideos = vids) }
             }
         }

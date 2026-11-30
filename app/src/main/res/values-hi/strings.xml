@@ -2,7 +2,7 @@
     <string name="app_name">Skillect</string>
     <string name="tagline">जुड़ें बनाएं खोजें और आगे बढ़ें</string>
     <string name="age_gate_notice">Skillect सोलह वर्ष और उससे अधिक आयु के लोगों के लिए एक वैश्विक समुदाय है</string>
-    <string name="backend_setup_banner">Connect your Skillect service to sync live community data</string>
+    <string name="backend_setup_banner">Skillect तैयार हो रहा है। कृपया थोड़ी देर बाद फिर कोशिश करें।</string>
     <string name="nav_feed">होम</string>
     <string name="nav_explore">खोजें</string>
     <string name="nav_create">बनाएं</string>
@@ -22,7 +22,7 @@
     <string name="settings_unblock">अनब्लॉक करें</string>
     <string name="settings_safety_policy">सुरक्षा और समुदाय</string>
     <string name="settings_guidelines">कम्युनिटी दिशानिर्देश</string>
-    <string name="settings_moderation_hub">मॉडरेशन केंद्र</string>
+    <string name="settings_moderation_hub">सुरक्षा केंद्र</string>
     <string name="settings_sign_out">साइन आउट</string>
     <string name="settings_delete_account">खाता हटाएं</string>
     <string name="moderation_reports">समीक्षा के लिए रिपोर्ट</string>

@@ -636,13 +636,13 @@ fun BackendConfigBanner(
             Spacer(modifier = Modifier.width(12.dp))
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = "Supabase Project Credentials Required",
+                    text = "Skillect is getting ready",
                     style = MaterialTheme.typography.titleSmall,
                     color = MaterialTheme.colorScheme.onSurface,
                 )
                 Spacer(modifier = Modifier.height(2.dp))
                 Text(
-                    text = "Set SUPABASE_URL and SUPABASE_ANON_KEY in AI Studio Secrets to connect live auth, feeds, storage, and realtime.",
+                    text = "Please try again in a little while.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )

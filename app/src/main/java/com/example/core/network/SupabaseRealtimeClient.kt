@@ -41,12 +41,14 @@ class SupabaseRealtimeClient(
     private var reconnectJob: Job? = null
     private var activeUserId: String? = null
     @Volatile private var connectionGeneration: Int = 0
+    @Volatile private var authRejected: Boolean = false
     private var reconnectAttempt: Int = 0
     private val refCounter = AtomicInteger(1)
 
     fun connect(userId: String) {
         if (!AppConfig.isSupabaseConfigured || userId.isBlank()) return
         disconnect()
+        authRejected = false
         activeUserId = userId
         openConnection(userId, connectionGeneration)
     }
@@ -56,32 +58,49 @@ class SupabaseRealtimeClient(
             if (generation != connectionGeneration || activeUserId != userId) return@launch
             val session = sessionStore.currentSession()
             if (generation != connectionGeneration || activeUserId != userId) return@launch
+            if (session.userId != userId || !session.accessToken.isJwtFormat()) {
+                authRejected = true
+                Log.w("SkillectRealtime", "Realtime connection skipped: no valid user JWT is available.")
+                return@launch
+            }
             val wsBase = AppConfig.supabaseUrl
                 .replace("https://", "wss://")
                 .replace("http://", "ws://")
             val url = "$wsBase/realtime/v1/websocket?apikey=${AppConfig.supabaseAnonKey}&vsn=1.0.0"
-            val request = Request.Builder().url(url).build()
+            // Authenticate the WebSocket upgrade with the user's Supabase JWT as well
+            // as the public project key, so Realtime receives the user context at connect time.
+            val request = Request.Builder()
+                .url(url)
+                .header("Authorization", "Bearer ${session.accessToken}")
+                .build()
             webSocket = okHttpClient.newWebSocket(request, object : WebSocketListener() {
                 override fun onOpen(ws: WebSocket, response: Response) {
-                    if (generation != connectionGeneration || activeUserId != userId) {
-                        ws.close(1000, "Connection superseded")
-                        return
+                    scope.launch {
+                        if (generation != connectionGeneration || activeUserId != userId) {
+                            ws.close(1000, "Connection superseded")
+                            return@launch
+                        }
+                        val latestSession = sessionStore.currentSession()
+                        if (latestSession.userId != userId || !latestSession.accessToken.isJwtFormat()) {
+                            authRejected = true
+                            Log.w("SkillectRealtime", "Realtime channel join skipped: user JWT is missing or malformed.")
+                            ws.close(1008, "Valid user token required")
+                            return@launch
+                        }
+                        reconnectAttempt = 0
+                        val token = latestSession.accessToken
+                        joinChannel(ws, "realtime:public:messages", "messages", token)
+                        joinChannel(ws, "realtime:public:conversation_reads", "conversation_reads", token)
+                        joinChannel(ws, "realtime:public:conversation_reads_updates", "conversation_reads", token, changeEvent = "UPDATE")
+                        joinChannel(ws, "realtime:public:notifications", "notifications", token, filter = "user_id=eq.$userId")
+                        joinChannel(ws, "realtime:public:account_enforcements", "account_enforcements", token, filter = "user_id=eq.$userId")
+                        joinChannel(ws, "realtime:public:account_enforcements_updates", "account_enforcements", token, filter = "user_id=eq.$userId", changeEvent = "UPDATE")
+                        joinChannel(ws, "realtime:public:moderation_appeals", "moderation_appeals", token, filter = "user_id=eq.$userId")
+                        joinChannel(ws, "realtime:public:moderation_appeals_updates", "moderation_appeals", token, filter = "user_id=eq.$userId", changeEvent = "UPDATE")
+                        joinChannel(ws, "realtime:public:posts", "posts", token)
+                        joinChannel(ws, "realtime:public:posts_updates", "posts", token, changeEvent = "UPDATE")
+                        startHeartbeat(ws)
                     }
-                    reconnectAttempt = 0
-                    val token = session.accessToken.ifBlank {
-                        AppConfig.supabaseAnonKey.takeIf { !it.startsWith("sb_publishable_") }.orEmpty()
-                    }
-                    joinChannel(ws, "realtime:public:messages", "messages", token)
-                    joinChannel(ws, "realtime:public:conversation_reads", "conversation_reads", token)
-                    joinChannel(ws, "realtime:public:conversation_reads_updates", "conversation_reads", token, changeEvent = "UPDATE")
-                    joinChannel(ws, "realtime:public:notifications", "notifications", token, filter = "user_id=eq.$userId")
-                    joinChannel(ws, "realtime:public:account_enforcements", "account_enforcements", token, filter = "user_id=eq.$userId")
-                    joinChannel(ws, "realtime:public:account_enforcements_updates", "account_enforcements", token, filter = "user_id=eq.$userId", changeEvent = "UPDATE")
-                    joinChannel(ws, "realtime:public:moderation_appeals", "moderation_appeals", token, filter = "user_id=eq.$userId")
-                    joinChannel(ws, "realtime:public:moderation_appeals_updates", "moderation_appeals", token, filter = "user_id=eq.$userId", changeEvent = "UPDATE")
-                    joinChannel(ws, "realtime:public:posts", "posts", token)
-                    joinChannel(ws, "realtime:public:posts_updates", "posts", token, changeEvent = "UPDATE")
-                    startHeartbeat(ws)
                 }
 
                 override fun onMessage(ws: WebSocket, text: String) {
@@ -89,19 +108,24 @@ class SupabaseRealtimeClient(
                 }
 
                 override fun onFailure(ws: WebSocket, t: Throwable, response: Response?) {
+                    if (response?.code == 401 || response?.code == 403) {
+                        authRejected = true
+                        Log.e("SkillectRealtime", "WebSocket authentication rejected (HTTP " + response.code + "); automatic retry stopped.")
+                        return
+                    }
                     Log.w("SkillectRealtime", "WebSocket closed: " + t.message)
                     scheduleReconnect(userId, generation)
                 }
 
                 override fun onClosed(ws: WebSocket, code: Int, reason: String) {
-                    scheduleReconnect(userId, generation)
+                    if (!authRejected) scheduleReconnect(userId, generation)
                 }
             })
         }
     }
 
     private fun scheduleReconnect(userId: String, generation: Int) {
-        if (generation != connectionGeneration || activeUserId != userId) return
+        if (authRejected || generation != connectionGeneration || activeUserId != userId) return
         heartbeatJob?.cancel()
         heartbeatJob = null
         if (reconnectJob?.isActive == true) return
@@ -176,6 +200,17 @@ class SupabaseRealtimeClient(
         try {
             val root = JSONObject(raw)
             val event = root.optString("event")
+            if (event == "phx_reply") {
+                val payload = root.optJSONObject("payload") ?: return
+                val status = payload.optString("status")
+                val reason = payload.optJSONObject("response")?.optString("reason").orEmpty()
+                if (status == "error" && listOf("MalformedJWT", "JwtSignatureError", "Unauthorized").any { reason.contains(it, ignoreCase = true) }) {
+                    authRejected = true
+                    Log.e("SkillectRealtime", "Realtime rejected the user JWT; automatic reconnect stopped.")
+                    webSocket?.close(1008, "Realtime authentication rejected")
+                }
+                return
+            }
             if (event != "postgres_changes") return
             val payload = root.optJSONObject("payload") ?: return
             val data = payload.optJSONObject("data") ?: return
@@ -207,6 +242,11 @@ class SupabaseRealtimeClient(
         } catch (e: Exception) {
             Log.w("SkillectRealtime", "Malformed frame: ${e.message}")
         }
+    }
+
+    private fun String.isJwtFormat(): Boolean {
+        val parts = split('.')
+        return parts.size == 3 && parts.all { it.isNotBlank() }
     }
 
     fun disconnect() {

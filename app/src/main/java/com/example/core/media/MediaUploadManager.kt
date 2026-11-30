@@ -49,7 +49,7 @@ class MediaUploadManager(
         ownerId: String,
     ): Flow<UploadProgressState> = channelFlow {
         if (!AppConfig.isSupabaseConfigured) {
-            send(UploadProgressState.Failed("Supabase is not configured."))
+            send(UploadProgressState.Failed("Skillect is getting ready. Please try again soon."))
             return@channelFlow
         }
         if (ownerId.isBlank() || ownerId.contains("/") || ownerId.contains("..")) {
@@ -61,18 +61,18 @@ class MediaUploadManager(
         val isVideo = mimeType.startsWith("video/")
         val isImage = mimeType.startsWith("image/")
         if (!isVideo && !isImage) {
-            send(UploadProgressState.Failed("Choose a supported image or video file."))
+            send(UploadProgressState.Failed("Please choose a photo or video."))
             return@channelFlow
         }
         val isStoryUpload = bucket == "stories-media"
         val isQuarantineUpload = bucket == "media-quarantine"
         if (!isStoryUpload && (!isQuarantineUpload || !isVideo)) {
-            send(UploadProgressState.Failed("Choose a supported image or video for your Memory."))
+            send(UploadProgressState.Failed("Please choose a photo or video for your Memory."))
             return@channelFlow
         }
         val supportedVideoTypes = setOf("video/mp4", "video/webm", "video/quicktime")
         if (isVideo && mimeType.lowercase() !in supportedVideoTypes) {
-            send(UploadProgressState.Failed("Use an MP4, WebM, or MOV video."))
+            send(UploadProgressState.Failed("Please choose a supported video."))
             return@channelFlow
         }
 
@@ -83,9 +83,9 @@ class MediaUploadManager(
         }
         if (payload == null) {
             val message = if (isImage) {
-                "Image exceeds the 12 MB limit or could not be prepared."
+                "Your photo is too large or couldn’t be prepared. Please choose another photo."
             } else {
-                "Video exceeds the 50 MB limit or could not be read."
+                "Your video is too large or couldn’t be opened. Please choose another video."
             }
             send(UploadProgressState.Failed(message))
             return@channelFlow
@@ -109,12 +109,17 @@ class MediaUploadManager(
             },
         )
 
-        val response = storageApi.uploadObject(
-            bucket = bucket,
-            path = objectPath,
-            contentType = finalMime,
-            body = requestBody,
-        )
+        val response = try {
+            storageApi.uploadObject(
+                bucket = bucket,
+                path = objectPath,
+                contentType = finalMime,
+                body = requestBody,
+            )
+        } catch (_: Exception) {
+            send(UploadProgressState.Failed("We couldn’t upload this file. Please try again."))
+            return@channelFlow
+        }
 
         if (response.isSuccessful) {
             if (isStoryUpload) {
@@ -125,21 +130,19 @@ class MediaUploadManager(
                 send(UploadProgressState.Success("", "video", objectPath))
             }
         } else {
-            val detail = response.errorBody()?.string()?.take(220).orEmpty()
-            val suffix = detail.takeIf { it.isNotBlank() }?.let { ": $it" }.orEmpty()
-            send(UploadProgressState.Failed("Upload failed (HTTP ${response.code()})$suffix"))
+            send(UploadProgressState.Failed("We couldn’t upload this file. Please try again."))
         }
     }
 
     suspend fun uploadProfileImage(uri: Uri, ownerId: String, kind: String): Result<String> = withContext(Dispatchers.IO) {
-        if (!AppConfig.isSupabaseConfigured) return@withContext Result.failure(IllegalStateException("Supabase is not configured."))
-        if (kind != "avatar" && kind != "cover") return@withContext Result.failure(IllegalArgumentException("Unsupported profile image type."))
+        if (!AppConfig.isSupabaseConfigured) return@withContext Result.failure(IllegalStateException("Skillect is getting ready. Please try again soon."))
+        if (kind != "avatar" && kind != "cover") return@withContext Result.failure(IllegalArgumentException("Please choose a profile photo."))
         if (ownerId.isBlank() || ownerId.contains("/") || ownerId.contains("..")) {
-            return@withContext Result.failure(IllegalArgumentException("Invalid profile owner."))
+            return@withContext Result.failure(IllegalArgumentException("Please sign in and try again."))
         }
         val mimeType = context.contentResolver.getType(uri).orEmpty()
         if (!mimeType.startsWith("image/")) return@withContext Result.failure(IllegalArgumentException("Choose an image."))
-        val bytes = compressImage(uri) ?: return@withContext Result.failure(IllegalArgumentException("This image could not be prepared. Choose a JPG or PNG under 12 MB."))
+        val bytes = compressImage(uri) ?: return@withContext Result.failure(IllegalArgumentException("This photo couldn’t be prepared. Please choose another photo."))
         val fileName = "$ownerId/$kind-${UUID.randomUUID()}.jpg"
         try {
             val response = storageApi.uploadObject(
@@ -149,13 +152,12 @@ class MediaUploadManager(
                 body = bytes.toRequestBody("image/jpeg".toMediaType()),
             )
             if (!response.isSuccessful) {
-                val detail = response.errorBody()?.string().orEmpty()
-                Result.failure(IllegalStateException(detail.ifBlank { "Profile image upload failed (HTTP ${response.code()})." }))
+                Result.failure(IllegalStateException("We couldn’t update your profile photo. Please try again."))
             } else {
                 Result.success("${AppConfig.supabaseUrl.trimEnd('/')}/storage/v1/object/public/avatars/$fileName")
             }
-        } catch (error: Exception) {
-            Result.failure(error)
+        } catch (_: Exception) {
+            Result.failure(IllegalStateException("We couldn’t update your profile photo. Please try again."))
         }
     }
 
@@ -170,8 +172,8 @@ class MediaUploadManager(
         val mimeType = context.contentResolver.getType(uri).orEmpty()
         if (!mimeType.startsWith("image/")) return@withContext Result.failure(IllegalArgumentException("Choose an image file."))
         val fileName = resolveFileName(uri) ?: "skillect_image.jpg"
-        val bytes = compressImage(uri) ?: return@withContext Result.failure(IllegalArgumentException("This image could not be prepared. Try a JPG or PNG under 12 MB."))
-        if (bytes.size > MAX_IMAGE_BYTES) return@withContext Result.failure(IllegalArgumentException("Images must be 12 MB or smaller."))
+        val bytes = compressImage(uri) ?: return@withContext Result.failure(IllegalArgumentException("This photo couldn’t be prepared. Please choose another photo."))
+        if (bytes.size > MAX_IMAGE_BYTES) return@withContext Result.failure(IllegalArgumentException("This photo is too large. Please choose a smaller one."))
         val part = MultipartBody.Part.createFormData(
             "file",
             fileName.substringBeforeLast(".", fileName) + ".jpg",
@@ -184,15 +186,14 @@ class MediaUploadManager(
         try {
             val response = postgrestApi.moderateMedia(part, contentPart, tagsPart, categoryPart, communityPart)
             if (!response.isSuccessful) {
-                val detail = response.errorBody()?.string().orEmpty()
-                Result.failure(IllegalStateException(detail.ifBlank { "Image upload failed (HTTP ${response.code()})." }))
+                Result.failure(IllegalStateException("We couldn’t publish your photo. Please try again."))
             } else {
                 val result = response.body()
-                if ((result?.postId ?: result?.id).isNullOrBlank()) Result.failure(IllegalStateException(result?.message ?: "Image post could not be confirmed."))
+                if ((result?.postId ?: result?.id).isNullOrBlank()) Result.failure(IllegalStateException("We couldn’t publish your photo. Please try again."))
                 else Result.success(result!!)
             }
-        } catch (error: Exception) {
-            Result.failure(error)
+        } catch (_: Exception) {
+            Result.failure(IllegalStateException("We couldn’t publish your photo. Please try again."))
         }
     }
 

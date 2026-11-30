@@ -20,7 +20,6 @@ import com.example.core.network.CreatePostRequest
 import com.example.core.network.CreateProjectRequest
 import com.example.core.network.CreateReportRequest
 import com.example.core.network.CreateStoryRequest
-import com.example.core.network.DeviceTokenUpsertDto
 import com.example.core.network.ExperienceDto
 import com.example.core.network.FollowRowDto
 import com.example.core.network.MessageDto
@@ -55,6 +54,7 @@ import com.example.core.network.SupabasePostgrestApi
 import com.example.core.network.SupabaseRealtimeClient
 import com.example.core.network.SupabaseStorageApi
 import com.example.core.network.UpdatePasswordRequest
+import com.example.core.network.UserPreferences
 import com.example.core.notifications.AnalyticsTracker
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CancellationException
@@ -77,7 +77,7 @@ import java.io.IOException
 import java.util.concurrent.ConcurrentHashMap
 
 class BackendNotConfiguredException :
-    IllegalStateException("Supabase project credentials are not configured in AI Studio Secrets.")
+    IllegalStateException("Skillect is getting ready. Please try again soon.")
 
 class AuthenticationRequiredException(action: String = "perform this action") :
     IllegalStateException("Sign in or create an account to $action.")
@@ -110,10 +110,10 @@ class SkillectRepository(
             // Preserve structured cancellation so stale Explore/community requests cannot publish old results.
             throw cancelled
         } catch (_: IOException) {
-            Result.failure(IOException("Network connection error. Check your internet and try again."))
+            Result.failure(IOException("Your connection seems unstable. Check your internet and try again."))
         } catch (e: Exception) {
             analyticsTracker.recordNonFatal(e)
-            Result.failure(e)
+            Result.failure(IllegalStateException("Something went wrong. Please try again."))
         }
     }
 
@@ -151,10 +151,10 @@ class SkillectRepository(
             "weak_password" in lower || "password should be at least" in lower ->
                 "Password is too weak. Use at least 8 characters with letters and numbers."
             "email not confirmed" in lower ->
-                "Email confirmation is currently enabled on your Supabase Auth project. Disable 'Confirm email' in Supabase Auth settings for instant registration."
+                "We couldn’t finish creating your account. Please try again later."
             "expired" in lower || "otp_expired" in lower ->
                 "This recovery link has expired or already been used. Please request a new reset email."
-            else -> message
+            else -> "Something went wrong. Please try again."
         }
     }
 
@@ -201,7 +201,7 @@ class SkillectRepository(
         if (!session.isAuthenticated) {
             return@guardConfigured Result.failure(
                 IllegalStateException(
-                    "Supabase is still requiring email confirmation. In Supabase Dashboard open Authentication → Providers → Email and turn OFF Confirm email. Skillect signup does not use email verification.",
+                    "We couldn’t finish creating your account. Please try again later.",
                 ),
             )
         }
@@ -217,7 +217,7 @@ class SkillectRepository(
         if (!response.isSuccessful) {
             return@guardConfigured Result.failure(IllegalStateException(response.parseError()))
         }
-        val body = response.body() ?: return@guardConfigured Result.failure(IllegalStateException("Empty auth response"))
+        val body = response.body() ?: return@guardConfigured Result.failure(IllegalStateException("We couldn’t sign you in. Please try again."))
         val session = PersistedSession(
             accessToken = body.accessToken.orEmpty(),
             refreshToken = body.refreshToken.orEmpty(),
@@ -274,7 +274,7 @@ class SkillectRepository(
         }
         val accessToken = response.body()?.accessToken.orEmpty()
         if (accessToken.isBlank()) {
-            Result.failure(IllegalStateException("Supabase did not return a recovery session. Request a new code."))
+            Result.failure(IllegalStateException("We couldn’t verify that code. Please request a new one."))
         } else {
             Result.success(accessToken)
         }
@@ -284,7 +284,7 @@ class SkillectRepository(
         guardConfigured {
             if (recoveryAccessToken.isBlank()) {
                 return@guardConfigured Result.failure(
-                    IllegalArgumentException("Invalid or expired password recovery token."),
+                    IllegalArgumentException("This password reset link is no longer valid. Please request a new one."),
                 )
             }
             if (newPassword.length < 8) {
@@ -684,7 +684,7 @@ class SkillectRepository(
         }
         val isRepost = request.repostedPostId != null || request.quotedPostId != null
         if (!isRepost && (!request.imageUrl.isNullOrBlank() || request.mediaUrls.isNotEmpty())) {
-            return@guardConfigured Result.failure(IllegalArgumentException("New photo and video posts must use Skillect's secure media upload flow."))
+            return@guardConfigured Result.failure(IllegalArgumentException("Please choose your photo or video again and try posting."))
         }
         val cleanLink = request.linkUrl?.trim()?.takeIf { it.isNotBlank() }
         if (cleanLink != null && !AppConfig.isValidHttpUrl(cleanLink)) {
@@ -747,7 +747,7 @@ class SkillectRepository(
     ): Result<String> = guardConfigured {
         val uid = requireUserId("publish a video") ?: return@guardConfigured Result.failure(AuthenticationRequiredException("publish a video"))
         if (!storagePath.startsWith("$uid/") || storagePath.contains("..")) {
-            return@guardConfigured Result.failure(IllegalArgumentException("Invalid private video upload path."))
+            return@guardConfigured Result.failure(IllegalArgumentException("We couldn’t upload this video. Please try again."))
         }
         val body = mutableMapOf<String, Any?>(
             "bucket" to "post-media",
@@ -761,7 +761,7 @@ class SkillectRepository(
         val response = postgrestApi.submitVideoPost(body)
         if (!response.isSuccessful) return@guardConfigured Result.failure(IllegalStateException(response.parseError()))
         val postId = response.body()?.postId ?: response.body()?.id
-            ?: return@guardConfigured Result.failure(IllegalStateException(response.body()?.message ?: "Video post could not be confirmed."))
+            ?: return@guardConfigured Result.failure(IllegalStateException("We couldn’t finish publishing this video. Please try again."))
         Result.success(postId)
     }
 
@@ -901,11 +901,11 @@ class SkillectRepository(
         if (memory.authorId != uid) return@guardConfigured Result.failure(IllegalStateException("You can only delete your own Memory."))
         val path = memory.mediaUrl.trim()
         if (path.isNotBlank() && !path.startsWith("http", ignoreCase = true)) {
-            val api = storageApi ?: return@guardConfigured Result.failure(IllegalStateException("Secure media storage is unavailable."))
+            val api = storageApi ?: return@guardConfigured Result.failure(IllegalStateException("We couldn’t remove this Memory right now. Please try again."))
             val body = JSONObject().put("prefixes", JSONArray().put(path))
                 .toString().toRequestBody("application/json".toMediaType())
             val removed = api.deleteObjects("stories-media", body)
-            if (!removed.isSuccessful) return@guardConfigured Result.failure(IllegalStateException("Could not remove Memory media (HTTP ${removed.code()})."))
+            if (!removed.isSuccessful) return@guardConfigured Result.failure(IllegalStateException("We couldn’t remove this Memory right now. Please try again."))
         }
         val resp = postgrestApi.deleteStory("eq.$storyId")
         if (resp.isSuccessful) Result.success(Unit) else Result.failure(IllegalStateException(resp.parseError()))
@@ -1252,7 +1252,7 @@ class SkillectRepository(
             return@guardConfigured Result.failure(IllegalStateException(response.parseError()))
         }
         val result = response.body()
-            ?: return@guardConfigured Result.failure(IllegalStateException("Messaging service returned an empty response."))
+            ?: return@guardConfigured Result.failure(IllegalStateException("Your message couldn’t be sent. Please try again."))
         if (!result.recipientId.isNullOrBlank() && result.recipientId != peerUserId) {
             return@guardConfigured Result.failure(IllegalStateException("The messaging service returned a different recipient. Please reopen the member's profile and try again."))
         }
@@ -1364,6 +1364,45 @@ class SkillectRepository(
                 ),
             )
         }
+
+    suspend fun fetchNotificationPreferences(): Result<UserPreferences?> = guardConfigured {
+        val uid = requireUserId("load notification preferences")
+            ?: return@guardConfigured Result.failure(AuthenticationRequiredException("load notification preferences"))
+        val response = postgrestApi.getMyNotificationPreferences("eq.$uid")
+        if (!response.isSuccessful) {
+            return@guardConfigured Result.failure(IllegalStateException(response.parseError()))
+        }
+        val row = response.body().orEmpty().firstOrNull()
+            ?: return@guardConfigured Result.success(null)
+        Result.success(
+            UserPreferences(
+                pushLikes = row["notify_likes"] ?: true,
+                pushComments = row["notify_comments"] ?: true,
+                pushMessages = row["notify_messages"] ?: true,
+                pushCommunities = row["notify_community_updates"] ?: true,
+            ),
+        )
+    }
+
+    suspend fun updateNotificationPreferences(
+        likes: Boolean,
+        comments: Boolean,
+        messages: Boolean,
+        communities: Boolean,
+    ): Result<Unit> = guardConfigured {
+        requireUserId("update notification preferences")
+            ?: return@guardConfigured Result.failure(AuthenticationRequiredException("update notification preferences"))
+        val response = postgrestApi.upsertMyNotificationPreferences(
+            mapOf(
+                "p_notify_likes" to likes,
+                "p_notify_comments" to comments,
+                "p_notify_messages" to messages,
+                "p_notify_community_updates" to communities,
+            ),
+        )
+        if (response.isSuccessful) Result.success(Unit)
+        else Result.failure(IllegalStateException(response.parseError()))
+    }
 
     suspend fun fetchNotifications(): Result<List<NotificationDto>> = guardConfigured {
         val uid = requireUserId("view notifications") ?: return@guardConfigured Result.failure(AuthenticationRequiredException("view notifications"))
@@ -1565,18 +1604,16 @@ class SkillectRepository(
         val uid = sessionStore.currentSession().userId
         if (uid.isBlank() || token.isBlank()) return
         try {
-            // Live Supabase schema: public.device_tokens(user_id, platform, token),
-            // with a unique constraint on (platform, token) and owner-only RLS.
-            val response = postgrestApi.upsertDeviceToken(
-                token = DeviceTokenUpsertDto(userId = uid, fcmToken = token),
+            val response = postgrestApi.upsertMyDeviceToken(
+                mapOf("p_fcm_token" to token, "p_platform" to "android"),
             )
             if (!response.isSuccessful) {
                 analyticsTracker.recordNonFatal(
-                    IllegalStateException("FCM token registration failed: HTTP ${response.code()}"),
+                    IllegalStateException("Push notification registration could not be completed."),
                 )
             }
         } catch (_: Exception) {
-            // Push registration is best-effort; never block sign-in if FCM is unavailable.
+            // Notification setup is best-effort and never blocks sign-in.
         }
     }
 

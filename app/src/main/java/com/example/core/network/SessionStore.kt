@@ -49,7 +49,7 @@ private object AndroidKeystoreSessionTokenCipher : SessionTokenCipher {
             keyGenerator.init(spec)
             keyGenerator.generateKey()
         } catch (error: Exception) {
-            throw IllegalStateException("Android Keystore is unavailable; session tokens cannot be stored securely.", error)
+            throw IllegalStateException("We couldn’t safely save your sign-in details on this device. Please try again.", error)
         }
     }
 
@@ -66,7 +66,7 @@ private object AndroidKeystoreSessionTokenCipher : SessionTokenCipher {
             System.arraycopy(encrypted, 0, combined, iv.size, encrypted.size)
             ENC_PREFIX + Base64.encodeToString(combined, Base64.NO_WRAP)
         } catch (error: Exception) {
-            throw IllegalStateException("Session tokens could not be encrypted; refusing to store them as plain text.", error)
+            throw IllegalStateException("We couldn’t safely save your sign-in details on this device. Please try again.", error)
         }
     }
 

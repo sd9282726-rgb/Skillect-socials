@@ -26,6 +26,7 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
@@ -111,11 +112,32 @@ class ProfileSettingsViewModel(
             val collectionsTask = async { repository.fetchSavedCollections().getOrDefault(emptyList()) }
             val savedTask = async { repository.fetchSavedPosts().getOrDefault(emptyList()) }
             val blocksTask = async { repository.fetchBlockedAccounts().getOrDefault(emptyList()) }
+            val notificationPreferencesTask = async { repository.fetchNotificationPreferences() }
             val my = myTask.await()
             if (my != null) repository.sessionStore.saveCachedProfile(my)
             val collections = collectionsTask.await()
             val saved = savedTask.await()
             val blocks = blocksTask.await()
+            val notificationPreferencesResult = notificationPreferencesTask.await()
+            if (notificationPreferencesResult.isSuccess) {
+                val serverPrefs = notificationPreferencesResult.getOrNull()
+                if (serverPrefs != null) {
+                    repository.sessionStore.updateNotificationPrefs(
+                        serverPrefs.pushLikes,
+                        serverPrefs.pushComments,
+                        serverPrefs.pushMessages,
+                        serverPrefs.pushCommunities,
+                    )
+                } else {
+                    val localPrefs = repository.sessionStore.preferencesFlow.first()
+                    repository.updateNotificationPreferences(
+                        localPrefs.pushLikes,
+                        localPrefs.pushComments,
+                        localPrefs.pushMessages,
+                        localPrefs.pushCommunities,
+                    )
+                }
+            }
             _uiState.update {
                 it.copy(
                     myProfile = my,
@@ -674,7 +696,19 @@ class ProfileSettingsViewModel(
 
     fun updateNotificationPrefs(likes: Boolean, comments: Boolean, messages: Boolean, communities: Boolean) {
         viewModelScope.launch {
-            repository.sessionStore.updateNotificationPrefs(likes, comments, messages, communities)
+            if (repository.sessionStore.currentSession().userId.isBlank()) {
+                repository.sessionStore.updateNotificationPrefs(likes, comments, messages, communities)
+                return@launch
+            }
+            repository.updateNotificationPreferences(likes, comments, messages, communities).fold(
+                onSuccess = {
+                    repository.sessionStore.updateNotificationPrefs(likes, comments, messages, communities)
+                    _uiState.update { it.copy(statusMessage = "Notification preferences saved.") }
+                },
+                onFailure = {
+                    _uiState.update { it.copy(statusMessage = "We couldn’t save your notification preferences. Please try again.") }
+                },
+            )
         }
     }
 

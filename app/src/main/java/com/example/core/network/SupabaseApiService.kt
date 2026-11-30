@@ -110,7 +110,7 @@ interface SupabasePostgrestApi {
 
     @GET("rest/v1/posts")
     suspend fun getPosts(
-        @Query("select") select: String = "*,author:profiles(*)",
+        @Query("select") select: String = "*,author:profiles!posts_author_id_fkey(*)",
         @Query("id") idFilter: String? = null,
         @Query("author_id") authorIdFilter: String? = null,
         @Query("community_id") communityIdFilter: String? = null,
@@ -175,7 +175,7 @@ interface SupabasePostgrestApi {
     suspend fun getComments(
         @Query("post_id") postIdEq: String,
         @Query("id") idEq: String? = null,
-        @Query("select") select: String = "*,author:profiles(*)",
+        @Query("select") select: String = "*,author:profiles!comments_author_id_fkey(*)",
         @Query("order") order: String = "created_at.asc",
     ): Response<List<CommentDto>>
 
@@ -185,7 +185,7 @@ interface SupabasePostgrestApi {
 
     @GET("rest/v1/stories")
     suspend fun getActiveStories(
-        @Query("select") select: String = "*,author:profiles(*)",
+        @Query("select") select: String = "*,author:profiles!stories_author_id_fkey(*)",
         @Query("order") order: String = "created_at.desc",
         @Query("limit") limit: Int = 40,
     ): Response<List<StoryDto>>
@@ -387,6 +387,18 @@ interface SupabasePostgrestApi {
     @POST("rest/v1/messages")
     suspend fun sendMessage(@Body request: SendMessageRequest): Response<List<MessageDto>>
 
+    @GET("rest/v1/user_preferences")
+    suspend fun getMyNotificationPreferences(
+        @Query("user_id") userIdEq: String,
+        @Query("select") select: String = "notify_likes,notify_comments,notify_messages,notify_community_updates",
+        @Query("limit") limit: Int = 1,
+    ): Response<List<Map<String, Boolean>>>
+
+    @POST("rest/v1/rpc/upsert_my_notification_preferences")
+    suspend fun upsertMyNotificationPreferences(
+        @Body params: Map<String, Boolean>,
+    ): Response<ResponseBody>
+
     @GET("rest/v1/notifications")
     suspend fun getNotifications(
         @Query("user_id") recipientIdEq: String,
@@ -412,7 +424,7 @@ interface SupabasePostgrestApi {
     @GET("rest/v1/saved_posts")
     suspend fun getSavedPosts(
         @Query("user_id") userIdEq: String,
-        @Query("select") select: String = "user_id,post_id,post:posts(*,author:profiles(*))",
+        @Query("select") select: String = "user_id,post_id,post:posts!saved_posts_post_id_fkey(*,author:profiles!posts_author_id_fkey(*))",
     ): Response<List<SavedPostDto>>
 
     @Headers("Prefer: resolution=merge-duplicates")
@@ -423,6 +435,11 @@ interface SupabasePostgrestApi {
     suspend fun unsavePost(
         @Query("user_id") userIdEq: String,
         @Query("post_id") postIdEq: String,
+    ): Response<ResponseBody>
+
+    @POST("rest/v1/rpc/upsert_my_device_token")
+    suspend fun upsertMyDeviceToken(
+        @Body params: Map<String, String>,
     ): Response<ResponseBody>
 
     @POST("functions/v1/moderator-media-queue")
