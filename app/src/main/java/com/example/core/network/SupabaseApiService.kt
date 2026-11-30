@@ -106,6 +106,12 @@ interface SupabasePostgrestApi {
     @POST("rest/v1/rpc/get_profile_counts")
     suspend fun getProfileCounts(@Body params: Map<String, String>): Response<ProfileCountsDto>
 
+    @POST("rest/v1/rpc/get_following_feed")
+    suspend fun getFollowingFeed(
+        @Body params: Map<String, Int>,
+        @Query("select") select: String = "*,author:profiles(*)",
+    ): Response<List<PostDto>>
+
     @GET("rest/v1/posts")
     suspend fun getPosts(
         @Query("select") select: String = "*,author:profiles(*)",
