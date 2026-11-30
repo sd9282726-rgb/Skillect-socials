@@ -644,6 +644,11 @@ fun ProfileScreen(
                                     style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
+                                Text(
+                                    text = AppConfig.formatRelativeTimestamp(post.createdAt),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
                             }
                         }
                     }
@@ -683,6 +688,11 @@ fun ProfileScreen(
                                 }
                                 Text(
                                     "${AppConfig.formatCompactCount(quote.likesCount)} likes · ${AppConfig.formatCompactCount(quote.commentsCount)} comments",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                                Text(
+                                    AppConfig.formatRelativeTimestamp(quote.createdAt),
                                     style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )

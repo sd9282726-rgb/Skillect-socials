@@ -13,6 +13,7 @@ import com.example.data.repository.markConversationRead
 import com.example.data.repository.markConversationDelivered
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -42,6 +43,7 @@ class MessagesNotificationsViewModel(
     private val messageLoadsInFlight = mutableSetOf<String>()
     private var inboxRefreshJob: Job? = null
     private var inboxRefreshQueued = false
+    private var notificationRefreshJob: Job? = null
     private var inFlightMessageSends = 0
     val uiState: StateFlow<MessagesNotificationsUiState> = _uiState.asStateFlow()
 
@@ -49,6 +51,14 @@ class MessagesNotificationsViewModel(
         if (AppConfig.isSupabaseConfigured) {
             refreshInbox()
             refreshNotifications()
+            viewModelScope.launch {
+                while (isActive) {
+                    delay(30_000L)
+                    if (repository.sessionStore.currentSession().isAuthenticated) {
+                        refreshNotifications()
+                    }
+                }
+            }
             viewModelScope.launch {
                 repository.realtimeClient.events.collect { event ->
                     when (event) {
@@ -61,7 +71,12 @@ class MessagesNotificationsViewModel(
                             }
                         }
                         is RealtimeEvent.ConversationReadChanged -> refreshInbox()
-                        is RealtimeEvent.NewNotification -> { refreshNotifications(); refreshInbox() }
+                        is RealtimeEvent.NewNotification -> {
+                            if (event.recipientId == repository.sessionStore.currentSession().userId) {
+                                refreshNotifications()
+                                refreshInbox()
+                            }
+                        }
                         else -> Unit
                     }
                 }
@@ -368,16 +383,18 @@ class MessagesNotificationsViewModel(
     }
 
     fun refreshNotifications() {
-        if (!AppConfig.isSupabaseConfigured) return
-        viewModelScope.launch {
+        if (!AppConfig.isSupabaseConfigured || notificationRefreshJob?.isActive == true) return
+        notificationRefreshJob = viewModelScope.launch {
             repository.fetchNotifications().fold(
-                onSuccess = { list -> _uiState.update { it.copy(notifications = list) } },
+                onSuccess = { list -> _uiState.update { it.copy(notifications = list, errorMessage = null) } },
                 onFailure = { err -> _uiState.update { it.copy(errorMessage = err.message) } },
             )
         }
     }
 
     fun clearPrivateState() {
+        notificationRefreshJob?.cancel()
+        notificationRefreshJob = null
         inFlightMessageSends = 0
         messageCache.clear()
         messageLoadsInFlight.clear()
