@@ -1499,7 +1499,13 @@ class SkillectRepository(
             val resp = if (currentlySaved) {
                 postgrestApi.unsavePost("eq.$uid", "eq.$postId")
             } else {
-                postgrestApi.savePost(mapOf("user_id" to uid, "post_id" to postId))
+                postgrestApi.savePost(
+                    body = mapOf(
+                        "user_id" to uid,
+                        "post_id" to postId,
+                        "collection_id" to collectionId,
+                    ),
+                )
             }
             if (resp.isSuccessful) Result.success(!currentlySaved)
             else Result.failure(IllegalStateException(resp.parseError()))
