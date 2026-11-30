@@ -64,6 +64,7 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.launch
+import org.json.JSONArray
 import org.json.JSONObject
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.RequestBody.Companion.toRequestBody
@@ -826,43 +827,43 @@ class SkillectRepository(
         if (resp.code() == 404) return@guardConfigured Result.success(emptyList())
         if (!resp.isSuccessful) return@guardConfigured Result.failure(IllegalStateException(resp.parseError()))
         val stories = resp.body().orEmpty()
-        val resolved = coroutineScope {
-            stories.map { story -> async(Dispatchers.IO) { createSignedStory(story) } }
-                .awaitAll()
-                .filterNotNull()
+        val paths = stories.map { it.mediaUrl.trim() }
+            .filter { it.isNotBlank() && !it.startsWith("http", ignoreCase = true) }
+            .distinct()
+        if (paths.isEmpty()) return@guardConfigured Result.success(stories.filter { it.mediaUrl.isNotBlank() })
+        val api = storageApi ?: return@guardConfigured Result.failure(IllegalStateException("Story storage is unavailable."))
+        val body = JSONObject()
+            .put("expiresIn", 24 * 60 * 60)
+            .put("paths", JSONArray(paths))
+            .toString()
+            .toRequestBody("application/json".toMediaType())
+        val signedResponse = api.createSignedUrls("stories-media", body)
+        if (!signedResponse.isSuccessful) {
+            return@guardConfigured Result.failure(IllegalStateException("Could not prepare story media URLs (${signedResponse.code()})."))
+        }
+        val base = AppConfig.supabaseUrl.trimEnd('/')
+        val signedByPath = signedResponse.body().orEmpty()
+            .filter { !it.path.isNullOrBlank() && !it.signedUrl.isNullOrBlank() && it.error.isNullOrBlank() }
+            .associate { item ->
+                val signedPath = item.signedUrl!!
+                val signedUrl = if (signedPath.startsWith("http", ignoreCase = true)) {
+                    signedPath
+                } else {
+                    when {
+                        signedPath.startsWith("/storage/v1/") -> base + signedPath
+                        signedPath.startsWith("/object/") -> base + "/storage/v1" + signedPath
+                        signedPath.startsWith("object/") -> base + "/storage/v1/" + signedPath
+                        else -> base + "/storage/v1/" + signedPath.trimStart('/')
+                    }
+                }
+                item.path!! to signedUrl
+            }
+        val resolved = stories.mapNotNull { story ->
+            val path = story.mediaUrl.trim()
+            if (path.startsWith("http", ignoreCase = true)) story
+            else signedByPath[path]?.let { story.copy(mediaUrl = it) }
         }
         Result.success(resolved)
-    }
-
-    private suspend fun createSignedStory(story: StoryDto): StoryDto? {
-        val api = storageApi ?: return null
-        val path = story.mediaUrl.trim()
-        if (path.isBlank()) return null
-        if (path.startsWith("http", ignoreCase = true)) return story
-        return try {
-            val body = JSONObject().put("expiresIn", 24 * 60 * 60)
-                .toString().toRequestBody("application/json".toMediaType())
-            val response = api.createSignedUrl("stories-media", path, body)
-            if (!response.isSuccessful) return null
-            val signedPath = JSONObject(response.body()?.string().orEmpty())
-                .optString("signedURL")
-                .takeIf { it.isNotBlank() }
-                ?: return null
-            val signedUrl = if (signedPath.startsWith("http", ignoreCase = true)) {
-                signedPath
-            } else {
-                val base = AppConfig.supabaseUrl.trimEnd('/')
-                when {
-                    signedPath.startsWith("/storage/v1/") -> base + signedPath
-                    signedPath.startsWith("/object/") -> base + "/storage/v1" + signedPath
-                    signedPath.startsWith("object/") -> base + "/storage/v1/" + signedPath
-                    else -> base + "/storage/v1/" + signedPath.trimStart('/')
-                }
-            }
-            story.copy(mediaUrl = signedUrl)
-        } catch (_: Exception) {
-            null
-        }
     }
 
     suspend fun createStory(mediaUrl: String, mediaType: String, caption: String): Result<StoryDto> = guardConfigured {
