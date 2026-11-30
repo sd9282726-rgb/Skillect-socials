@@ -405,6 +405,11 @@ class ProfileSettingsViewModel(
         }
     }
 
+    private fun invalidateOwnProfileSections() {
+        val uid = repository.sessionStore.currentSession().userId
+        if (uid.isNotBlank()) profileSectionsCache.remove(uid)
+    }
+
     fun addProject(title: String, description: String, category: String, skillsCsv: String, collaborators: String, link: String) {
         viewModelScope.launch {
             val uid = repository.sessionStore.currentSession().userId
@@ -422,6 +427,7 @@ class ProfileSettingsViewModel(
                 ),
             ).fold(
                 onSuccess = { created ->
+                    invalidateOwnProfileSections()
                     _uiState.update { state ->
                         state.copy(
                             projects = listOf(created) + state.projects,
@@ -467,6 +473,7 @@ class ProfileSettingsViewModel(
                 ),
             ).fold(
                 onSuccess = { created ->
+                    invalidateOwnProfileSections()
                     _uiState.update { state ->
                         state.copy(
                             experiences = listOf(created) + state.experiences,
@@ -483,6 +490,7 @@ class ProfileSettingsViewModel(
         viewModelScope.launch {
             repository.createAchievement(title, issuer, awardedAt, description).fold(
                 onSuccess = { created ->
+                    invalidateOwnProfileSections()
                     _uiState.update { state ->
                         state.copy(
                             achievements = listOf(created) + state.achievements,
@@ -510,6 +518,7 @@ class ProfileSettingsViewModel(
         viewModelScope.launch {
             repository.deleteProject(projectId).fold(
                 onSuccess = {
+                    invalidateOwnProfileSections()
                     _uiState.update { it.copy(projects = it.projects.filterNot { project -> project.id == projectId }, statusMessage = "Project deleted.") }
                 },
                 onFailure = { error -> _uiState.update { it.copy(statusMessage = error.message) } },
@@ -521,6 +530,7 @@ class ProfileSettingsViewModel(
         viewModelScope.launch {
             repository.deleteExperience(experienceId).fold(
                 onSuccess = {
+                    invalidateOwnProfileSections()
                     _uiState.update { it.copy(experiences = it.experiences.filterNot { experience -> experience.id == experienceId }, statusMessage = "Experience deleted.") }
                 },
                 onFailure = { error -> _uiState.update { it.copy(statusMessage = error.message) } },
@@ -532,6 +542,7 @@ class ProfileSettingsViewModel(
         viewModelScope.launch {
             repository.deleteAchievement(achievementId).fold(
                 onSuccess = {
+                    invalidateOwnProfileSections()
                     _uiState.update { it.copy(achievements = it.achievements.filterNot { achievement -> achievement.id == achievementId }, statusMessage = "Achievement deleted.") }
                 },
                 onFailure = { error -> _uiState.update { it.copy(statusMessage = error.message) } },
