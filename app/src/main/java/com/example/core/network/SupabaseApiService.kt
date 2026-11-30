@@ -495,6 +495,12 @@ interface SupabasePostgrestApi {
 }
 
 interface SupabaseStorageApi {
+    @POST("storage/v1/object/sign/{bucket}")
+    suspend fun createSignedUrls(
+        @Path("bucket") bucket: String,
+        @Body body: RequestBody,
+    ): Response<List<SignedStorageUrlDto>>
+
     @POST("storage/v1/object/sign/{bucket}/{path}")
     suspend fun createSignedUrl(
         @Path("bucket") bucket: String,
