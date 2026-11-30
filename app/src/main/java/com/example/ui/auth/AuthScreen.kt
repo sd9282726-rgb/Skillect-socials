@@ -1028,7 +1028,7 @@ fun OnboardingScreen(
                             )
                             Spacer(modifier = Modifier.height(4.dp))
                             Text(
-                                text = "Discover creators and communities related to your interests. Connecting and joining are optional.",
+                                text = "We’ll suggest creators who share your skills and interests. Connecting and joining are optional.",
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
