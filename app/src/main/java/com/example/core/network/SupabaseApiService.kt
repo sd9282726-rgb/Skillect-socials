@@ -103,6 +103,9 @@ interface SupabasePostgrestApi {
         @Body updates: Map<String, @JvmSuppressWildcards Any?>,
     ): Response<List<ProfileDto>>
 
+    @POST("rest/v1/rpc/get_profile_counts")
+    suspend fun getProfileCounts(@Body params: Map<String, String>): Response<ProfileCountsDto>
+
     @GET("rest/v1/posts")
     suspend fun getPosts(
         @Query("select") select: String = "*,author:profiles(*)",
