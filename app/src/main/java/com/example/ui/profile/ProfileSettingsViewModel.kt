@@ -404,7 +404,7 @@ class ProfileSettingsViewModel(
         }
     }
 
-    fun addProject(title: String, description: String, category: String, skillsCsv: String, collaborators: String) {
+    fun addProject(title: String, description: String, category: String, skillsCsv: String, collaborators: String, link: String) {
         viewModelScope.launch {
             val uid = repository.sessionStore.currentSession().userId
             if (uid.isBlank()) return@launch
@@ -417,6 +417,7 @@ class ProfileSettingsViewModel(
                     category = category,
                     skillsUsed = skills,
                     collaboratorsNote = collaborators.trim(),
+                    link = link.trim().takeIf { it.isNotBlank() },
                 ),
             ).fold(
                 onSuccess = { created ->
