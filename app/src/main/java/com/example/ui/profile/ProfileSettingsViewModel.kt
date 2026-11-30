@@ -110,7 +110,7 @@ class ProfileSettingsViewModel(
             val collectionsTask = async { repository.fetchSavedCollections().getOrDefault(emptyList()) }
             val savedTask = async { repository.fetchSavedPosts().getOrDefault(emptyList()) }
             val blocksTask = async { repository.fetchBlockedAccounts().getOrDefault(emptyList()) }
-            val notificationPreferencesTask = async { repository.fetchNotificationPreferences().getOrNull() }
+            val notificationPreferencesTask = async { repository.fetchNotificationPreferences() }
             val my = myTask.await()
             if (my != null) repository.sessionStore.saveCachedProfile(my)
             val collections = collectionsTask.await()
