@@ -127,6 +127,9 @@ fun FeedScreen(
     var activeStory by remember { mutableStateOf<StoryDto?>(null) }
     val ownMemory = uiState.stories.firstOrNull { it.authorId == currentUserId }
     var quoteTarget by remember { mutableStateOf<PostDto?>(null) }
+    var saveTarget by remember { mutableStateOf<PostDto?>(null) }
+    var showNewCollectionDialog by remember { mutableStateOf(false) }
+    var newCollectionName by remember { mutableStateOf("") }
     var editTarget by remember { mutableStateOf<PostDto?>(null) }
     var reportTarget by remember { mutableStateOf<PostDto?>(null) }
 
@@ -562,7 +565,8 @@ fun FeedScreen(
                             },
                             onSaveClick = {
                                 if (isGuest) onRequireAuth(false, "Sign in to save posts to private collections.")
-                                else viewModel.toggleSave(post)
+                                else if (post.id in uiState.savedPostIds) viewModel.toggleSave(post)
+                                else saveTarget = post
                             },
                             onFollowClick = {
                                 if (isGuest) onRequireAuth(false, "Sign in to connect with creators.")
@@ -701,6 +705,74 @@ fun FeedScreen(
             dismissButton = {
                 TextButton(onClick = { quoteTarget = null }) { Text("Cancel") }
             },
+        )
+    }
+
+    // Choose a private collection before saving a post or video.
+    saveTarget?.let { target ->
+        AlertDialog(
+            onDismissRequest = { saveTarget = null },
+            title = { Text("Save to") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    TextButton(
+                        onClick = {
+                            viewModel.toggleSave(target, null)
+                            saveTarget = null
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                    ) { Text("Saved items") }
+                    uiState.savedCollections.forEach { collection ->
+                        TextButton(
+                            onClick = {
+                                viewModel.toggleSave(target, collection.id)
+                                saveTarget = null
+                            },
+                            modifier = Modifier.fillMaxWidth(),
+                        ) { Text(collection.name) }
+                    }
+                    HorizontalDivider()
+                    TextButton(
+                        onClick = {
+                            newCollectionName = ""
+                            showNewCollectionDialog = true
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                    ) { Text("＋ Create a new collection") }
+                }
+            },
+            confirmButton = {},
+            dismissButton = { TextButton(onClick = { saveTarget = null }) { Text("Cancel") } },
+        )
+    }
+
+    if (showNewCollectionDialog) {
+        AlertDialog(
+            onDismissRequest = { showNewCollectionDialog = false },
+            title = { Text("Create collection") },
+            text = {
+                OutlinedTextField(
+                    value = newCollectionName,
+                    onValueChange = { newCollectionName = it },
+                    label = { Text("Collection name") },
+                    singleLine = true,
+                )
+            },
+            confirmButton = {
+                SkillectPrimaryButton(
+                    text = "Create and save",
+                    enabled = newCollectionName.isNotBlank(),
+                    onClick = {
+                        val target = saveTarget
+                        viewModel.createSavedCollection(newCollectionName) { created ->
+                            if (target != null) viewModel.toggleSave(target, created.id)
+                            saveTarget = null
+                        }
+                        showNewCollectionDialog = false
+                    },
+                )
+            },
+            dismissButton = { TextButton(onClick = { showNewCollectionDialog = false }) { Text("Cancel") } },
         )
     }
 
