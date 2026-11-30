@@ -1535,10 +1535,10 @@ class SkillectRepository(
         val uid = sessionStore.currentSession().userId
         if (uid.isBlank() || token.isBlank()) return
         try {
-            // Live Supabase schema: public.device_tokens(user_id, platform, token),
-            // with a unique constraint on (platform, token) and owner-only RLS.
-            val response = postgrestApi.upsertDeviceToken(
-                token = DeviceTokenUpsertDto(userId = uid, fcmToken = token),
+            // Use the authenticated RPC so token ownership is derived from auth.uid().
+            // The RPC keeps the owner-scoped table and push-delivery table synchronized.
+            val response = postgrestApi.upsertMyDeviceToken(
+                mapOf("p_fcm_token" to token, "p_platform" to "android"),
             )
             if (!response.isSuccessful) {
                 analyticsTracker.recordNonFatal(
