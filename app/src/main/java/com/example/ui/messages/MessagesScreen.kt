@@ -67,6 +67,26 @@ import com.example.core.designsystem.SkillectOutlinedButton
 import com.example.core.designsystem.SkillectPrimaryButton
 import com.example.ui.feed.ReportContentDialog
 
+private fun relativeChatTime(rawTimestamp: String): String {
+    val timestamp = TimeCompat.parseToEpochMillis(rawTimestamp) ?: return "Just now"
+    val seconds = ((System.currentTimeMillis() - timestamp) / 1_000L).coerceAtLeast(0L)
+    return when {
+        seconds < 45 -> "A few seconds ago"
+        seconds < 90 -> "1 minute ago"
+        seconds < 3_600 -> "${seconds / 60} minutes ago"
+        seconds < 5_400 -> "1 hour ago"
+        seconds < 86_400 -> "${seconds / 3_600} hours ago"
+        seconds < 129_600 -> "1 day ago"
+        seconds < 604_800 -> "${seconds / 86_400} days ago"
+        seconds < 1_209_600 -> "1 week ago"
+        seconds < 2_592_000 -> "${seconds / 604_800} weeks ago"
+        seconds < 3_888_000 -> "1 month ago"
+        seconds < 31_536_000 -> "${seconds / 2_592_000} months ago"
+        seconds < 47_304_000 -> "1 year ago"
+        else -> "${seconds / 31_536_000} years ago"
+    }
+}
+
 private fun isAtOrAfterChatTimestamp(candidate: String?, reference: String): Boolean {
     if (candidate.isNullOrBlank() || reference.isBlank()) return false
     fun parse(raw: String): Long? {
@@ -264,7 +284,26 @@ fun MessagesInboxScreen(
                                 Spacer(modifier = Modifier.width(12.dp))
                                 Column(modifier = Modifier.weight(1f)) {
                                     Row(verticalAlignment = Alignment.CenterVertically) {
-                                        Text(peerName, style = MaterialTheme.typography.titleMedium)
+                                        Text(
+                                            peerName,
+                                            style = MaterialTheme.typography.titleMedium,
+                                            modifier = Modifier.weight(1f),
+                                            maxLines = 1,
+                                        )
+                                        val latest = conv.latestMessage
+                                        if (latest != null) {
+                                            Surface(
+                                                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                                                shape = RoundedCornerShape(50),
+                                            ) {
+                                                Text(
+                                                    relativeChatTime(latest.createdAt),
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                                                )
+                                            }
+                                        }
                                         if (hasUnreadMessages) {
                                             Spacer(modifier = Modifier.width(8.dp))
                                             Surface(
@@ -279,6 +318,21 @@ fun MessagesInboxScreen(
                                                 )
                                             }
                                         }
+                                    }
+                                    conv.latestMessage?.let { latest ->
+                                        val preview = when {
+                                            latest.content.isNotBlank() -> latest.content
+                                            !latest.mediaUrl.isNullOrBlank() -> "Shared a photo"
+                                            else -> "New message"
+                                        }
+                                        Text(
+                                            text = (if (latest.senderId == currentUserId) "You: " else "") + preview,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            maxLines = 1,
+                                            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                                            modifier = Modifier.padding(top = 3.dp),
+                                        )
                                     }
                                 }
                             }
@@ -416,6 +470,20 @@ fun ChatDetailScreen(
                                         text = msg.content,
                                         color = if (isMine) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
                                         style = MaterialTheme.typography.bodyMedium,
+                                    )
+                                }
+                                Spacer(modifier = Modifier.height(4.dp))
+                                Surface(
+                                    color = if (isMine) MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.12f)
+                                        else MaterialTheme.colorScheme.surfaceVariant,
+                                    shape = RoundedCornerShape(50),
+                                ) {
+                                    Text(
+                                        text = (if (isMine) "Sent · " else "Received · ") + relativeChatTime(msg.createdAt),
+                                        color = if (isMine) MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.9f)
+                                            else MaterialTheme.colorScheme.onSurfaceVariant,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
                                     )
                                 }
                                 Spacer(modifier = Modifier.height(4.dp))

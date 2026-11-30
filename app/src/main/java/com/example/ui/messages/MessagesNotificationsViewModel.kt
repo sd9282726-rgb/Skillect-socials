@@ -92,6 +92,14 @@ class MessagesNotificationsViewModel(
                             viewModelScope.launch {
                                 repository.fetchRecentMessagesForConversations(conversationIds).onSuccess { cached ->
                                     messageCache.putAll(cached)
+                                    _uiState.update { state ->
+                                        state.copy(
+                                            conversations = state.conversations.map { conversation ->
+                                                val latest = cached[conversation.id]?.lastOrNull()
+                                                if (latest != null) conversation.copy(latestMessage = latest) else conversation
+                                            },
+                                        )
+                                    }
                                     val uid = repository.sessionStore.currentSession().userId
                                     cached.forEach { (conversationId, messages) ->
                                         val latestIncoming = messages.lastOrNull { it.senderId != uid }
@@ -269,7 +277,10 @@ class MessagesNotificationsViewModel(
                     _uiState.update { state ->
                         state.copy(
                             conversations = state.conversations
-                                .map { conv -> if (conv.id == conversationId) conv.copy(updatedAt = msg.createdAt) else conv }
+                                .map { conv ->
+                                    if (conv.id == conversationId) conv.copy(updatedAt = msg.createdAt, latestMessage = msg)
+                                    else conv
+                                }
                                 .sortedByDescending { it.updatedAt },
                         )
                     }

@@ -75,6 +75,7 @@ import kotlinx.coroutines.launch
 @Composable
 fun ComposerScreen(
     currentUserId: String,
+    currentUserAvatarUrl: String? = null,
     communityId: String?,
     repository: SkillectRepository,
     mediaUploadManager: MediaUploadManager,
@@ -320,7 +321,7 @@ fun ComposerScreen(
             SkillectCard(modifier = Modifier.fillMaxWidth()) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     SkillectAvatar(
-                        avatarUrl = null,
+                        avatarUrl = currentUserAvatarUrl,
                         contentDescription = "Your profile",
                         size = 42.dp,
                     )

@@ -475,6 +475,7 @@ fun SkillectApp(
                                 val route = backStack.toRoute<SkillectRoute.Composer>()
                                 ComposerScreen(
                                     currentUserId = currentUserId,
+                                    currentUserAvatarUrl = profileState.myProfile?.avatarUrl ?: authState.currentProfile?.avatarUrl,
                                     communityId = route.communityId,
                                     repository = container.repository,
                                     mediaUploadManager = container.mediaUploadManager,

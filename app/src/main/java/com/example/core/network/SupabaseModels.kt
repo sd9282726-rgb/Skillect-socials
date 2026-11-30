@@ -379,6 +379,7 @@ data class ConversationDto(
     @Json(name = "updated_at") val updatedAt: String = "",
     val participants: List<ConversationParticipantDto> = emptyList(),
     @Json(name = "read_markers") val readMarkers: List<ConversationReadDto> = emptyList(),
+    @Transient val latestMessage: MessageDto? = null,
 )
 
 @JsonClass(generateAdapter = true)
