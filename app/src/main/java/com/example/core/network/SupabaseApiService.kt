@@ -439,12 +439,15 @@ interface SupabasePostgrestApi {
     @GET("rest/v1/saved_posts")
     suspend fun getSavedPosts(
         @Query("user_id") userIdEq: String,
-        @Query("select") select: String = "user_id,post_id,post:posts!saved_posts_post_id_fkey(*,author:profiles!posts_author_id_fkey(*))",
+        @Query("select") select: String = "user_id,post_id,collection_id,post:posts!saved_posts_post_id_fkey(*,author:profiles!posts_author_id_fkey(*))",
     ): Response<List<SavedPostDto>>
 
     @Headers("Prefer: resolution=merge-duplicates")
     @POST("rest/v1/saved_posts")
-    suspend fun savePost(@Body body: Map<String, String?>): Response<ResponseBody>
+    suspend fun savePost(
+        @Query("on_conflict") onConflict: String = "user_id,post_id",
+        @Body body: Map<String, String?>,
+    ): Response<ResponseBody>
 
     @DELETE("rest/v1/saved_posts")
     suspend fun unsavePost(
