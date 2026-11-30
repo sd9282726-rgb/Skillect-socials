@@ -25,6 +25,8 @@ import androidx.compose.material.icons.outlined.ChatBubbleOutline
 import androidx.compose.material.icons.outlined.FavoriteBorder
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.Flag
+import androidx.compose.material.icons.rounded.Bookmark
+import androidx.compose.material.icons.outlined.BookmarkBorder
 import androidx.compose.material.icons.rounded.PlayCircleOutline
 import androidx.compose.material.icons.rounded.Repeat
 import androidx.compose.material.icons.rounded.Share
@@ -72,6 +74,9 @@ fun ShortsScreen(
     val context = LocalContext.current
     var reportTarget by remember { mutableStateOf<PostDto?>(null) }
     var quoteTarget by remember { mutableStateOf<PostDto?>(null) }
+    var saveTarget by remember { mutableStateOf<PostDto?>(null) }
+    var showNewCollectionDialog by remember { mutableStateOf(false) }
+    var newCollectionName by remember { mutableStateOf("") }
 
     LaunchedEffect(Unit) {
         viewModel.loadShortVideos()
@@ -232,6 +237,25 @@ fun ShortsScreen(
                                 modifier = Modifier.size(26.dp),
                             )
                         }
+                        IconButton(
+                            onClick = {
+                                if (isGuest) {
+                                    onRequireAuth(false, "Sign in to save short videos.")
+                                } else if (videoPost.id in uiState.savedPostIds) {
+                                    viewModel.toggleSave(videoPost)
+                                } else {
+                                    viewModel.refreshSavedCollections()
+                                    saveTarget = videoPost
+                                }
+                            },
+                        ) {
+                            Icon(
+                                imageVector = if (videoPost.id in uiState.savedPostIds) Icons.Rounded.Bookmark else Icons.Outlined.BookmarkBorder,
+                                contentDescription = "Save short video",
+                                tint = Color.White,
+                                modifier = Modifier.size(26.dp),
+                            )
+                        }
                         IconButton(onClick = {
                             val shareIntent = Intent(Intent.ACTION_SEND).apply {
                                 type = "text/plain"
@@ -294,6 +318,72 @@ fun ShortsScreen(
         viewModel = viewModel,
         onRequireAuth = onRequireAuth,
     )
+
+    saveTarget?.let { target ->
+        AlertDialog(
+            onDismissRequest = { saveTarget = null },
+            title = { Text("Save video to") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    TextButton(
+                        onClick = {
+                            viewModel.toggleSave(target, null)
+                            saveTarget = null
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                    ) { Text("Saved items") }
+                    uiState.savedCollections.forEach { collection ->
+                        TextButton(
+                            onClick = {
+                                viewModel.toggleSave(target, collection.id)
+                                saveTarget = null
+                            },
+                            modifier = Modifier.fillMaxWidth(),
+                        ) { Text(collection.name) }
+                    }
+                    TextButton(
+                        onClick = {
+                            newCollectionName = ""
+                            showNewCollectionDialog = true
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                    ) { Text("＋ Create a new collection") }
+                }
+            },
+            confirmButton = {},
+            dismissButton = { TextButton(onClick = { saveTarget = null }) { Text("Cancel") } },
+        )
+    }
+
+    if (showNewCollectionDialog) {
+        AlertDialog(
+            onDismissRequest = { showNewCollectionDialog = false },
+            title = { Text("Create collection") },
+            text = {
+                OutlinedTextField(
+                    value = newCollectionName,
+                    onValueChange = { newCollectionName = it },
+                    label = { Text("Collection name") },
+                    singleLine = true,
+                )
+            },
+            confirmButton = {
+                SkillectPrimaryButton(
+                    text = "Create and save",
+                    enabled = newCollectionName.isNotBlank(),
+                    onClick = {
+                        val target = saveTarget
+                        viewModel.createSavedCollection(newCollectionName) { created ->
+                            if (target != null) viewModel.toggleSave(target, created.id)
+                            saveTarget = null
+                        }
+                        showNewCollectionDialog = false
+                    },
+                )
+            },
+            dismissButton = { TextButton(onClick = { showNewCollectionDialog = false }) { Text("Cancel") } },
+        )
+    }
 
     quoteTarget?.let { target ->
         var quoteText by remember(target.id) { mutableStateOf("") }
