@@ -169,7 +169,7 @@ Deno.serve(async (request: Request) => {
     }
   }
 
-  const maxLength = type === "post" || type === "media_caption" ? 5000 : type === "comment" ? 1500 : type === "profile" ? 2500 : type === "project" ? 2500 : type === "community" ? 400 : 2000;
+  const maxLength = type === "post" || type === "media_caption" ? 5000 : type === "comment" ? 1500 : type === "profile" ? 5000 : type === "project" ? 2500 : type === "community" ? 400 : 2000;
   if (!moderationText || moderationText.length > maxLength) return json(400, { error: "Text is empty or exceeds the allowed length" });
 
   // Profile eligibility and account restrictions are independent checks.
@@ -213,8 +213,8 @@ Deno.serve(async (request: Request) => {
       display_name: displayName,
       username,
       bio: String(input.bio || "").trim().slice(0, 500),
-      skills: Array.isArray(input.skills) ? input.skills.map((item: unknown) => String(item).trim().slice(0, 40)).filter(Boolean).slice(0, 20) : [],
-      interests: Array.isArray(input.interests) ? input.interests.map((item: unknown) => String(item).trim().slice(0, 40)).filter(Boolean).slice(0, 20) : [],
+      skills: Array.isArray(input.skills) ? input.skills.map((item: unknown) => String(item).trim().slice(0, 40)).filter(Boolean).slice(0, 60) : [],
+      interests: Array.isArray(input.interests) ? input.interests.map((item: unknown) => String(item).trim().slice(0, 40)).filter(Boolean).slice(0, 60) : [],
       onboarded: true,
     };
     if (Object.prototype.hasOwnProperty.call(input, "location")) record.location = String(input.location || "").trim().slice(0, 100);
@@ -240,7 +240,7 @@ Deno.serve(async (request: Request) => {
     }
     if (Object.prototype.hasOwnProperty.call(input, "avatar_url")) {
       const avatar = String(input.avatar_url || "").trim();
-      const validPreset = ["avatar-1", "avatar-2", "avatar-3", "avatar-4", "avatar-5"].includes(avatar);
+      const validPreset = ["avatar-1", "avatar-2", "avatar-3", "avatar-4", "avatar-5", "avatar-6"].includes(avatar);
       const validPhoto = avatar.toLowerCase().startsWith("https://") && avatar.length <= 500;
       if (!validPreset && !validPhoto) return json(400, { error: "Choose an available Skillect avatar or a secure profile photo URL." });
       record.avatar_url = avatar;
@@ -394,7 +394,7 @@ Deno.serve(async (request: Request) => {
     if (Object.prototype.hasOwnProperty.call(input, "country")) record.country = String(input.country || "").trim().slice(0, 100);
     if (Object.prototype.hasOwnProperty.call(input, "avatar_url")) {
       const avatar = String(input.avatar_url || "");
-      const isPresetAvatar = ["avatar-1", "avatar-2", "avatar-3", "avatar-4", "avatar-5"].includes(avatar);
+      const isPresetAvatar = ["avatar-1", "avatar-2", "avatar-3", "avatar-4", "avatar-5", "avatar-6"].includes(avatar);
       const isSecurePhoto = avatar.toLowerCase().startsWith("https://") && avatar.length <= 500;
       if (!isPresetAvatar && !isSecurePhoto) return json(400, { error: "Choose one of the available Skillect avatars or a secure profile photo URL" });
       record.avatar_url = avatar;
@@ -408,7 +408,7 @@ Deno.serve(async (request: Request) => {
     const category = String(input.category || "general").trim().slice(0, 64);
     const avatar = String(input.avatar_url || "avatar-1");
     if (!name) return json(400, { error: "Community name is required" });
-    if (!["avatar-1", "avatar-2", "avatar-3", "avatar-4", "avatar-5"].includes(avatar)) return json(400, { error: "Choose one of the available Skillect community avatars" });
+    if (!["avatar-1", "avatar-2", "avatar-3", "avatar-4", "avatar-5", "avatar-6"].includes(avatar)) return json(400, { error: "Choose one of the available Skillect community avatars" });
     record = { name, description, category, avatar_url: avatar, created_by: userId };
   } else if (type === "project") {
     const title = String(input.title || "").trim().slice(0, 100);
@@ -427,14 +427,34 @@ Deno.serve(async (request: Request) => {
         if (!Array.isArray(assets) || assets.length === 0) return json(403, { error: "Image has not passed media screening" });
       } catch { return json(503, { error: "Could not verify image approval" }); }
     }
+    const mediaUrls = Array.isArray(input.media_urls)
+      ? input.media_urls.map((item: unknown) => String(item).trim()).filter(Boolean).slice(0, 10)
+      : imageUrl ? [imageUrl] : [];
+    const mediaTypes = Array.isArray(input.media_types)
+      ? input.media_types.map((item: unknown) => String(item).trim().toLowerCase()).filter(Boolean).slice(0, 10)
+      : mediaUrls.map((url: string) => {
+          const path = url.split("?")[0].toLowerCase();
+          return [".mp4", ".mov", ".m4v", ".webm"].some((extension) => path.endsWith(extension)) ? "video" : "image";
+        });
+    const listField = (value: unknown, max = 20) =>
+      Array.isArray(value) ? value.map((item: unknown) => String(item).trim()).filter(Boolean).slice(0, max) : [];
     record = {
       author_id: userId,
       content,
       tags: postTags,
       image_url: imageUrl,
+      post_type: String(input.post_type || (mediaTypes.includes("video") ? "video" : imageUrl ? "image" : "text")).trim().toLowerCase(),
+      media_urls: mediaUrls,
+      media_types: mediaTypes,
+      hashtags: listField(input.hashtags, 20),
+      mentions: listField(input.mentions, 20),
+      skill_tags: listField(input.skill_tags, 20),
     };
     if (postCategory) record.category = postCategory;
     if (communityId) record.community_id = communityId;
+    for (const field of ["link_url", "link_title", "project_id", "reposted_post_id", "quoted_post_id"]) {
+      if (typeof input[field] === "string" && input[field].trim()) record[field] = input[field].trim();
+    }
   } else if (type === "comment") {
     record = { post_id: String(input.post_id), author_id: userId, content };
     if (input.parent_id) record.parent_id = String(input.parent_id);
