@@ -542,6 +542,10 @@ class AuthViewModel(
 
     fun completeOnboarding(avatarUrl: String? = null) {
         val state = _uiState.value
+        if (state.selectedSkills.isEmpty()) {
+            _uiState.update { it.copy(errorMessage = "Choose at least one skill to continue.") }
+            return
+        }
         if (state.displayName.isBlank()) {
             _uiState.update { it.copy(errorMessage = "Display name is required.") }
             return
@@ -593,21 +597,38 @@ class AuthViewModel(
     }
 
     fun loadOnboardingSuggestions() {
+        val snapshot = _uiState.value
+        val selectedSkills = snapshot.selectedSkills.toList()
+        if (selectedSkills.isEmpty()) {
+            _uiState.update {
+                it.copy(
+                    loadingSuggestions = false,
+                    suggestedProfiles = emptyList(),
+                    errorMessage = "Choose at least one skill to find creators.",
+                )
+            }
+            return
+        }
         viewModelScope.launch {
             _uiState.update { it.copy(loadingSuggestions = true, errorMessage = null) }
-            val interests = _uiState.value.selectedInterests.ifEmpty { _uiState.value.selectedSkills }
-            val query = interests.firstOrNull().orEmpty()
-            val profilesResult = if (query.isNotBlank()) {
-                repository.searchProfiles(query)
-            } else {
-                repository.searchProfiles("a")
+            val (profilesResult, communitiesResult) = coroutineScope {
+                val profiles = async {
+                    repository.fetchSkillBasedProfileSuggestions(
+                        skillNames = selectedSkills,
+                        interestNames = snapshot.selectedInterests.toList(),
+                        limit = 8,
+                    )
+                }
+                val communities = async {
+                    repository.fetchCommunities(
+                        category = snapshot.selectedInterests.firstOrNull(),
+                        query = "",
+                    )
+                }
+                profiles.await() to communities.await()
             }
-            val communitiesResult = repository.fetchCommunities(
-                category = interests.firstOrNull(),
-                query = "",
-            )
             val profiles = profilesResult.getOrElse { emptyList() }
-                .filter { it.id != _uiState.value.currentUserId }
+                .filterNot { it.id == snapshot.currentUserId }
                 .take(8)
             val communities = communitiesResult.getOrElse { emptyList() }.take(8)
             _uiState.update {
