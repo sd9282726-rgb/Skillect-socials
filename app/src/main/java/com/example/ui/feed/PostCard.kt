@@ -188,6 +188,11 @@ fun PostCard(
                         if (isNotEmpty()) append(" · ")
                         append("Edited")
                     }
+                    val postedAt = AppConfig.formatRelativeTimestamp(post.createdAt)
+                    if (postedAt.isNotBlank()) {
+                        if (isNotEmpty()) append(" · ")
+                        append(postedAt)
+                    }
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     if (subLine.isNotBlank()) {
