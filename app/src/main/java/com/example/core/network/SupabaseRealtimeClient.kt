@@ -67,7 +67,12 @@ class SupabaseRealtimeClient(
                 .replace("https://", "wss://")
                 .replace("http://", "ws://")
             val url = "$wsBase/realtime/v1/websocket?apikey=${AppConfig.supabaseAnonKey}&vsn=1.0.0"
-            val request = Request.Builder().url(url).build()
+            // Authenticate the WebSocket upgrade with the user's Supabase JWT as well
+            // as the public project key, so Realtime receives the user context at connect time.
+            val request = Request.Builder()
+                .url(url)
+                .header("Authorization", "Bearer ${session.accessToken}")
+                .build()
             webSocket = okHttpClient.newWebSocket(request, object : WebSocketListener() {
                 override fun onOpen(ws: WebSocket, response: Response) {
                     scope.launch {
