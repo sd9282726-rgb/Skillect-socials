@@ -67,6 +67,11 @@ interface SupabaseAuthApi {
 }
 
 interface SupabasePostgrestApi {
+    @POST("rest/v1/rpc/get_skill_based_profile_suggestions")
+    suspend fun getSkillBasedProfileSuggestions(
+        @Body params: Map<String, @JvmSuppressWildcards Any>,
+    ): Response<List<ProfileDto>>
+
     @POST("rest/v1/rpc/get_profile_network")
     suspend fun getProfileNetwork(
         @Body params: Map<String, @JvmSuppressWildcards Any>,
