@@ -33,6 +33,7 @@ import com.example.core.network.PasswordSignInRequest
 import com.example.core.network.PersistedSession
 import com.example.core.network.PostDto
 import com.example.core.network.ProfileDto
+import com.example.core.network.ProfileCountsDto
 import com.example.core.network.ProfileUpsertDto
 import com.example.core.network.ProjectDto
 import com.example.core.network.RecoverPasswordRequest
