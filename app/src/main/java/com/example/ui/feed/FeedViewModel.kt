@@ -45,6 +45,13 @@ data class FeedUiState(
     val snackbarMessage: String? = null,
 )
 
+private data class FeedViewerInteractions(
+    val likes: Result<Set<String>>,
+    val saved: Result<List<com.example.core.network.SavedPostDto>>,
+    val collections: Result<List<SavedCollectionDto>>,
+    val pollVotes: Result<Map<String, String>>,
+)
+
 class FeedViewModel(
     private val repository: SkillectRepository,
 ) : ViewModel() {
@@ -136,13 +143,22 @@ class FeedViewModel(
         viewModelScope.launch {
             val uid = repository.sessionStore.currentSession().userId
             if (uid.isBlank()) return@launch
-            val ((likesResult, savedResult), (collectionsResult, pollVotesResult)) = coroutineScope {
+            val interactions = coroutineScope {
                 val likes = async { repository.fetchMyLikedPostIds() }
                 val saved = async { repository.fetchSavedPosts() }
                 val collections = async { repository.fetchSavedCollections() }
                 val votes = async { repository.fetchMyPollVotes() }
-                (likes.await() to saved.await()) to (collections.await() to votes.await())
+                FeedViewerInteractions(
+                    likes = likes.await(),
+                    saved = saved.await(),
+                    collections = collections.await(),
+                    pollVotes = votes.await(),
+                )
             }
+            val likesResult = interactions.likes
+            val savedResult = interactions.saved
+            val collectionsResult = interactions.collections
+            val pollVotesResult = interactions.pollVotes
             val likes = likesResult.getOrNull()
             val saved = savedResult.getOrNull()?.map { it.postId }?.toSet()
             val collections = collectionsResult.getOrNull()
