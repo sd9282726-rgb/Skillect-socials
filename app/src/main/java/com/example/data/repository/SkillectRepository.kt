@@ -1086,7 +1086,13 @@ class SkillectRepository(
     suspend fun searchPosts(query: String, sort: String = "created_at.desc"): Result<List<PostDto>> = guardConfigured {
         val sanitized = query.trim().replace(",", "").replace("(", "").replace(")", "")
         val filter = if (sanitized.isBlank()) null else "(content.ilike.*$sanitized*)"
-        val resp = postgrestApi.getPosts(orFilter = filter, order = sort, limit = 25)
+        val resp = postgrestApi.getPosts(
+            postTypeColumnFilter = "neq.quote",
+            quotedPostIdFilter = "is.null",
+            orFilter = filter,
+            order = sort,
+            limit = 25,
+        )
         if (!resp.isSuccessful) return@guardConfigured Result.failure(IllegalStateException(resp.parseError()))
         Result.success(resp.body().orEmpty().map { it.normalizedForUi() })
     }
@@ -1167,7 +1173,11 @@ class SkillectRepository(
     }
 
     suspend fun fetchCommunityPosts(communityId: String): Result<List<PostDto>> = guardConfigured {
-        val resp = postgrestApi.getPosts(communityIdFilter = "eq.$communityId")
+        val resp = postgrestApi.getPosts(
+            communityIdFilter = "eq.$communityId",
+            postTypeColumnFilter = "neq.quote",
+            quotedPostIdFilter = "is.null",
+        )
         if (!resp.isSuccessful) return@guardConfigured Result.failure(IllegalStateException(resp.parseError()))
         Result.success(resp.body().orEmpty().map { it.normalizedForUi() })
     }
