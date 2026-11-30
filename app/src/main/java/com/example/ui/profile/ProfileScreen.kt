@@ -1388,7 +1388,9 @@ fun ProfileScreen(
                     if (showExperienceDialog) {
                         var title by remember { mutableStateOf("") }
                         var org by remember { mutableStateOf("") }
-                        var start by remember { mutableStateOf("2024-01-01") }
+                        var start by remember { mutableStateOf(java.time.LocalDate.now().toString()) }
+                        var end by remember { mutableStateOf("") }
+                        var isCurrent by remember { mutableStateOf(true) }
                         var desc by remember { mutableStateOf("") }
 
                         AlertDialog(
@@ -1399,6 +1401,13 @@ fun ProfileScreen(
                                     OutlinedTextField(value = title, onValueChange = { title = it }, label = { Text("Role / Title") })
                                     OutlinedTextField(value = org, onValueChange = { org = it }, label = { Text("Organization / Studio") })
                                     OutlinedTextField(value = start, onValueChange = { start = it }, label = { Text("Start Date (YYYY-MM-DD)") })
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Checkbox(checked = isCurrent, onCheckedChange = { isCurrent = it })
+                                        Text("I currently work here")
+                                    }
+                                    if (!isCurrent) {
+                                        OutlinedTextField(value = end, onValueChange = { end = it }, label = { Text("End Date (YYYY-MM-DD)") })
+                                    }
                                     OutlinedTextField(value = desc, onValueChange = { desc = it }, label = { Text("Highlights") }, minLines = 2)
                                 }
                             },
@@ -1407,7 +1416,7 @@ fun ProfileScreen(
                                     text = "Save",
                                     enabled = title.isNotBlank() && org.isNotBlank(),
                                     onClick = {
-                                        viewModel.addExperience(title, org, start, desc)
+                                        viewModel.addExperience(title, org, start, desc, isCurrent, end)
                                         showExperienceDialog = false
                                     },
                                 )
