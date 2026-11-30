@@ -402,6 +402,9 @@ class SkillectRepository(
         if (profile.displayName.isBlank()) {
             return@guardConfigured Result.failure(IllegalArgumentException("Display name is required."))
         }
+        if (profile.skills.map { it.trim() }.filter { it.isNotBlank() }.isEmpty()) {
+            return@guardConfigured Result.failure(IllegalArgumentException("Choose at least one skill to continue."))
+        }
         val birth = profile.birthDate?.trim().orEmpty()
         if (birth.isBlank() || !AppConfig.isEligibleAge16Plus(birth)) {
             return@guardConfigured Result.failure(IllegalArgumentException("A valid date of birth proving you are at least 16 is required."))
