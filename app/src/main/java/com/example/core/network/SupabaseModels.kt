@@ -237,6 +237,13 @@ data class CreateCommentRequest(
 )
 
 @JsonClass(generateAdapter = true)
+data class SignedStorageUrlDto(
+    val path: String? = null,
+    @Json(name = "signedURL") val signedUrl: String? = null,
+    val error: String? = null,
+)
+
+@JsonClass(generateAdapter = true)
 data class StoryDto(
     val id: String,
     @Json(name = "author_id") val authorId: String,
