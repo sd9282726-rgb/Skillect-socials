@@ -104,7 +104,6 @@ import com.example.core.designsystem.SkillectOutlinedButton
 import com.example.core.designsystem.SkillectPrimaryButton
 import com.example.core.designsystem.skillectAtmosphericBackground
 import com.example.core.media.MediaUploadManager
-import com.example.core.media.UploadProgressState
 import kotlinx.coroutines.launch
 
 @Composable
@@ -517,22 +516,18 @@ fun OnboardingScreen(
             localPreviewUri = uri
             isAvatarUploading = true
             scope.launch {
-                mediaUploadManager.uploadMedia(uri, "avatars", uid).collect { state ->
-                    when (state) {
-                        is UploadProgressState.Uploading -> uploadMessage = "Uploading avatar ${(state.progress * 100).toInt()}%"
-                        is UploadProgressState.Success -> {
-                            avatarUrl = state.publicUrl
-                            isAvatarUploading = false
-                            uploadMessage = "Avatar uploaded"
-                        }
-                        is UploadProgressState.Failed -> {
-                            isAvatarUploading = false
-                            localPreviewUri = null
-                            uploadMessage = state.message
-                        }
-                        else -> Unit
-                    }
-                }
+                mediaUploadManager.uploadProfileImage(uri, uid, "avatar").fold(
+                    onSuccess = { publicUrl ->
+                        avatarUrl = publicUrl
+                        isAvatarUploading = false
+                        uploadMessage = "Avatar uploaded"
+                    },
+                    onFailure = { error ->
+                        isAvatarUploading = false
+                        localPreviewUri = null
+                        uploadMessage = error.message ?: "We couldn’t upload your photo. Please try again."
+                    },
+                )
             }
         }
     }
