@@ -177,6 +177,13 @@ fun SkillectApp(
     LaunchedEffect(currentUserId, authState.isAuthenticated) {
         if (previousUserId == null) {
             previousUserId = currentUserId
+            if (currentUserId.isNotBlank()) {
+                feedVm.refreshAll()
+                exploreVm.refreshExplore()
+                msgVm.refreshInbox()
+                msgVm.refreshNotifications()
+                profileVm.loadMyProfileAndSaved()
+            }
             return@LaunchedEffect
         }
         if (previousUserId != currentUserId) {
