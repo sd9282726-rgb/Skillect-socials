@@ -593,9 +593,13 @@ class FeedViewModel(
                     ) current.shortVideos.toMutableList().apply {
                         add(shortIndex.coerceIn(0, size), original)
                     } else current.shortVideos
-                    if (current.selectedTab == before.selectedTab) {
-                        feedCache[before.selectedTab] = restoredPosts
-                    }
+                    val cachedBefore = feedCache[before.selectedTab].orEmpty()
+                    val restoredCache = if (
+                        postIndex >= 0 && cachedBefore.none { it.id == postId }
+                    ) cachedBefore.toMutableList().apply {
+                        add(postIndex.coerceIn(0, size), original)
+                    } else cachedBefore
+                    feedCache[before.selectedTab] = restoredCache
                     _uiState.update { state ->
                         state.copy(
                             posts = if (state.selectedTab == before.selectedTab) restoredPosts else state.posts,
