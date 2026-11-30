@@ -488,7 +488,12 @@ class ProfileSettingsViewModel(
 
     fun addAchievement(title: String, issuer: String, awardedAt: String?, description: String) {
         viewModelScope.launch {
-            repository.createAchievement(title, issuer, awardedAt, description).fold(
+            val cleanDate = awardedAt?.trim()?.takeIf { it.isNotBlank() }
+            if (cleanDate != null && runCatching { LocalDate.parse(cleanDate) }.isFailure) {
+                _uiState.update { it.copy(statusMessage = "Enter the achievement date in YYYY-MM-DD format.") }
+                return@launch
+            }
+            repository.createAchievement(title, issuer, cleanDate, description).fold(
                 onSuccess = { created ->
                     invalidateOwnProfileSections()
                     _uiState.update { state ->
