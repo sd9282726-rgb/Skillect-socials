@@ -929,6 +929,18 @@ class SkillectRepository(
         Result.success(followerCount to followingCount)
     }
 
+    suspend fun fetchProfileCounts(userId: String): Result<ProfileCountsDto> = guardConfigured {
+        val response = postgrestApi.getProfileCounts(mapOf("p_user_id" to userId))
+        if (!response.isSuccessful) {
+            return@guardConfigured Result.failure(IllegalStateException("We couldn’t load this profile right now. Please try again."))
+        }
+        Result.success(
+            response.body() ?: return@guardConfigured Result.failure(
+                IllegalStateException("We couldn’t load this profile right now. Please try again."),
+            ),
+        )
+    }
+
     suspend fun fetchPostCount(userId: String): Result<Int> = guardConfigured {
         val response = postgrestApi.countPostsByAuthor(authorIdEq = "eq.$userId")
         if (!response.isSuccessful) return@guardConfigured Result.failure(IllegalStateException(response.parseError()))
@@ -1408,7 +1420,7 @@ class SkillectRepository(
         val uid = requireUserId("view notifications") ?: return@guardConfigured Result.failure(AuthenticationRequiredException("view notifications"))
         val resp = postgrestApi.getNotifications("eq.$uid")
         if (!resp.isSuccessful) return@guardConfigured Result.failure(IllegalStateException(resp.parseError()))
-        Result.success(resp.body().orEmpty())
+        Result.success(resp.body().orEmpty().filterNot { it.actorId == uid })
     }
 
     suspend fun markNotificationRead(id: String): Result<Unit> = guardConfigured {
