@@ -387,6 +387,11 @@ interface SupabasePostgrestApi {
     @POST("rest/v1/messages")
     suspend fun sendMessage(@Body request: SendMessageRequest): Response<List<MessageDto>>
 
+    @POST("rest/v1/rpc/get_profile_counts")
+    suspend fun getProfileCounts(
+        @Body params: Map<String, String>,
+    ): Response<ProfileCountsDto>
+
     @GET("rest/v1/user_preferences")
     suspend fun getMyNotificationPreferences(
         @Query("user_id") userIdEq: String,
