@@ -27,6 +27,7 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
@@ -115,13 +116,26 @@ class ProfileSettingsViewModel(
             val collections = collectionsTask.await()
             val saved = savedTask.await()
             val blocks = blocksTask.await()
-            notificationPreferencesTask.await()?.let { prefs ->
-                repository.sessionStore.updateNotificationPrefs(
-                    likes = prefs.pushLikes,
-                    comments = prefs.pushComments,
-                    messages = prefs.pushMessages,
-                    communities = prefs.pushCommunities,
-                )
+            val notificationPreferencesResult = notificationPreferencesTask.await()
+            if (notificationPreferencesResult.isSuccess) {
+                val serverPrefs = notificationPreferencesResult.getOrNull()
+                if (serverPrefs != null) {
+                    repository.sessionStore.updateNotificationPrefs(
+                        likes = serverPrefs.pushLikes,
+                        comments = serverPrefs.pushComments,
+                        messages = serverPrefs.pushMessages,
+                        communities = serverPrefs.pushCommunities,
+                    )
+                } else {
+                    // Migrate existing device-local choices to the server on first sync.
+                    val localPrefs = repository.sessionStore.preferencesFlow.first()
+                    repository.updateNotificationPreferences(
+                        localPrefs.pushLikes,
+                        localPrefs.pushComments,
+                        localPrefs.pushMessages,
+                        localPrefs.pushCommunities,
+                    )
+                }
             }
             _uiState.update {
                 it.copy(
