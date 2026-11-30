@@ -14,6 +14,7 @@ import com.example.core.network.ModerationMediaDto
 import com.example.core.network.ModerationAuditLogDto
 import com.example.core.network.PostDto
 import com.example.core.network.ProfileDto
+import com.example.core.network.ProfileCountsDto
 import com.example.core.network.ProjectDto
 import com.example.core.network.ReportDto
 import com.example.core.network.SavedCollectionDto
@@ -64,9 +65,7 @@ private data class ProfileSectionsResult(
     val projects: Result<List<ProjectDto>>,
     val experiences: Result<List<ExperienceDto>>,
     val achievements: Result<List<AchievementDto>>,
-    val isFollowing: Result<Boolean>,
-    val postCount: Result<Int>,
-    val followCounts: Result<Pair<Int, Int>>,
+    val counts: Result<ProfileCountsDto>,
 )
 
 private data class CachedProfileSections(
@@ -263,20 +262,13 @@ class ProfileSettingsViewModel(
                 val projects = async { repository.fetchProjects(effectiveId) }
                 val experiences = async { repository.fetchExperiences(effectiveId) }
                 val achievements = async { repository.fetchAchievements(effectiveId) }
-                val following = async {
-                    if (myId.isNotBlank() && !isOwnProfile) repository.isFollowingUser(effectiveId)
-                    else Result.success(false)
-                }
-                val postCount = async { repository.fetchPostCount(effectiveId) }
-                val followCounts = async { repository.fetchFollowCounts(effectiveId) }
+                val counts = async { repository.fetchProfileCounts(effectiveId) }
                 ProfileSectionsResult(
                     posts = posts.await(),
                     projects = projects.await(),
                     experiences = experiences.await(),
                     achievements = achievements.await(),
-                    isFollowing = following.await(),
-                    postCount = postCount.await(),
-                    followCounts = followCounts.await(),
+                    counts = counts.await(),
                 )
             }
             profileHeaderJob.join()
@@ -286,18 +278,17 @@ class ProfileSettingsViewModel(
             val projectsResult = sections.projects
             val experiencesResult = sections.experiences
             val achievementsResult = sections.achievements
-            val followingResult = sections.isFollowing
-            val postCountResult = sections.postCount
-            val followCountsResult = sections.followCounts
+            val profileCountsResult = sections.counts
+            val profileCounts = profileCountsResult.getOrNull()
 
             val loadedPosts = postsResult.getOrDefault(cachedSections?.posts ?: emptyList())
             val loadedProjects = projectsResult.getOrDefault(cachedSections?.projects ?: emptyList())
             val loadedExperiences = experiencesResult.getOrDefault(cachedSections?.experiences ?: emptyList())
             val loadedAchievements = achievementsResult.getOrDefault(cachedSections?.achievements ?: emptyList())
-            val loadedFollowing = followingResult.getOrDefault(cachedSections?.isFollowing ?: false)
-            val loadedPostCount = postCountResult.getOrNull() ?: cachedSections?.postsCount ?: profile?.postsCount
-            val loadedFollowersCount = followCountsResult.getOrNull()?.first ?: cachedSections?.followersCount ?: profile?.followersCount
-            val loadedFollowingCount = followCountsResult.getOrNull()?.second ?: cachedSections?.followingCount ?: profile?.followingCount
+            val loadedFollowing = profileCounts?.isFollowing ?: cachedSections?.isFollowing ?: false
+            val loadedPostCount = profileCounts?.postsCount ?: cachedSections?.postsCount ?: profile?.postsCount
+            val loadedFollowersCount = profileCounts?.followersCount ?: cachedSections?.followersCount ?: profile?.followersCount
+            val loadedFollowingCount = profileCounts?.followingCount ?: cachedSections?.followingCount ?: profile?.followingCount
             if (isOwnProfile) {
                 profileSectionsCache[effectiveId] = CachedProfileSections(
                     posts = loadedPosts,
@@ -319,9 +310,7 @@ class ProfileSettingsViewModel(
                 projectsResult.exceptionOrNull()?.message,
                 experiencesResult.exceptionOrNull()?.message,
                 achievementsResult.exceptionOrNull()?.message,
-                followingResult.exceptionOrNull()?.message,
-                postCountResult.exceptionOrNull()?.message,
-                followCountsResult.exceptionOrNull()?.message,
+                profileCountsResult.exceptionOrNull()?.message,
             ).firstOrNull()
 
             _uiState.update { state ->
