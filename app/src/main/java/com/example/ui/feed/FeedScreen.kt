@@ -566,7 +566,10 @@ fun FeedScreen(
                             onSaveClick = {
                                 if (isGuest) onRequireAuth(false, "Sign in to save posts to private collections.")
                                 else if (post.id in uiState.savedPostIds) viewModel.toggleSave(post)
-                                else saveTarget = post
+                                else {
+                                    viewModel.refreshSavedCollections()
+                                    saveTarget = post
+                                }
                             },
                             onFollowClick = {
                                 if (isGuest) onRequireAuth(false, "Sign in to connect with creators.")
