@@ -462,7 +462,7 @@ fun ChatDetailScreen(
                                     shape = RoundedCornerShape(50),
                                 ) {
                                     Text(
-                                        text = (if (isMine) "Sent · " else "Received · ") + relativeChatTime(msg.createdAt),
+                                        text = (if (isMine) "Sent · " else "Delivered · ") + relativeChatTime(msg.createdAt),
                                         color = if (isMine) MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.9f)
                                             else MaterialTheme.colorScheme.onSurfaceVariant,
                                         style = MaterialTheme.typography.labelSmall,
