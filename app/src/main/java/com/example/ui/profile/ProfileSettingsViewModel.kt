@@ -405,8 +405,7 @@ class ProfileSettingsViewModel(
         }
     }
 
-    private fun invalidateOwnProfileSections() {
-        val uid = repository.sessionStore.currentSession().userId
+    private fun invalidateOwnProfileSections(uid: String) {
         if (uid.isNotBlank()) profileSectionsCache.remove(uid)
     }
 
@@ -427,7 +426,7 @@ class ProfileSettingsViewModel(
                 ),
             ).fold(
                 onSuccess = { created ->
-                    invalidateOwnProfileSections()
+                    invalidateOwnProfileSections(uid)
                     _uiState.update { state ->
                         state.copy(
                             projects = listOf(created) + state.projects,
@@ -488,6 +487,8 @@ class ProfileSettingsViewModel(
 
     fun addAchievement(title: String, issuer: String, awardedAt: String?, description: String) {
         viewModelScope.launch {
+            val uid = repository.sessionStore.currentSession().userId
+            if (uid.isBlank()) return@launch
             val cleanDate = awardedAt?.trim()?.takeIf { it.isNotBlank() }
             if (cleanDate != null && runCatching { LocalDate.parse(cleanDate) }.isFailure) {
                 _uiState.update { it.copy(statusMessage = "Enter the achievement date in YYYY-MM-DD format.") }
@@ -521,6 +522,7 @@ class ProfileSettingsViewModel(
 
     fun deleteProject(projectId: String) {
         viewModelScope.launch {
+            val uid = repository.sessionStore.currentSession().userId
             repository.deleteProject(projectId).fold(
                 onSuccess = {
                     invalidateOwnProfileSections()
@@ -533,6 +535,7 @@ class ProfileSettingsViewModel(
 
     fun deleteExperience(experienceId: String) {
         viewModelScope.launch {
+            val uid = repository.sessionStore.currentSession().userId
             repository.deleteExperience(experienceId).fold(
                 onSuccess = {
                     invalidateOwnProfileSections()
@@ -545,6 +548,7 @@ class ProfileSettingsViewModel(
 
     fun deleteAchievement(achievementId: String) {
         viewModelScope.launch {
+            val uid = repository.sessionStore.currentSession().userId
             repository.deleteAchievement(achievementId).fold(
                 onSuccess = {
                     invalidateOwnProfileSections()
