@@ -68,6 +68,16 @@ class SkillectFirebaseMessagingService : FirebaseMessagingService() {
 
     override fun onMessageReceived(message: RemoteMessage) {
         super.onMessageReceived(message)
+        val actorId = message.data["actor_id"]
+        val currentUserId = (applicationContext as? SkillectApplication)
+            ?.container
+            ?.sessionStore
+            ?.currentSession()
+            ?.userId
+        if (!actorId.isNullOrBlank() && actorId == currentUserId) {
+            Log.d("SkillectFCM", "Skipped a notification for an action made by this account")
+            return
+        }
         val title = message.notification?.title ?: message.data["title"] ?: getString(R.string.app_name)
         val body = message.notification?.body ?: message.data["body"] ?: ""
         val rawType = message.data["type"] ?: "social"
