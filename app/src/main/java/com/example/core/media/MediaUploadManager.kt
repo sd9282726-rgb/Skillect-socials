@@ -168,7 +168,7 @@ class MediaUploadManager(
         category: String,
         communityId: String?,
     ): Result<ModerationGatewayResponse> = withContext(Dispatchers.IO) {
-        if (!AppConfig.isSupabaseConfigured) return@withContext Result.failure(IllegalStateException("Supabase is not configured."))
+        if (!AppConfig.isSupabaseConfigured) return@withContext Result.failure(IllegalStateException("Skillect is getting ready. Please try again soon."))
         val mimeType = context.contentResolver.getType(uri).orEmpty()
         if (!mimeType.startsWith("image/")) return@withContext Result.failure(IllegalArgumentException("Choose an image file."))
         val fileName = resolveFileName(uri) ?: "skillect_image.jpg"
