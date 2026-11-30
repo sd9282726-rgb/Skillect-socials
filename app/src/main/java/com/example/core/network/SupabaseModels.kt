@@ -317,6 +317,7 @@ data class ProjectDto(
     @Json(name = "external_links") val externalLinks: List<PortfolioLinkDto> = emptyList(),
     @Json(name = "skills_used") val skillsUsed: List<String> = emptyList(),
     @Json(name = "collaborators_note") val collaboratorsNote: String = "",
+    @Json(name = "link") val link: String? = null,
     @Json(name = "created_at") val createdAt: String = "",
     val owner: ProfileDto? = null,
 ) {
@@ -329,11 +330,12 @@ data class CreateProjectRequest(
     @Json(name = "author_id") val ownerId: String,
     val title: String,
     val description: String,
-    @Transient val category: String = "Technology",
+    val category: String = "Technology",
     @Json(name = "image_url") val coverUrl: String? = null,
-    @Transient val skillsUsed: List<String> = emptyList(),
-    @Transient val collaboratorsNote: String = "",
-    @Transient val externalLinks: List<PortfolioLinkDto> = emptyList(),
+    @Json(name = "skills_used") val skillsUsed: List<String> = emptyList(),
+    @Json(name = "collaborators_note") val collaboratorsNote: String = "",
+    @Json(name = "external_links") val externalLinks: List<PortfolioLinkDto> = emptyList(),
+    @Json(name = "link") val link: String? = null,
     val status: String = "active",
 )
 
