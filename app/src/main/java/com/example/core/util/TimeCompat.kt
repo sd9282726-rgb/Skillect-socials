@@ -30,7 +30,7 @@ object TimeCompat {
         if (rawValue.isEmpty()) return null
         // Supabase may return microsecond precision; Android's SimpleDateFormat
         // expects milliseconds, so keep the first three fractional digits.
-        val value = Regex("(\\\\.\\\\d{3})\\\\d+(?=Z|[+-]\\\\d{2}:?\\\\d{2}$)")
+        val value = Regex("(\\.\\d{3})\\d+(?=Z|[+-]\\d{2}:?\\d{2}$)")
             .replace(rawValue) { match -> match.groupValues[1] }
         for (pattern in isoFormats) {
             try {
