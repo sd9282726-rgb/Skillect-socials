@@ -384,6 +384,7 @@ class FeedViewModel(
     }
 
     fun repost(post: PostDto, quoteText: String? = null) {
+        val selectedTabAtStart = _uiState.value.selectedTab
         viewModelScope.launch {
             val uid = repository.sessionStore.currentSession().userId
             if (uid.isBlank()) {
@@ -404,10 +405,22 @@ class FeedViewModel(
                 quotedPostId = if (isQuote) post.id else null,
                 imageUrl = resolvedImage,
             )
+            _uiState.update { it.copy(snackbarMessage = if (isQuote) "Sharing your quote..." else "Sharing your repost...") }
             repository.createPost(req).fold(
-                onSuccess = {
-                    _uiState.update { it.copy(snackbarMessage = if (isQuote) "Quote reposted." else "Reposted to feed.") }
-                    refreshFeed(reset = true)
+                onSuccess = { created ->
+                    val cached = feedCache[selectedTabAtStart].orEmpty()
+                    val updated = (listOf(created) + cached.filterNot { it.id == created.id }).take(200)
+                    feedCache[selectedTabAtStart] = updated
+                    _uiState.update { state ->
+                        if (state.selectedTab == selectedTabAtStart) {
+                            state.copy(
+                                posts = (listOf(created) + state.posts.filterNot { it.id == created.id }).take(200),
+                                snackbarMessage = if (isQuote) "Quote reposted." else "Reposted to feed.",
+                            )
+                        } else {
+                            state.copy(snackbarMessage = if (isQuote) "Quote reposted." else "Reposted to feed.")
+                        }
+                    }
                 },
                 onFailure = { err -> _uiState.update { it.copy(snackbarMessage = err.message) } },
             )
@@ -552,17 +565,45 @@ class FeedViewModel(
     }
 
     fun deletePost(postId: String) {
+        val before = _uiState.value
+        val postIndex = before.posts.indexOfFirst { it.id == postId }
+        val shortIndex = before.shortVideos.indexOfFirst { it.id == postId }
+        val original = before.posts.getOrNull(postIndex) ?: before.shortVideos.getOrNull(shortIndex) ?: return
+        val optimisticPosts = before.posts.filterNot { it.id == postId }
+        val optimisticShorts = before.shortVideos.filterNot { it.id == postId }
+        feedCache[before.selectedTab] = optimisticPosts
+        _uiState.update {
+            it.copy(posts = optimisticPosts, shortVideos = optimisticShorts, snackbarMessage = null)
+        }
         viewModelScope.launch {
             repository.deletePost(postId).fold(
                 onSuccess = {
+                    _uiState.update { state -> state.copy(snackbarMessage = "Post deleted.") }
+                },
+                onFailure = { err ->
+                    val current = _uiState.value
+                    val restoredPosts = if (
+                        postIndex >= 0 && current.selectedTab == before.selectedTab &&
+                        current.posts.none { it.id == postId }
+                    ) current.posts.toMutableList().apply {
+                        add(postIndex.coerceIn(0, size), original)
+                    } else current.posts
+                    val restoredShorts = if (
+                        shortIndex >= 0 && current.shortVideos.none { it.id == postId }
+                    ) current.shortVideos.toMutableList().apply {
+                        add(shortIndex.coerceIn(0, size), original)
+                    } else current.shortVideos
+                    if (current.selectedTab == before.selectedTab) {
+                        feedCache[before.selectedTab] = restoredPosts
+                    }
                     _uiState.update { state ->
                         state.copy(
-                            posts = state.posts.filterNot { it.id == postId },
-                            snackbarMessage = "Post deleted.",
+                            posts = if (state.selectedTab == before.selectedTab) restoredPosts else state.posts,
+                            shortVideos = restoredShorts,
+                            snackbarMessage = err.message,
                         )
                     }
                 },
-                onFailure = { err -> _uiState.update { it.copy(snackbarMessage = err.message) } },
             )
         }
     }
