@@ -578,9 +578,6 @@ class AuthViewModel(
             )
             repository.upsertProfile(dto).fold(
                 onSuccess = { saved ->
-                    if (state.selectedSkills.isNotEmpty()) {
-                        repository.syncUserSkills(state.selectedSkills.toList())
-                    }
                     _uiState.update {
                         it.copy(
                             isLoading = false,
