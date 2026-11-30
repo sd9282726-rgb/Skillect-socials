@@ -1,14 +1,6 @@
 name: Android signed release build
 
 on:
-  push:
-    branches:
-      - fix/onboarding
-      - fix/first-launch-notification-permission
-      - fix/feed-shorts-comments-connect
-      - feat/splash-and-profile-text-wrap
-      - fix/session-startup-and-profile-wrapping
-      - design/skillect-orange-studio-ui
   workflow_dispatch:
 
 permissions:
