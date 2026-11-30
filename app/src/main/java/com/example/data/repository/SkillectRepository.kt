@@ -605,6 +605,8 @@ class SkillectRepository(
             // keeps text, image, carousel and poll posts visible across schema versions.
             val resp = postgrestApi.getPosts(
                 authorIdFilter = authorFilter,
+                postTypeColumnFilter = "neq.quote",
+                quotedPostIdFilter = "is.null",
                 order = order,
                 limit = limit,
                 offset = offset,
@@ -652,6 +654,8 @@ class SkillectRepository(
         // Video uploads from older app versions may have post_type set but no
         // media_types entry, while newer uploads may have the inverse.
         val resp = postgrestApi.getPosts(
+            postTypeColumnFilter = "neq.quote",
+            quotedPostIdFilter = "is.null",
             order = "created_at.desc",
             limit = 200,
         )
