@@ -7,6 +7,7 @@ import com.example.core.network.CommentDto
 import com.example.core.network.CreatePostRequest
 import com.example.core.network.PostDto
 import com.example.core.network.RealtimeEvent
+import com.example.core.network.SavedCollectionDto
 import com.example.core.network.StoryDto
 import com.example.data.repository.BackendNotConfiguredException
 import com.example.data.repository.FeedTab
@@ -28,6 +29,7 @@ data class FeedUiState(
     val likedPostIds: Set<String> = emptySet(),
     val pendingLikePostIds: Set<String> = emptySet(),
     val savedPostIds: Set<String> = emptySet(),
+    val savedCollections: List<SavedCollectionDto> = emptyList(),
     val followingIds: Set<String> = emptySet(),
     val pendingFollowUserIds: Set<String> = emptySet(),
     val votedPollOptions: Map<String, String> = emptyMap(),
@@ -104,6 +106,7 @@ class FeedViewModel(
                 likedPostIds = emptySet(),
                 pendingLikePostIds = emptySet(),
                 savedPostIds = emptySet(),
+                savedCollections = emptyList(),
                 followingIds = emptySet(),
                 pendingFollowUserIds = emptySet(),
                 votedPollOptions = emptyMap(),
@@ -133,24 +136,34 @@ class FeedViewModel(
         viewModelScope.launch {
             val uid = repository.sessionStore.currentSession().userId
             if (uid.isBlank()) return@launch
-            val (likesResult, savedResult, pollVotesResult) = coroutineScope {
+            val (likesResult, savedResult, collectionsResult, pollVotesResult) = coroutineScope {
                 val likes = async { repository.fetchMyLikedPostIds() }
                 val saved = async { repository.fetchSavedPosts() }
+                val collections = async { repository.fetchSavedCollections() }
                 val votes = async { repository.fetchMyPollVotes() }
-                Triple(likes.await(), saved.await(), votes.await())
+                listOf(likes, saved, collections, votes).let {
+                    listOf(it[0].await(), it[1].await(), it[2].await(), it[3].await())
+                }
             }
-            val likes = likesResult.getOrNull()
-            val saved = savedResult.getOrNull()?.map { it.postId }?.toSet()
-            val pollVotes = pollVotesResult.getOrNull()
+            @Suppress("UNCHECKED_CAST")
+            val likes = (likesResult as Result<Set<String>>).getOrNull()
+            @Suppress("UNCHECKED_CAST")
+            val saved = (savedResult as Result<List<com.example.core.network.SavedPostDto>>).getOrNull()?.map { it.postId }?.toSet()
+            @Suppress("UNCHECKED_CAST")
+            val collections = (collectionsResult as Result<List<SavedCollectionDto>>).getOrNull()
+            @Suppress("UNCHECKED_CAST")
+            val pollVotes = (pollVotesResult as Result<Map<String, String>>).getOrNull()
             val interactionError = listOfNotNull(
                 likesResult.exceptionOrNull()?.message,
                 savedResult.exceptionOrNull()?.message,
+                collectionsResult.exceptionOrNull()?.message,
                 pollVotesResult.exceptionOrNull()?.message,
             ).firstOrNull()
             _uiState.update { state ->
                 state.copy(
                     likedPostIds = likes ?: state.likedPostIds,
                     savedPostIds = saved ?: state.savedPostIds,
+                    savedCollections = collections ?: state.savedCollections,
                     votedPollOptions = pollVotes ?: state.votedPollOptions,
                     snackbarMessage = interactionError ?: state.snackbarMessage,
                 )
@@ -316,7 +329,7 @@ class FeedViewModel(
         }
     }
 
-    fun toggleSave(post: PostDto) {
+    fun toggleSave(post: PostDto, collectionId: String? = null) {
         val wasSaved = post.id in _uiState.value.savedPostIds
         val shouldSave = !wasSaved
         _uiState.update { state ->
@@ -325,7 +338,7 @@ class FeedViewModel(
             state.copy(savedPostIds = saved)
         }
         viewModelScope.launch {
-            repository.toggleSavePost(post.id, wasSaved).fold(
+            repository.toggleSavePost(post.id, wasSaved, collectionId).fold(
                 onSuccess = { nowSaved ->
                     _uiState.update { state ->
                         val saved = state.savedPostIds.toMutableSet()
@@ -339,6 +352,25 @@ class FeedViewModel(
                         if (wasSaved) saved.add(post.id) else saved.remove(post.id)
                         state.copy(savedPostIds = saved, snackbarMessage = err.message)
                     }
+                },
+            )
+        }
+    }
+
+    fun createSavedCollection(name: String, onCreated: (SavedCollectionDto) -> Unit = {}) {
+        viewModelScope.launch {
+            repository.createSavedCollection(name).fold(
+                onSuccess = { created ->
+                    _uiState.update { state ->
+                        state.copy(
+                            savedCollections = (state.savedCollections + created).distinctBy { it.id },
+                            snackbarMessage = "Collection created.",
+                        )
+                    }
+                    onCreated(created)
+                },
+                onFailure = { err ->
+                    _uiState.update { it.copy(snackbarMessage = err.message ?: "Could not create collection.") }
                 },
             )
         }
