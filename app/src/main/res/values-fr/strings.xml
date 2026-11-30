@@ -2,7 +2,7 @@
     <string name="app_name">Skillect</string>
     <string name="tagline">Connecter Créer Découvrir Grandir</string>
     <string name="age_gate_notice">Skillect est une communauté mondiale pour les personnes de 16 ans et plus</string>
-    <string name="backend_setup_banner">Connect your Skillect service to sync live community data</string>
+    <string name="backend_setup_banner">Skillect se prépare. Réessayez dans un instant.</string>
     <string name="nav_feed">Accueil</string>
     <string name="nav_explore">Explorer</string>
     <string name="nav_create">Créer</string>
@@ -22,7 +22,7 @@
     <string name="settings_unblock">Débloquer</string>
     <string name="settings_safety_policy">Sécurité et communauté</string>
     <string name="settings_guidelines">Règles de la communauté</string>
-    <string name="settings_moderation_hub">Centre de modération</string>
+    <string name="settings_moderation_hub">Centre de sécurité</string>
     <string name="settings_sign_out">Se déconnecter</string>
     <string name="settings_delete_account">Supprimer le compte</string>
     <string name="moderation_reports">Signalements à examiner</string>
@@ -86,7 +86,7 @@ Les signalements sont examinés équitablement les violations graves peuvent ent
     <string name="account_check_updates">Cette page vérifie automatiquement les mises à jour</string>
     <string name="account_appeal_min_chars">Expliquez votre appel en au moins 20 caractères</string>
     <string name="account_appeals_unavailable">Aucun appel n’est autorisé pour cette restriction. Contactez l’assistance Skillect si vous pensez qu’il s’agit d’une erreur.</string>
-    <string name="settings_notifications_title">Notifications push et dans l’application</string>
+    <string name="settings_notifications_title">Notifications</string>
     <string name="settings_notifications_enable">Activer les notifications sur cet appareil</string>
     <string name="settings_notifications_likes">Mentions J’aime et republications</string>
     <string name="settings_notifications_comments">Commentaires et réponses</string>

@@ -2,7 +2,7 @@
     <string name="app_name">Skillect</string>
     <string name="tagline">Conecta Crea Descubre Crece</string>
     <string name="age_gate_notice">Skillect es una comunidad global para personas de 16 años o más</string>
-    <string name="backend_setup_banner">Connect your Skillect service to sync live community data</string>
+    <string name="backend_setup_banner">Skillect se está preparando. Inténtalo de nuevo en un momento.</string>
     <string name="nav_feed">Inicio</string>
     <string name="nav_explore">Explorar</string>
     <string name="nav_create">Crear</string>
@@ -22,7 +22,7 @@
     <string name="settings_unblock">Desbloquear</string>
     <string name="settings_safety_policy">Seguridad y comunidad</string>
     <string name="settings_guidelines">Normas de la comunidad</string>
-    <string name="settings_moderation_hub">Centro de moderación</string>
+    <string name="settings_moderation_hub">Centro de seguridad</string>
     <string name="settings_sign_out">Cerrar sesión</string>
     <string name="settings_delete_account">Eliminar cuenta</string>
     <string name="moderation_reports">Denuncias por revisar</string>
@@ -86,7 +86,7 @@ Las denuncias se revisan de forma justa las infracciones graves pueden causar la
     <string name="account_check_updates">Esta página comprueba las actualizaciones automáticamente</string>
     <string name="account_appeal_min_chars">Explica tu apelación con al menos 20 caracteres</string>
     <string name="account_appeals_unavailable">No se permiten apelaciones para esta restricción. Contacta con el equipo de Skillect si crees que es un error.</string>
-    <string name="settings_notifications_title">Notificaciones push y dentro de la app</string>
+    <string name="settings_notifications_title">Notificaciones</string>
     <string name="settings_notifications_enable">Activar notificaciones en este dispositivo</string>
     <string name="settings_notifications_likes">Me gusta y republicaciones</string>
     <string name="settings_notifications_comments">Comentarios y respuestas</string>

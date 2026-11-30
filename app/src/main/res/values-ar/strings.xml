@@ -2,7 +2,7 @@
     <string name="app_name">Skillect</string>
     <string name="tagline">تواصل وابتكر واكتشف وتطور</string>
     <string name="age_gate_notice">Skillect مجتمع عالمي للأشخاص من عمر 16 عاما فما فوق</string>
-    <string name="backend_setup_banner">Connect your Skillect service to sync live community data</string>
+    <string name="backend_setup_banner">يتم تجهيز Skillect. يرجى المحاولة مرة أخرى بعد قليل.</string>
     <string name="nav_feed">الرئيسية</string>
     <string name="nav_explore">استكشف</string>
     <string name="nav_create">إنشاء</string>
@@ -22,7 +22,7 @@
     <string name="settings_unblock">إلغاء الحظر</string>
     <string name="settings_safety_policy">الأمان والمجتمع</string>
     <string name="settings_guidelines">إرشادات المجتمع</string>
-    <string name="settings_moderation_hub">مركز الإشراف</string>
+    <string name="settings_moderation_hub">مركز الأمان</string>
     <string name="settings_sign_out">تسجيل الخروج</string>
     <string name="settings_delete_account">حذف الحساب</string>
     <string name="moderation_reports">بلاغات للمراجعة</string>

@@ -2,7 +2,7 @@
     <string name="app_name">Skillect</string>
     <string name="tagline">Verbinden Gestalten Entdecken Wachsen</string>
     <string name="age_gate_notice">Skillect ist eine globale Community für Menschen ab 16 Jahren</string>
-    <string name="backend_setup_banner">Connect your Skillect service to sync live community data</string>
+    <string name="backend_setup_banner">Skillect wird vorbereitet. Bitte versuche es in Kürze erneut.</string>
     <string name="nav_feed">Start</string>
     <string name="nav_explore">Entdecken</string>
     <string name="nav_create">Erstellen</string>
@@ -22,7 +22,7 @@
     <string name="settings_unblock">Entsperren</string>
     <string name="settings_safety_policy">Sicherheit und Community</string>
     <string name="settings_guidelines">Community Richtlinien</string>
-    <string name="settings_moderation_hub">Moderationsbereich</string>
+    <string name="settings_moderation_hub">Sicherheitsbereich</string>
     <string name="settings_sign_out">Abmelden</string>
     <string name="settings_delete_account">Konto löschen</string>
     <string name="moderation_reports">Zu prüfende Meldungen</string>
@@ -86,7 +86,7 @@ Meldungen werden fair geprüft schwere Verstöße können zur Entfernung von Inh
     <string name="account_check_updates">Diese Seite prüft automatisch auf Aktualisierungen</string>
     <string name="account_appeal_min_chars">Erkläre deinen Einspruch mit mindestens 20 Zeichen</string>
     <string name="account_appeals_unavailable">Für diese Einschränkung ist kein Einspruch möglich. Wende dich an den Skillect Support wenn du einen Fehler vermutest.</string>
-    <string name="settings_notifications_title">Push- und In-App-Benachrichtigungen</string>
+    <string name="settings_notifications_title">Benachrichtigungen</string>
     <string name="settings_notifications_enable">Benachrichtigungen auf diesem Gerät aktivieren</string>
     <string name="settings_notifications_likes">Gefällt mir und Reposts</string>
     <string name="settings_notifications_comments">Kommentare und Antworten</string>

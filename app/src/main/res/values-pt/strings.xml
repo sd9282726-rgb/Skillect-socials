@@ -2,7 +2,7 @@
     <string name="app_name">Skillect</string>
     <string name="tagline">Conecte Crie Descubra Cresça</string>
     <string name="age_gate_notice">Skillect é uma comunidade global para pessoas com 16 anos ou mais</string>
-    <string name="backend_setup_banner">Connect your Skillect service to sync live community data</string>
+    <string name="backend_setup_banner">O Skillect está sendo preparado. Tente novamente em instantes.</string>
     <string name="nav_feed">Início</string>
     <string name="nav_explore">Explorar</string>
     <string name="nav_create">Criar</string>
@@ -22,7 +22,7 @@
     <string name="settings_unblock">Desbloquear</string>
     <string name="settings_safety_policy">Segurança e comunidade</string>
     <string name="settings_guidelines">Diretrizes da comunidade</string>
-    <string name="settings_moderation_hub">Central de moderação</string>
+    <string name="settings_moderation_hub">Central de segurança</string>
     <string name="settings_sign_out">Sair</string>
     <string name="settings_delete_account">Excluir conta</string>
     <string name="moderation_reports">Denúncias para analisar</string>
@@ -86,7 +86,7 @@ As denúncias são analisadas com justiça violações graves podem remover cont
     <string name="account_check_updates">Esta página verifica atualizações automaticamente</string>
     <string name="account_appeal_min_chars">Explique seu recurso com pelo menos 20 caracteres</string>
     <string name="account_appeals_unavailable">Não é possível recorrer desta restrição. Entre em contato com o suporte Skillect se acredita que houve um erro.</string>
-    <string name="settings_notifications_title">Notificações push e no aplicativo</string>
+    <string name="settings_notifications_title">Notificações</string>
     <string name="settings_notifications_enable">Ativar notificações neste dispositivo</string>
     <string name="settings_notifications_likes">Curtidas e republicações</string>
     <string name="settings_notifications_comments">Comentários e respostas</string>

@@ -2,7 +2,7 @@
     <string name="app_name">Skillect</string>
     <string name="tagline">つながる 創る 発見する 成長する</string>
     <string name="age_gate_notice">Skillectは16歳以上の方のためのグローバルコミュニティです</string>
-    <string name="backend_setup_banner">Connect your Skillect service to sync live community data</string>
+    <string name="backend_setup_banner">Skillect を準備しています。少ししてからもう一度お試しください。</string>
     <string name="nav_feed">ホーム</string>
     <string name="nav_explore">見つける</string>
     <string name="nav_create">作成</string>
@@ -22,7 +22,7 @@
     <string name="settings_unblock">ブロック解除</string>
     <string name="settings_safety_policy">安全とコミュニティ</string>
     <string name="settings_guidelines">コミュニティガイドライン</string>
-    <string name="settings_moderation_hub">モデレーションセンター</string>
+    <string name="settings_moderation_hub">安全センター</string>
     <string name="settings_sign_out">ログアウト</string>
     <string name="settings_delete_account">アカウント削除</string>
     <string name="moderation_reports">確認する報告</string>
