@@ -123,11 +123,17 @@ class AuthViewModel(
                 }
 
                 if (authenticated) {
-                    repository.realtimeClient.connect(session.userId)
                     repository.syncTelemetryAndPushToken(session.userId)
                     val (profile, enforcement) = coroutineScope {
                         val profileTask = async { repository.fetchMyProfile().getOrNull() }
                         val enforcementTask = async { repository.fetchMyEnforcement().getOrNull() }
+                        val refreshTask = async { repository.refreshSessionIfNeeded() }
+                        // Refresh before Realtime joins channels so phx_join carries the latest JWT.
+                        refreshTask.await()
+                        val latestSession = repository.sessionStore.currentSession()
+                        if (latestSession.userId == session.userId && latestSession.accessToken.isNotBlank()) {
+                            repository.realtimeClient.connect(session.userId)
+                        }
                         profileTask.await() to enforcementTask.await()
                     }
                     if (profile != null) repository.sessionStore.saveCachedProfile(profile)
@@ -171,10 +177,6 @@ class AuthViewModel(
                     refreshAccountEnforcement()
                 }
             }
-        }
-        // Refresh in the background; do not hold the first authenticated frame for it.
-        viewModelScope.launch {
-            repository.refreshSessionIfNeeded()
         }
     }
 
