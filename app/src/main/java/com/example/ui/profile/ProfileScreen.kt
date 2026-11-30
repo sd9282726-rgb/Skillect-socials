@@ -207,6 +207,10 @@ fun ProfileScreen(
     var showPrivateMessageDialog by remember { mutableStateOf(false) }
     var pendingProfileDelete by remember { mutableStateOf<Pair<String, String>?>(null) }
 
+    LaunchedEffect(selectedTab, isOwnProfile) {
+        if (selectedTab == 4 && isOwnProfile) viewModel.refreshSavedContent()
+    }
+
     Box(
         modifier = modifier.fillMaxSize(),
         contentAlignment = Alignment.TopCenter,
