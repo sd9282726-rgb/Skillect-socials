@@ -383,6 +383,18 @@ interface SupabasePostgrestApi {
     @POST("rest/v1/messages")
     suspend fun sendMessage(@Body request: SendMessageRequest): Response<List<MessageDto>>
 
+    @GET("rest/v1/user_preferences")
+    suspend fun getMyNotificationPreferences(
+        @Query("user_id") userIdEq: String,
+        @Query("select") select: String = "notify_likes,notify_comments,notify_messages,notify_community_updates",
+        @Query("limit") limit: Int = 1,
+    ): Response<List<Map<String, Boolean>>>
+
+    @POST("rest/v1/rpc/upsert_my_notification_preferences")
+    suspend fun upsertMyNotificationPreferences(
+        @Body params: Map<String, Boolean>,
+    ): Response<ResponseBody>
+
     @GET("rest/v1/notifications")
     suspend fun getNotifications(
         @Query("user_id") recipientIdEq: String,
