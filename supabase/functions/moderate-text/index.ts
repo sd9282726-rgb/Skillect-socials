@@ -300,7 +300,7 @@ Deno.serve(async (request: Request) => {
 
   // Start the external scan while conversation membership, block and minor-safety
   // checks run. The message is still never saved until both checks approve it.
-  const messageScanPromise = type === "message"
+  const preflightScanPromise = type === "comment" || type === "message"
     ? scanText(form)
         .then((scan) => ({ scan, error: null as unknown }))
         .catch((error: unknown) => ({ scan: null, error }))
@@ -344,8 +344,8 @@ Deno.serve(async (request: Request) => {
 
   let scan: Record<string, any>;
   try {
-    if (messageScanPromise) {
-      const scanResult = await messageScanPromise;
+    if (preflightScanPromise) {
+      const scanResult = await preflightScanPromise;
       if (scanResult.error) throw scanResult.error;
       scan = scanResult.scan ?? {};
     } else {
@@ -496,6 +496,23 @@ Deno.serve(async (request: Request) => {
       return json(200, { status: "approved", id: Array.isArray(createdProject) ? createdProject[0]?.id : null });
     }
     const table = type === "post" ? "posts" : type === "comment" ? "comments" : type === "community" ? "communities" : "messages";
+    if (type === "comment") {
+      const created = await rest(base, service, "comments?select=*,author:profiles(id,username,display_name,avatar_url)", "POST", record);
+      const saved = Array.isArray(created) ? created[0] : null;
+      if (!saved?.id) throw new Error("Comment could not be saved.");
+      return json(200, {
+        status: "approved",
+        id: saved.id,
+        comment_id: saved.id,
+        post_id: saved.post_id,
+        author_id: saved.author_id,
+        parent_id: saved.parent_id ?? null,
+        content: saved.content,
+        moderation_status: saved.moderation_status ?? "approved",
+        created_at: saved.created_at,
+        author: saved.author ?? null,
+      });
+    }
     if (type === "message") {
       const created = await rest(base, service, "messages?select=id,conversation_id,sender_id,content,created_at", "POST", record);
       const saved = Array.isArray(created) ? created[0] : null;
