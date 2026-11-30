@@ -130,4 +130,5 @@ class SkillectFirebaseMessagingService : FirebaseMessagingService() {
                 Log.w("SkillectFCM", "Notification permission denied: ${sec.message}")
             }
         }
-    }}
+    }
+}
