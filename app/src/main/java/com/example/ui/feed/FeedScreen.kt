@@ -699,6 +699,7 @@ fun FeedScreen(
             confirmButton = {
                 SkillectPrimaryButton(
                     text = "Post",
+                    enabled = quoteText.isNotBlank(),
                     onClick = {
                         viewModel.repost(target, quoteText)
                         quoteTarget = null
