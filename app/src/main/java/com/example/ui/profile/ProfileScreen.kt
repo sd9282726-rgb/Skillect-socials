@@ -831,7 +831,7 @@ fun ProfileScreen(
                                         }
                                     }
                                     Text(
-                                        text = "${exp.organization} · ${exp.startDate}".withProfileLineBreaks(),
+                                        text = "${exp.organization} · ${exp.startDate} – ${if (exp.isCurrent) "Present" else exp.endDate ?: "Past"}".withProfileLineBreaks(),
                                         style = MaterialTheme.typography.bodySmall,
                                         modifier = Modifier.fillMaxWidth(),
                                         color = MaterialTheme.colorScheme.primary,
