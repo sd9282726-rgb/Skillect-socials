@@ -14,6 +14,7 @@ as $function$
   select p.*
   from public.profiles p
   where (select auth.uid()) is not null
+    and coalesce(cardinality(p_skill_names), 0) > 0
     and p.id <> (select auth.uid())
     and p.onboarded = true
     and not exists (
