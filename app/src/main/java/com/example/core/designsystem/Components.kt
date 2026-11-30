@@ -292,12 +292,13 @@ fun SkillectAvatar(
         Box(modifier = frameModifier, contentAlignment = Alignment.Center) {
             when (normalizedAvatarUrl) {
                 null, "avatar-1" -> {
-                Image(
-                    painter = painterResource(id = R.drawable.img_avatar_placeholder),
-                    contentDescription = contentDescription,
-                    modifier = Modifier.size(size).clip(CircleShape),
-                    contentScale = ContentScale.Crop,
-                )
+                    Image(
+                        painter = painterResource(id = R.drawable.img_avatar_placeholder),
+                        contentDescription = contentDescription,
+                        modifier = Modifier.size(size).clip(CircleShape),
+                        contentScale = ContentScale.Crop,
+                    )
+                }
                 "avatar-6" -> {
                     Image(
                         painter = painterResource(id = R.drawable.img_avatar_girl),
@@ -308,14 +309,14 @@ fun SkillectAvatar(
                 }
                 else -> {
                     AsyncImage(
-                    model = normalizedAvatarUrl,
-                    contentDescription = contentDescription,
-                    placeholder = painterResource(id = R.drawable.img_avatar_placeholder),
-                    error = painterResource(id = R.drawable.img_avatar_placeholder),
-                    modifier = Modifier
-                        .size(size)
-                        .clip(CircleShape),
-                    contentScale = ContentScale.Crop,
+                        model = normalizedAvatarUrl,
+                        contentDescription = contentDescription,
+                        placeholder = painterResource(id = R.drawable.img_avatar_placeholder),
+                        error = painterResource(id = R.drawable.img_avatar_placeholder),
+                        modifier = Modifier
+                            .size(size)
+                            .clip(CircleShape),
+                        contentScale = ContentScale.Crop,
                     )
                 }
             }
