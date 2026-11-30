@@ -145,6 +145,15 @@ fun SkillectApp(
     } else {
         ""
     }
+
+    // Re-register the current device after a persisted session is restored.
+    // Sign-in callbacks alone miss returning users who never sign out.
+    LaunchedEffect(currentUserId) {
+        if (currentUserId.isNotBlank()) {
+            container.repository.syncTelemetryAndPushToken(currentUserId)
+        }
+    }
+
     var previousUserId by remember { mutableStateOf<String?>(null) }
 
     val requireAuth: (Boolean, String) -> Unit = remember(authVm) {
