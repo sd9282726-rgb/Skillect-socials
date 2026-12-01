@@ -186,7 +186,7 @@ interface SupabasePostgrestApi {
     suspend fun getComments(
         @Query("post_id") postIdEq: String,
         @Query("id") idEq: String? = null,
-        @Query("select") select: String = "*,author:profiles!comments_author_id_fkey(*)",
+        @Query("select") select: String = "*,author:profiles!comments_author_id_fkey(id,display_name,username,avatar_url)",
         @Query("order") order: String = "created_at.asc",
     ): Response<List<CommentDto>>
 
@@ -196,7 +196,7 @@ interface SupabasePostgrestApi {
 
     @GET("rest/v1/stories")
     suspend fun getActiveStories(
-        @Query("select") select: String = "*,author:profiles!stories_author_id_fkey(*)",
+        @Query("select") select: String = "*,author:profiles!stories_author_id_fkey(id,display_name,username,avatar_url)",
         @Query("order") order: String = "created_at.desc",
         @Query("limit") limit: Int = 40,
     ): Response<List<StoryDto>>
@@ -418,7 +418,7 @@ interface SupabasePostgrestApi {
     @GET("rest/v1/notifications")
     suspend fun getNotifications(
         @Query("user_id") recipientIdEq: String,
-        @Query("select") select: String = "*,actor:profiles!notifications_actor_id_fkey(*)",
+        @Query("select") select: String = "*,actor:profiles!notifications_actor_id_fkey(id,display_name,username,avatar_url)",
         @Query("order") order: String = "created_at.desc",
         @Query("limit") limit: Int = 40,
     ): Response<List<NotificationDto>>
