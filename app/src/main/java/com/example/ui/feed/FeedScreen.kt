@@ -476,7 +476,9 @@ fun FeedScreen(
                                     }
                                     Spacer(Modifier.height(6.dp))
                                     Text(
-                                        text = memory.author?.displayName?.takeIf { it.isNotBlank() } ?: "Skillect Member",
+                                        text = memory.author?.displayName?.takeIf { it.isNotBlank() }
+                                            ?: memory.author?.username?.takeIf { it.isNotBlank() }?.let { "@$it" }
+                                            ?: "Skillect Member",
                                         style = MaterialTheme.typography.labelSmall,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis,
@@ -651,7 +653,9 @@ fun FeedScreen(
                     Spacer(modifier = Modifier.width(10.dp))
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = story.author?.displayName ?: "Member",
+                            text = story.author?.displayName?.takeIf { it.isNotBlank() }
+                                ?: story.author?.username?.takeIf { it.isNotBlank() }?.let { "@$it" }
+                                ?: "Skillect Member",
                             color = Color.White,
                             style = MaterialTheme.typography.titleSmall,
                         )
@@ -942,7 +946,9 @@ fun CommentsBottomSheet(
                             Column(modifier = Modifier.weight(1f)) {
                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                     Text(
-                                        text = comment.author?.displayName?.takeIf { it.isNotBlank() } ?: "Member",
+                                        text = comment.author?.displayName?.takeIf { it.isNotBlank() }
+                                            ?: comment.author?.username?.takeIf { it.isNotBlank() }?.let { "@$it" }
+                                            ?: "Skillect Member",
                                         style = MaterialTheme.typography.labelMedium,
                                     )
                                     Spacer(modifier = Modifier.width(6.dp))
