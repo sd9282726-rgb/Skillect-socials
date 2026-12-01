@@ -219,10 +219,13 @@ fun SkillectApp(
         }
     }
 
-    // Handle FCM deep links if launched from notification
     LaunchedEffect(deepLinkType, deepLinkEntityId, authState.isAuthenticated, authState.isRestoringSession) {
         if (!authState.isRestoringSession && deepLinkType != null) {
-            if (!authState.isAuthenticated) {
+            if (deepLinkType == "post" && !deepLinkEntityId.isNullOrBlank()) {
+                feedVm.openSharedPost(deepLinkEntityId)
+                navController.navigate(SkillectRoute.Feed) { launchSingleTop = true }
+                onNotificationDeepLinkConsumed()
+            } else if (!authState.isAuthenticated) {
                 authVm.openAuthPrompt(AuthMode.SIGN_IN, "Sign in to view notifications and private messages.")
             } else {
                 if (deepLinkType == "message" && !deepLinkEntityId.isNullOrBlank()) {
