@@ -606,7 +606,15 @@ fun PostCard(
                             type = "text/plain"
                             putExtra(
                                 Intent.EXTRA_TEXT,
-                                "${author?.displayName ?: "Skillect"}: ${post.content}",
+                                buildString {
+                                    append("${author?.displayName ?: "Skillect"} shared a post on Skillect")
+                                    append("\n")
+                                    append(AppConfig.postShareUrl(post.id))
+                                    if (post.content.isNotBlank()) {
+                                        append("\n\n")
+                                        append(post.content)
+                                    }
+                                },
                             )
                         }
                         context.startActivity(Intent.createChooser(shareIntent, "Share via Skillect"))
