@@ -8,3 +8,6 @@ verify_jwt = false
 
 [functions.media-moderation-callback]
 verify_jwt = false
+
+[functions.share-post]
+verify_jwt = false
