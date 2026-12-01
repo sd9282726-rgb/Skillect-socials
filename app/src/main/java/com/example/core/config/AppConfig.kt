@@ -32,6 +32,9 @@ object AppConfig {
             supabaseAnonKey.isNotBlank() &&
             !supabaseAnonKey.contains("YOUR_SUPABASE_ANON_KEY")
 
+    fun postShareUrl(postId: String): String =
+        "$" + "{supabaseUrl}/functions/v1/share-post/" + android.net.Uri.encode(postId)
+
     const val MAX_POST_LENGTH = 5000
     const val MAX_COMMENT_LENGTH = 1500
     const val MAX_MESSAGE_LENGTH = 2000
