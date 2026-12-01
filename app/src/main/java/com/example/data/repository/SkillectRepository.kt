@@ -705,6 +705,14 @@ class SkillectRepository(
         Result.success(resp.body().orEmpty().map { it.normalizedForUi() })
     }
 
+    suspend fun fetchSharedPost(postId: String): Result<PostDto?> = guardConfigured {
+        val cleanId = postId.trim()
+        if (cleanId.isBlank()) return@guardConfigured Result.success(null)
+        val resp = postgrestApi.getPosts(idFilter = "eq.$cleanId", limit = 1)
+        if (!resp.isSuccessful) return@guardConfigured Result.failure(IllegalStateException(resp.parseError()))
+        Result.success(resp.body()?.firstOrNull()?.normalizedForUi())
+    }
+
     suspend fun createPost(
         request: CreatePostRequest,
         pollOptionTexts: List<String> = emptyList(),
