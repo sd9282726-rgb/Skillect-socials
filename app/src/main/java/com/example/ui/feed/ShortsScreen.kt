@@ -259,7 +259,18 @@ fun ShortsScreen(
                         IconButton(onClick = {
                             val shareIntent = Intent(Intent.ACTION_SEND).apply {
                                 type = "text/plain"
-                                putExtra(Intent.EXTRA_TEXT, videoPost.content)
+                                putExtra(
+                                    Intent.EXTRA_TEXT,
+                                    buildString {
+                                        append("Watch this on Skillect")
+                                        append("\n")
+                                        append(AppConfig.postShareUrl(videoPost.id))
+                                        if (videoPost.content.isNotBlank()) {
+                                            append("\n\n")
+                                            append(videoPost.content)
+                                        }
+                                    },
+                                )
                             }
                             context.startActivity(Intent.createChooser(shareIntent, "Share Short"))
                         }) {
