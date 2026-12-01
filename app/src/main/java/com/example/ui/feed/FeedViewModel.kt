@@ -509,6 +509,28 @@ class FeedViewModel(
         }
     }
 
+    fun openSharedPost(postId: String) {
+        if (postId.isBlank()) return
+        viewModelScope.launch {
+            repository.fetchSharedPost(postId).fold(
+                onSuccess = { post ->
+                    if (post == null) {
+                        _uiState.update { it.copy(snackbarMessage = "This post is unavailable or no longer public.") }
+                    } else {
+                        _uiState.update { state ->
+                            val updatedPosts = (listOf(post) + state.posts).distinctBy { it.id }
+                            feedCache[state.selectedTab] = updatedPosts
+                            state.copy(posts = updatedPosts, isLoading = false)
+                        }
+                    }
+                },
+                onFailure = { error ->
+                    _uiState.update { it.copy(snackbarMessage = error.message ?: "Could not open this post.") }
+                },
+            )
+        }
+    }
+
     fun openComments(post: PostDto) {
         commentsLoadJob?.cancel()
         val cached = commentsCache[post.id].orEmpty()
