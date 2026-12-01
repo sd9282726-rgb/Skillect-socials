@@ -559,6 +559,8 @@ class FeedViewModel(
                 return@launch
             }
             val pendingId = "pending-${System.nanoTime()}"
+            val authorProfile = repository.cachedProfileById(userId)
+                ?: repository.fetchProfileById(userId).getOrNull()
             val pendingComment = CommentDto(
                 id = pendingId,
                 postId = post.id,
@@ -566,6 +568,7 @@ class FeedViewModel(
                 parentCommentId = parentCommentId,
                 content = cleanContent,
                 moderationStatus = "pending",
+                author = authorProfile,
             )
             _uiState.update { state ->
                 state.copy(
