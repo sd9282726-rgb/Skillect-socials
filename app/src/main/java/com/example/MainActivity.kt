@@ -68,6 +68,23 @@ class MainActivity : ComponentActivity() {
     private var deepLinkEntityIdState by androidx.compose.runtime.mutableStateOf<String?>(null)
 
     private fun readNotificationDeepLink(intent: Intent?) {
+        val uri = intent?.data
+        val pathSegments = uri?.pathSegments.orEmpty()
+        val sharedPostId = when {
+            uri?.scheme == "https" &&
+                uri.host == "chohswyxsckpwyzlbzav.supabase.co" &&
+                pathSegments.size >= 4 &&
+                pathSegments[0] == "functions" &&
+                pathSegments[1] == "v1" &&
+                pathSegments[2] == "share-post" -> pathSegments[3]
+            uri?.scheme == "skillect" && uri.host == "post" -> pathSegments.firstOrNull()
+            else -> null
+        }
+        if (!sharedPostId.isNullOrBlank()) {
+            deepLinkTypeState = "post"
+            deepLinkEntityIdState = sharedPostId
+            return
+        }
         val incomingType = intent?.getStringExtra("deep_link_type") ?: intent?.getStringExtra("type")
         deepLinkTypeState = if (incomingType == "new_message") "message" else incomingType
         deepLinkEntityIdState = intent?.getStringExtra("deep_link_entity_id") ?: intent?.getStringExtra("entity_id")
