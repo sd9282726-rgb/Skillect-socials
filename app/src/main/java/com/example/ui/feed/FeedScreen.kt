@@ -681,6 +681,7 @@ fun FeedScreen(
         uiState = uiState,
         isGuest = isGuest,
         viewModel = viewModel,
+        onOpenProfile = onOpenProfile,
         onRequireAuth = onRequireAuth,
     )
 
@@ -895,6 +896,7 @@ fun CommentsBottomSheet(
     uiState: FeedUiState,
     isGuest: Boolean,
     viewModel: FeedViewModel,
+    onOpenProfile: (String) -> Unit,
     onRequireAuth: (createAccount: Boolean, reason: String) -> Unit,
 ) {
     uiState.activeCommentsPost ?: return
@@ -941,6 +943,7 @@ fun CommentsBottomSheet(
                                 avatarUrl = comment.author?.avatarUrl,
                                 contentDescription = "Comment author",
                                 size = 32.dp,
+                                onClick = { onOpenProfile(comment.authorId) },
                             )
                             Spacer(modifier = Modifier.width(10.dp))
                             Column(modifier = Modifier.weight(1f)) {
@@ -950,6 +953,7 @@ fun CommentsBottomSheet(
                                             ?: comment.author?.username?.takeIf { it.isNotBlank() }?.let { "@$it" }
                                             ?: "Skillect Member",
                                         style = MaterialTheme.typography.labelMedium,
+                                        modifier = Modifier.clickable { onOpenProfile(comment.authorId) },
                                     )
                                     Spacer(modifier = Modifier.width(6.dp))
                                     Text(
