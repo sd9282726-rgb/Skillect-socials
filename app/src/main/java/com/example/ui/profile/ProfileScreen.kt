@@ -991,8 +991,8 @@ fun ProfileScreen(
                                     )
                                 }
                                 savedPost?.mediaUrls.orEmpty().forEachIndexed { mediaIndex, mediaUrl ->
-                                    val mediaIsVideo = savedPost.mediaTypes.getOrNull(mediaIndex)?.equals("video", true) == true ||
-                                        (mediaIndex == 0 && savedPost.postType == "video")
+                                    val mediaIsVideo = savedPost?.mediaTypes?.getOrNull(mediaIndex)?.equals("video", true) == true ||
+                                        (mediaIndex == 0 && savedPost?.postType == "video")
                                     if (mediaIsVideo) {
                                         VideoPlayerBox(
                                             videoUrl = mediaUrl,
