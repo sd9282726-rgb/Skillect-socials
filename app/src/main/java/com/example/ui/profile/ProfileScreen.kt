@@ -1049,7 +1049,13 @@ fun ProfileScreen(
                     )
                     Spacer(modifier = Modifier.width(10.dp))
                     Column(modifier = Modifier.weight(1f)) {
-                        Text(memory.author?.displayName ?: "Member", color = Color.White, style = MaterialTheme.typography.titleSmall)
+                        Text(
+                            text = memory.author?.displayName?.takeIf { it.isNotBlank() }
+                                ?: memory.author?.username?.takeIf { it.isNotBlank() }?.let { "@$it" }
+                                ?: "Skillect Member",
+                            color = Color.White,
+                            style = MaterialTheme.typography.titleSmall,
+                        )
                         Text("Memory · 12-hour post", color = Color.White.copy(alpha = 0.75f), style = MaterialTheme.typography.labelSmall)
                     }
                     TextButton(onClick = { activeMemory = null }) {
