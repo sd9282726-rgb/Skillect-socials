@@ -327,6 +327,7 @@ fun ShortsScreen(
         uiState = uiState,
         isGuest = isGuest,
         viewModel = viewModel,
+        onOpenProfile = onOpenProfile,
         onRequireAuth = onRequireAuth,
     )
 
