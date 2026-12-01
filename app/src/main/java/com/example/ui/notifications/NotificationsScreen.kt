@@ -210,9 +210,18 @@ fun NotificationsScreen(
                                         "safety" -> "Account update"
                                         else -> notif.title.ifBlank { notif.type.replaceFirstChar { it.uppercase() } }
                                     }
+                                    val actorName = notif.actor?.displayName?.takeIf { it.isNotBlank() }
+                                        ?: notif.actor?.username?.takeIf { it.isNotBlank() }?.let { "@$it" }
+                                    if (actorName != null) {
+                                        Text(
+                                            text = actorName,
+                                            style = MaterialTheme.typography.titleSmall,
+                                        )
+                                    }
                                     Text(
                                         text = displayTitle,
-                                        style = MaterialTheme.typography.titleSmall,
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     )
                                     val visibleBody = notif.body
                                     if (visibleBody.isNotBlank()) {
