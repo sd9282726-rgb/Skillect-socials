@@ -96,6 +96,7 @@ import com.example.core.designsystem.SkillChip
 import com.example.core.designsystem.SkillectAvatar
 import com.example.core.designsystem.SkillectBrandBadge
 import com.example.core.designsystem.SkillectCard
+import com.example.core.media.VideoPlayerBox
 import com.example.core.designsystem.SkillectGradientIconTile
 import com.example.core.designsystem.SkillectOutlinedButton
 import com.example.core.designsystem.SkillectPrimaryButton
@@ -982,16 +983,30 @@ fun ProfileScreen(
                                     style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.primary,
                                 )
-                                Text(
-                                    text = (saved.post?.content ?: "Saved post ${saved.postId}").withProfileLineBreaks(),
-                                    style = MaterialTheme.typography.bodyMedium,
-                                )
-                                if (saved.post?.mediaUrls?.isNotEmpty() == true) {
+                                val savedPost = saved.post
+                                if (!savedPost?.content.isNullOrBlank()) {
                                     Text(
-                                        text = if (saved.post.mediaTypes.any { it.equals("video", true) }) "Saved video" else "Saved media",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        text = savedPost!!.content.withProfileLineBreaks(),
+                                        style = MaterialTheme.typography.bodyMedium,
                                     )
+                                }
+                                savedPost?.mediaUrls.orEmpty().forEachIndexed { mediaIndex, mediaUrl ->
+                                    val mediaIsVideo = savedPost.mediaTypes.getOrNull(mediaIndex)?.equals("video", true) == true ||
+                                        (mediaIndex == 0 && savedPost.postType == "video")
+                                    if (mediaIsVideo) {
+                                        VideoPlayerBox(
+                                            videoUrl = mediaUrl,
+                                            isActive = false,
+                                            modifier = Modifier.fillMaxWidth().aspectRatio(16f / 10f),
+                                        )
+                                    } else {
+                                        AsyncImage(
+                                            model = mediaUrl,
+                                            contentDescription = "Saved post photo",
+                                            contentScale = ContentScale.Fit,
+                                            modifier = Modifier.fillMaxWidth().aspectRatio(4f / 5f),
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -1539,10 +1554,19 @@ fun ProfileScreen(
                                     .padding(vertical = 10.dp, horizontal = 6.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
-                                SkillectAvatar(avatarUrl = member.avatarUrl, contentDescription = member.displayName + " avatar", size = 44.dp)
+                                SkillectAvatar(
+                                    avatarUrl = member.avatarUrl,
+                                    contentDescription = member.displayName + " avatar",
+                                    size = 44.dp,
+                                    onClick = { showNetworkSheet = false; onOpenProfile(member.id) },
+                                )
                                 Spacer(modifier = Modifier.width(12.dp))
                                 Column {
-                                    Text(member.displayName.ifBlank { "Skillect Member" }, style = MaterialTheme.typography.titleSmall)
+                                    Text(
+                                        member.displayName.ifBlank { "Skillect Member" },
+                                        style = MaterialTheme.typography.titleSmall,
+                                        modifier = Modifier.clickable { showNetworkSheet = false; onOpenProfile(member.id) },
+                                    )
                                 }
                             }
                         }
