@@ -36,6 +36,23 @@
                     android:scheme="skillect"
                     android:host="auth-callback" />
             </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data
+                    android:scheme="https"
+                    android:host="chohswyxsckpwyzlbzav.supabase.co"
+                    android:pathPrefix="/functions/v1/share-post/" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data
+                    android:scheme="skillect"
+                    android:host="post" />
+            </intent-filter>
         </activity>
 
         <service
