@@ -123,6 +123,31 @@ class SkillectRepository(
         return uid.takeIf { it.isNotBlank() }
     }
 
+    /**
+     * Resolve profile details for activity rows when PostgREST's embedded relation
+     * is absent. Only the public identity fields needed by the UI are requested.
+     */
+    private suspend fun resolveAuthorProfiles(userIds: Collection<String>): Map<String, ProfileDto> {
+        val ids = userIds.map { it.trim() }.filter { it.isNotBlank() }.distinct()
+        if (ids.isEmpty()) return emptyMap()
+
+        val missingIds = ids.filterNot(profileByIdCache::containsKey)
+        if (missingIds.isNotEmpty()) {
+            val response = postgrestApi.getProfiles(
+                select = "id,display_name,username,avatar_url",
+                idFilter = "in.(" + missingIds.joinToString(",") + ")",
+                order = null,
+                limit = missingIds.size,
+            )
+            if (response.isSuccessful) {
+                response.body().orEmpty().forEach { profile ->
+                    profileByIdCache[profile.id] = profile
+                }
+            }
+        }
+        return ids.mapNotNull { id -> profileByIdCache[id]?.let { id to it } }.toMap()
+    }
+
     private fun <T> Response<T>.parseError(): String {
         val raw = errorBody()?.string().orEmpty()
         val extracted = try {
@@ -817,7 +842,12 @@ class SkillectRepository(
     suspend fun fetchComments(postId: String): Result<List<CommentDto>> = guardConfigured {
         val resp = postgrestApi.getComments(postIdEq = "eq.$postId")
         if (!resp.isSuccessful) return@guardConfigured Result.failure(IllegalStateException(resp.parseError()))
-        Result.success(resp.body().orEmpty())
+        val comments = resp.body().orEmpty()
+        comments.mapNotNull { it.author }.forEach { profileByIdCache[it.id] = it }
+        val profiles = resolveAuthorProfiles(comments.map { it.authorId })
+        Result.success(comments.map { comment ->
+            comment.copy(author = comment.author ?: profiles[comment.authorId])
+        })
     }
 
     suspend fun addComment(postId: String, content: String, parentCommentId: String? = null): Result<CommentDto> =
@@ -839,7 +869,11 @@ class SkillectRepository(
                 ?: return@guardConfigured Result.failure(IllegalStateException("Your comment couldn’t be posted. Please try again."))
             val saved = postgrestApi.getComments(postIdEq = "eq.$postId", idEq = "eq.$commentId")
             if (!saved.isSuccessful) return@guardConfigured Result.failure(IllegalStateException(saved.parseError()))
-            Result.success(saved.body()?.firstOrNull() ?: return@guardConfigured Result.failure(IllegalStateException("Your comment couldn’t be shown. Please refresh and try again.")))
+            val comment = saved.body()?.firstOrNull()
+                ?: return@guardConfigured Result.failure(IllegalStateException("Your comment couldn’t be shown. Please refresh and try again."))
+            comment.author?.let { profileByIdCache[it.id] = it }
+            val author = comment.author ?: resolveAuthorProfiles(listOf(comment.authorId))[comment.authorId]
+            Result.success(comment.copy(author = author))
         }
 
     suspend fun fetchActiveStories(): Result<List<StoryDto>> = guardConfigured {
@@ -847,8 +881,13 @@ class SkillectRepository(
         if (resp.code() == 404) return@guardConfigured Result.success(emptyList())
         if (!resp.isSuccessful) return@guardConfigured Result.failure(IllegalStateException(resp.parseError()))
         val stories = resp.body().orEmpty()
+        stories.mapNotNull { it.author }.forEach { profileByIdCache[it.id] = it }
+        val authorProfiles = resolveAuthorProfiles(stories.map { it.authorId })
+        val storiesWithAuthors = stories.map { story ->
+            story.copy(author = story.author ?: authorProfiles[story.authorId])
+        }
         val resolved = coroutineScope {
-            stories.map { story -> async(Dispatchers.IO) { createSignedStory(story) } }
+            storiesWithAuthors.map { story -> async(Dispatchers.IO) { createSignedStory(story) } }
                 .awaitAll()
                 .filterNotNull()
         }
@@ -1464,7 +1503,12 @@ class SkillectRepository(
         val uid = requireUserId("view notifications") ?: return@guardConfigured Result.failure(AuthenticationRequiredException("view notifications"))
         val resp = postgrestApi.getNotifications("eq.$uid")
         if (!resp.isSuccessful) return@guardConfigured Result.failure(IllegalStateException(resp.parseError()))
-        Result.success(resp.body().orEmpty().filterNot { it.actorId == uid })
+        val notifications = resp.body().orEmpty().filterNot { it.actorId == uid }
+        notifications.mapNotNull { it.actor }.forEach { profileByIdCache[it.id] = it }
+        val actorProfiles = resolveAuthorProfiles(notifications.mapNotNull { it.actorId })
+        Result.success(notifications.map { notification ->
+            notification.copy(actor = notification.actor ?: notification.actorId?.let(actorProfiles::get))
+        })
     }
 
     suspend fun markNotificationRead(id: String): Result<Unit> = guardConfigured {
