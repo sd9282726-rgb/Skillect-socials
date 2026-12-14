@@ -837,10 +837,28 @@ class SkillectRepository(
             "category" to category,
         )
         communityId?.let { body["community_id"] = it }
-        val response = postgrestApi.submitVideoPost(body)
-        if (!response.isSuccessful) return@guardConfigured Result.failure(IllegalStateException(response.parseError()))
+        suspend fun removeUnattachedUpload() {
+            runCatching {
+                postgrestApi.b2MediaAction(
+                    mapOf("action" to "delete_unattached_upload", "object_key" to "b2://" + storagePath),
+                )
+            }
+        }
+        val response = try {
+            postgrestApi.submitVideoPost(body)
+        } catch (_: Exception) {
+            removeUnattachedUpload()
+            return@guardConfigured Result.failure(IllegalStateException("We couldn’t finish publishing this video. Please try again."))
+        }
+        if (!response.isSuccessful) {
+            removeUnattachedUpload()
+            return@guardConfigured Result.failure(IllegalStateException(response.parseError()))
+        }
         val postId = response.body()?.postId ?: response.body()?.id
-            ?: return@guardConfigured Result.failure(IllegalStateException("We couldn’t finish publishing this video. Please try again."))
+        if (postId.isNullOrBlank()) {
+            removeUnattachedUpload()
+            return@guardConfigured Result.failure(IllegalStateException("We couldn’t finish publishing this video. Please try again."))
+        }
         Result.success(postId)
     }
 
