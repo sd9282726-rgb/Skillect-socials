@@ -40,11 +40,13 @@ async function identify(request: Request) {
   const response = await fetch(base + "/auth/v1/user", {
     headers: { apikey: anon, Authorization: authorization },
   });
-  if (!response.ok) return null;
-  const user = await response.json();
-  return typeof user?.id === "string"
-    ? { base, anon, authorization, userId: user.id }
-    : null;
+  const user = response.ok ? await response.json() : null;
+  return {
+    base,
+    anon,
+    authorization,
+    userId: typeof user?.id === "string" ? user.id : null,
+  };
 }
 
 Deno.serve(async (request: Request) => {
@@ -61,6 +63,7 @@ Deno.serve(async (request: Request) => {
     const { bucket, client } = b2();
 
     if (action === "create_upload_url") {
+      if (!auth.userId) return json(401, { error: "Sign in before uploading media" });
       const service = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
       if (!service) return json(503, { error: "Upload authorization is not configured" });
       const enforcement = await fetch(
@@ -101,14 +104,33 @@ Deno.serve(async (request: Request) => {
       if (!key.startsWith("b2://") || key.slice(5).startsWith("/") || key.includes("..")) {
         return json(400, { error: "Invalid media reference" });
       }
+      const service = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
+      if (!service) return json(503, { error: "Media access is not configured" });
+      const guestHeaders = { apikey: service, Authorization: "Bearer " + service };
       const postResponse = await fetch(
-        auth.base + "/rest/v1/posts?select=id,image_url,media_urls,moderation_hidden&id=eq." + encodeURIComponent(postId) + "&limit=1",
-        { headers: { apikey: auth.anon, Authorization: auth.authorization } },
+        auth.base + "/rest/v1/posts?select=id,author_id,image_url,media_urls,community_id,moderation_hidden&id=eq." + encodeURIComponent(postId) + "&limit=1",
+        { headers: auth.userId ? { apikey: auth.anon, Authorization: auth.authorization } : guestHeaders },
       );
       if (!postResponse.ok) return json(403, { error: "Post access denied" });
       const rows = await postResponse.json();
       const post = Array.isArray(rows) ? rows[0] : null;
       if (!post || post.moderation_hidden) return json(404, { error: "Media is not available" });
+      if (!auth.userId) {
+        const profileResponse = await fetch(
+          auth.base + "/rest/v1/profiles?select=is_private&id=eq." + encodeURIComponent(post.author_id) + "&limit=1",
+          { headers: guestHeaders },
+        );
+        const profiles = profileResponse.ok ? await profileResponse.json() : [];
+        if (!profiles[0] || profiles[0].is_private) return json(403, { error: "Post access denied" });
+        if (post.community_id) {
+          const communityResponse = await fetch(
+            auth.base + "/rest/v1/communities?select=is_private&id=eq." + encodeURIComponent(post.community_id) + "&limit=1",
+            { headers: guestHeaders },
+          );
+          const communities = communityResponse.ok ? await communityResponse.json() : [];
+          if (!communities[0] || communities[0].is_private) return json(403, { error: "Post access denied" });
+        }
+      }
       const refs = [post.image_url, ...(Array.isArray(post.media_urls) ? post.media_urls : [])]
         .filter((value) => typeof value === "string");
       if (!refs.includes(key)) return json(403, { error: "Media does not belong to this post" });
