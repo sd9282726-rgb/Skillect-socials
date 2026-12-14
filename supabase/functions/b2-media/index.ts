@@ -95,6 +95,42 @@ Deno.serve(async (request: Request) => {
       return json(200, { object_key: key, upload_url: uploadUrl, method: "PUT", expires_in: 300 });
     }
 
+    if (action === "delete_post_media") {
+      if (!auth.userId) return json(401, { error: "Sign in before deleting post media" });
+      const postId = String(body.post_id ?? "");
+      if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(postId)) {
+        return json(400, { error: "Invalid post id" });
+      }
+      const postResponse = await fetch(
+        auth.base + "/rest/v1/posts?select=id,author_id,image_url,media_urls&id=eq." + encodeURIComponent(postId) + "&limit=1",
+        { headers: { apikey: auth.anon, Authorization: auth.authorization } },
+      );
+      if (!postResponse.ok) return json(403, { error: "Post access denied" });
+      const postRows = await postResponse.json();
+      const post = Array.isArray(postRows) ? postRows[0] : null;
+      if (!post) return json(404, { error: "Post not found" });
+      if (post.author_id !== auth.userId) return json(403, { error: "You can only delete your own post media" });
+      const refs = [post.image_url, ...(Array.isArray(post.media_urls) ? post.media_urls : [])]
+        .filter((value) => typeof value === "string" && value.startsWith("b2://"));
+      const keys = [...new Set(refs.map((ref: string) => ref.slice(5)))];
+      for (const key of keys) {
+        if (!key.startsWith(auth.userId + "/posts/") || key.includes("..") || key.startsWith("/")) {
+          return json(500, { error: "Invalid post media ownership path" });
+        }
+      }
+      for (const key of keys) {
+        await client.send(new DeleteObjectCommand({ Bucket: bucket, Key: key }));
+      }
+      const service = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
+      if (service) {
+        await fetch(
+          auth.base + "/rest/v1/media_assets?post_id=eq." + encodeURIComponent(postId) + "&storage_path=like.b2%3A%2F%2F*",
+          { method: "DELETE", headers: { apikey: service, Authorization: "Bearer " + service } },
+        );
+      }
+      return json(200, { deleted_count: keys.length });
+    }
+
     if (action === "delete_unattached_upload") {
       if (!auth.userId) return json(401, { error: "Sign in before removing uploads" });
       const ref = String(body.object_key ?? "");
