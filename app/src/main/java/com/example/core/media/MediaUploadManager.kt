@@ -121,68 +121,63 @@ class MediaUploadManager(
             send(UploadProgressState.Failed("This video is still over 50 MB after compression. Please choose a shorter video."))
             return@channelFlow
         }
-        val payload = try {
-            withContext(Dispatchers.IO) { compressedFile.readBytes() }
-        } catch (_: Exception) {
-            send(UploadProgressState.Failed("We couldn’t prepare the compressed video. Please try again."))
-            return@channelFlow
-        } finally {
-            compressedFile.delete()
-        }
+        val compressedSize = compressedFile.length()
         val finalMime = "video/mp4"
         send(UploadProgressState.Uploading(0.05f, fileName))
-
-        val requestBody = ProgressByteRequestBody(
-            bytes = payload,
+        val requestBody = ProgressFileRequestBody(
+            file = compressedFile,
             mediaType = finalMime.toMediaTypeOrNull(),
             onProgress = { ratio ->
                 trySend(UploadProgressState.Uploading(ratio.coerceIn(0.05f, 0.98f), fileName))
             },
         )
 
-
-        val authorization = try {
-            postgrestApi.b2MediaAction(
-                mapOf(
-                    "action" to "create_upload_url",
-                    "purpose" to "video",
-                    "mime_type" to finalMime,
-                    "file_size" to payload.size,
-                ),
-            )
-        } catch (_: Exception) {
-            send(UploadProgressState.Failed("We couldn’t prepare secure video storage. Please try again."))
-            return@channelFlow
-        }
-        if (!authorization.isSuccessful) {
-            send(UploadProgressState.Failed("We couldn’t prepare secure video storage. Please try again."))
-            return@channelFlow
-        }
-        val details = runCatching { org.json.JSONObject(authorization.body()?.string().orEmpty()) }.getOrNull()
-        val uploadUrl = details?.optString("upload_url").orEmpty()
-        val objectKey = details?.optString("object_key").orEmpty()
-        if (!uploadUrl.startsWith("https://") || !objectKey.startsWith(ownerId + "/posts/") || objectKey.contains("..")) {
-            send(UploadProgressState.Failed("Secure video storage returned an invalid upload address. Please try again."))
-            return@channelFlow
-        }
-        val uploaded = try {
-            withContext(Dispatchers.IO) {
-                b2HttpClient.newCall(
-                    Request.Builder()
-                        .url(uploadUrl)
-                        .header("Content-Type", finalMime)
-                        .put(requestBody)
-                        .build(),
-                ).execute().use { it.isSuccessful }
+        try {
+            val authorization = try {
+                postgrestApi.b2MediaAction(
+                    mapOf(
+                        "action" to "create_upload_url",
+                        "purpose" to "video",
+                        "mime_type" to finalMime,
+                        "file_size" to compressedSize,
+                    ),
+                )
+            } catch (_: Exception) {
+                send(UploadProgressState.Failed("We couldn’t prepare secure video storage. Please try again."))
+                return@channelFlow
             }
-        } catch (_: Exception) {
-            false
+            if (!authorization.isSuccessful) {
+                send(UploadProgressState.Failed("We couldn’t prepare secure video storage. Please try again."))
+                return@channelFlow
+            }
+            val details = runCatching { org.json.JSONObject(authorization.body()?.string().orEmpty()) }.getOrNull()
+            val uploadUrl = details?.optString("upload_url").orEmpty()
+            val objectKey = details?.optString("object_key").orEmpty()
+            if (!uploadUrl.startsWith("https://") || !objectKey.startsWith(ownerId + "/posts/") || objectKey.contains("..")) {
+                send(UploadProgressState.Failed("Secure video storage returned an invalid upload address. Please try again."))
+                return@channelFlow
+            }
+            val uploaded = try {
+                withContext(Dispatchers.IO) {
+                    b2HttpClient.newCall(
+                        Request.Builder()
+                            .url(uploadUrl)
+                            .header("Content-Type", finalMime)
+                            .put(requestBody)
+                            .build(),
+                    ).execute().use { it.isSuccessful }
+                }
+            } catch (_: Exception) {
+                false
+            }
+            if (!uploaded) {
+                send(UploadProgressState.Failed("We couldn’t upload this video. Please try again."))
+                return@channelFlow
+            }
+            send(UploadProgressState.Success("", "video", objectKey, "b2"))
+        } finally {
+            compressedFile.delete()
         }
-        if (!uploaded) {
-            send(UploadProgressState.Failed("We couldn’t upload this video. Please try again."))
-            return@channelFlow
-        }
-        send(UploadProgressState.Success("", "video", objectKey, "b2"))
     }
 
     suspend fun uploadProfileImage(uri: Uri, ownerId: String, kind: String): Result<String> = withContext(Dispatchers.IO) {
@@ -358,4 +353,30 @@ class MediaUploadManager(
         }
     }
 
+}
+
+
+private class ProgressFileRequestBody(
+    private val file: File,
+    private val mediaType: MediaType?,
+    private val onProgress: (Float) -> Unit,
+) : RequestBody() {
+    override fun contentType(): MediaType? = mediaType
+
+    override fun contentLength(): Long = file.length()
+
+    override fun writeTo(sink: BufferedSink) {
+        val totalBytes = file.length()
+        var uploadedBytes = 0L
+        file.inputStream().buffered().use { input ->
+            val buffer = ByteArray(16 * 1024)
+            while (true) {
+                val count = input.read(buffer)
+                if (count < 0) break
+                sink.write(buffer, 0, count)
+                uploadedBytes += count
+                onProgress(if (totalBytes > 0L) uploadedBytes.toFloat() / totalBytes else 1f)
+            }
+        }
+    }
 }
