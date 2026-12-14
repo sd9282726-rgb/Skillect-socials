@@ -3,15 +3,18 @@ package com.example.core.media
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.media.MediaMetadataRetriever
 import android.net.Uri
 import android.provider.OpenableColumns
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MimeTypes
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.effect.Presentation
+import androidx.media3.transformer.DefaultEncoderFactory
 import androidx.media3.transformer.EditedMediaItem
 import androidx.media3.transformer.Effects
 import androidx.media3.transformer.Transformer
+import androidx.media3.transformer.VideoEncoderSettings
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.withTimeout
 import java.io.File
@@ -65,6 +68,7 @@ class MediaUploadManager(
         const val MAX_VIDEO_BYTES = 50L * 1024L * 1024L // 50 MB compressed upload limit
         const val MAX_SOURCE_VIDEO_BYTES = 500L * 1024L * 1024L // source processing guard
         const val VIDEO_OUTPUT_HEIGHT = 720
+        const val VIDEO_TARGET_BITRATE = 2_000_000
         const val MAX_IMAGE_DIMENSION = 1920
     }
 
@@ -310,13 +314,36 @@ class MediaUploadManager(
                         completed.complete(null)
                     }
                 }
+                val sourceHeight = runCatching {
+                    MediaMetadataRetriever().let { retriever ->
+                        try {
+                            retriever.setDataSource(context, uri)
+                            retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT)?.toIntOrNull()
+                        } finally {
+                            retriever.release()
+                        }
+                    }
+                }.getOrNull()
+                val videoEffects = if (sourceHeight == null || sourceHeight > VIDEO_OUTPUT_HEIGHT) {
+                    listOf(Presentation.createForHeight(VIDEO_OUTPUT_HEIGHT))
+                } else {
+                    emptyList()
+                }
+                val encoderFactory = DefaultEncoderFactory.Builder(context)
+                    .setRequestedVideoEncoderSettings(
+                        VideoEncoderSettings.Builder()
+                            .setBitrate(VIDEO_TARGET_BITRATE)
+                            .build(),
+                    )
+                    .build()
                 transformer = Transformer.Builder(context)
+                    .setEncoderFactory(encoderFactory)
                     .setVideoMimeType(MimeTypes.VIDEO_H264)
                     .setAudioMimeType(MimeTypes.AUDIO_AAC)
                     .addListener(listener)
                     .build()
                 val editedMedia = EditedMediaItem.Builder(MediaItem.fromUri(uri))
-                    .setEffects(Effects(emptyList(), listOf(Presentation.createForHeight(VIDEO_OUTPUT_HEIGHT))))
+                    .setEffects(Effects(emptyList(), videoEffects))
                     .build()
                 transformer?.start(editedMedia, output.absolutePath)
             }
