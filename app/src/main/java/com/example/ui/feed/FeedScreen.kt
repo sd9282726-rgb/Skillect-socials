@@ -86,7 +86,6 @@ import com.example.core.designsystem.SkillectCard
 import com.example.core.designsystem.SkillectCrimson
 import com.example.core.designsystem.SkillectOutlinedButton
 import com.example.core.designsystem.SkillectPrimaryButton
-import com.example.core.media.MediaUploadManager
 import com.example.core.media.UploadProgressState
 import com.example.core.media.VideoPlayerBox
 import com.example.core.network.PostDto
@@ -99,7 +98,6 @@ fun FeedScreen(
     uiState: FeedUiState,
     currentUserId: String,
     unreadNotificationCount: Int,
-    mediaUploadManager: MediaUploadManager,
     viewModel: FeedViewModel,
     isDarkMode: Boolean = true,
     onToggleTheme: () -> Unit = {},
