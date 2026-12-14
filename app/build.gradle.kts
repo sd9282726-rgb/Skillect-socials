@@ -138,6 +138,8 @@ dependencies {
   implementation(libs.converter.moshi)
   implementation(platform(libs.firebase.bom))
   implementation(libs.androidx.media3.exoplayer)
+  implementation(libs.androidx.media3.transformer)
+  implementation(libs.androidx.media3.effect)
   implementation(libs.androidx.media3.ui)
   implementation(libs.firebase.messaging)
   implementation(libs.firebase.analytics)
