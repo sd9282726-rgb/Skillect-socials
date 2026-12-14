@@ -239,28 +239,6 @@ data class CreateCommentRequest(
 )
 
 @JsonClass(generateAdapter = true)
-data class StoryDto(
-    val id: String,
-    @Json(name = "author_id") val authorId: String,
-    @Json(name = "media_url") val mediaUrl: String,
-    @Json(name = "media_type") val mediaType: String = "image",
-    @Json(name = "media_provider") val mediaProvider: String = "supabase",
-    val caption: String = "",
-    @Json(name = "created_at") val createdAt: String = "",
-    @Json(name = "expires_at") val expiresAt: String = "",
-    val author: ProfileDto? = null,
-)
-
-@JsonClass(generateAdapter = true)
-data class CreateStoryRequest(
-    @Json(name = "author_id") val authorId: String,
-    @Json(name = "media_url") val mediaUrl: String,
-    @Json(name = "media_type") val mediaType: String = "image",
-    val caption: String = "",
-    @Json(name = "media_provider") val mediaProvider: String = "supabase",
-)
-
-@JsonClass(generateAdapter = true)
 data class CommunityDto(
     val id: String,
     val slug: String = "",
