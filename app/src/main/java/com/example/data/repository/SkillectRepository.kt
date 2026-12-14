@@ -791,7 +791,7 @@ class SkillectRepository(
             return@guardConfigured Result.failure(IllegalArgumentException("We couldn’t upload this video. Please try again."))
         }
         val body = mutableMapOf<String, Any?>(
-            "bucket" to "post-media",
+            "storage_provider" to "b2",
             "storage_path" to storagePath,
             "post_type" to "video",
             "content" to content.trim().take(AppConfig.MAX_POST_LENGTH),
