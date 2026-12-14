@@ -129,8 +129,9 @@ class SupabaseRealtimeClient(
         heartbeatJob?.cancel()
         heartbeatJob = null
         if (reconnectJob?.isActive == true) return
-        val delayMs = (1_000L shl reconnectAttempt.coerceAtMost(5)).coerceAtMost(30_000L)
-        reconnectAttempt = (reconnectAttempt + 1).coerceAtMost(5)
+        val reconnectBackoffMs = longArrayOf(1_000L, 2_000L, 5_000L, 10_000L)
+        val delayMs = reconnectBackoffMs[reconnectAttempt.coerceIn(0, reconnectBackoffMs.lastIndex)]
+        reconnectAttempt = (reconnectAttempt + 1).coerceAtMost(reconnectBackoffMs.lastIndex)
         reconnectJob = scope.launch {
             delay(delayMs)
             if (generation == connectionGeneration && activeUserId == userId) {
