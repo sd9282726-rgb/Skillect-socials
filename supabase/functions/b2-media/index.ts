@@ -36,16 +36,30 @@ async function identify(request: Request) {
   const base = Deno.env.get("SUPABASE_URL");
   const anon = Deno.env.get("SUPABASE_ANON_KEY");
   const authorization = request.headers.get("Authorization");
-  if (!base || !anon || !authorization?.startsWith("Bearer ")) return null;
-  const response = await fetch(base + "/auth/v1/user", {
-    headers: { apikey: anon, Authorization: authorization },
-  });
-  const user = response.ok ? await response.json() : null;
+  if (!base || !anon) return null;
+
+  let userId: string | null = null;
+  if (authorization?.startsWith("Bearer ")) {
+    try {
+      const response = await fetch(base + "/auth/v1/user", {
+        headers: { apikey: anon, Authorization: authorization },
+      });
+      if (response.ok) {
+        const user = await response.json();
+        userId = typeof user?.id === "string" ? user.id : null;
+      }
+    } catch {
+      return null;
+    }
+  }
+
+  // Guests may resolve public media only. Every private action checks userId
+  // and authenticated post access is still evaluated with the user's JWT.
   return {
     base,
     anon,
-    authorization,
-    userId: typeof user?.id === "string" ? user.id : null,
+    authorization: authorization ?? "",
+    userId,
   };
 }
 
