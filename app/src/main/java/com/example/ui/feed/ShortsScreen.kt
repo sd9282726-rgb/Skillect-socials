@@ -29,6 +29,7 @@ import androidx.compose.material.icons.rounded.Bookmark
 import androidx.compose.material.icons.outlined.BookmarkBorder
 import androidx.compose.material.icons.rounded.PlayCircleOutline
 import androidx.compose.material.icons.rounded.Repeat
+import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
@@ -320,6 +321,17 @@ fun ShortsScreen(
                 color = Color.White,
                 style = MaterialTheme.typography.titleLarge,
             )
+            IconButton(
+                onClick = { viewModel.refreshShortVideos() },
+                enabled = !uiState.isRefreshingShorts,
+                modifier = Modifier.testTag("shorts_refresh_button"),
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Refresh,
+                    contentDescription = "Refresh Shorts",
+                    tint = Color.White,
+                )
+            }
         }
     }
 
