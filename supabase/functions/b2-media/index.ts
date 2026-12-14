@@ -134,9 +134,13 @@ Deno.serve(async (request: Request) => {
       const refs = [post.image_url, ...(Array.isArray(post.media_urls) ? post.media_urls : [])]
         .filter((value) => typeof value === "string");
       if (!refs.includes(key)) return json(403, { error: "Media does not belong to this post" });
+      const objectKey = key.slice(5);
+      if (!post.author_id || !objectKey.startsWith(post.author_id + "/posts/") || objectKey.includes("..")) {
+        return json(403, { error: "Media ownership could not be verified" });
+      }
       const signedUrl = await getSignedUrl(
         client,
-        new GetObjectCommand({ Bucket: bucket, Key: key.slice(5) }),
+        new GetObjectCommand({ Bucket: bucket, Key: objectKey }),
         { expiresIn: 3600 },
       );
       return json(200, { signed_url: signedUrl, expires_in: 3600 });
