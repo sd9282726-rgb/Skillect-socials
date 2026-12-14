@@ -203,8 +203,8 @@ async function moderateImage(
   initiallyPrivate: boolean,
 ) {
   const admin = adminHeaders(service);
-  const storage = b2Client();
   try {
+    const storage = b2Client();
     if (!sightUser || !sightSecret) throw new Error("Optional image screening is unavailable; moderator review is required");
     const scanForm = new FormData();
     scanForm.append("media", file, file.name || "upload");
