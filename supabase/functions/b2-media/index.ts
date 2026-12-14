@@ -87,9 +87,9 @@ Deno.serve(async (request: Request) => {
       const uploadUrl = await getSignedUrl(
         client,
         new PutObjectCommand({ Bucket: bucket, Key: key, ContentType: mime, ContentLength: size }),
-        { expiresIn: 300 },
+        { expiresIn: 3600 },
       );
-      return json(200, { object_key: key, upload_url: uploadUrl, method: "PUT", expires_in: 300 });
+      return json(200, { object_key: key, upload_url: uploadUrl, method: "PUT", expires_in: 3600 });
     }
 
     if (action === "resolve_post_media") {
