@@ -1,0 +1,127 @@
+import { S3Client, GetObjectCommand, PutObjectCommand } from "npm:@aws-sdk/client-s3@3.750.0";
+import { getSignedUrl } from "npm:@aws-sdk/s3-request-presigner@3.750.0";
+
+const cors = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Headers": "authorization, apikey, content-type, x-client-info",
+  "Access-Control-Allow-Methods": "POST, OPTIONS",
+};
+const json = (status: number, body: Record<string, unknown>) =>
+  new Response(JSON.stringify(body), {
+    status,
+    headers: { ...cors, "Content-Type": "application/json", "Cache-Control": "no-store" },
+  });
+
+function b2() {
+  const endpoint = Deno.env.get("B2_ENDPOINT");
+  const region = Deno.env.get("B2_REGION");
+  const accessKeyId = Deno.env.get("B2_APPLICATION_KEY_ID");
+  const secretAccessKey = Deno.env.get("B2_APPLICATION_KEY");
+  const bucket = Deno.env.get("B2_BUCKET_NAME");
+  if (!endpoint || !region || !accessKeyId || !secretAccessKey || bucket !== "skillect-media") {
+    throw new Error("B2 is not configured");
+  }
+  return {
+    bucket,
+    client: new S3Client({
+      region,
+      endpoint,
+      forcePathStyle: true,
+      credentials: { accessKeyId, secretAccessKey },
+    }),
+  };
+}
+
+async function identify(request: Request) {
+  const base = Deno.env.get("SUPABASE_URL");
+  const anon = Deno.env.get("SUPABASE_ANON_KEY");
+  const authorization = request.headers.get("Authorization");
+  if (!base || !anon || !authorization?.startsWith("Bearer ")) return null;
+  const response = await fetch(base + "/auth/v1/user", {
+    headers: { apikey: anon, Authorization: authorization },
+  });
+  if (!response.ok) return null;
+  const user = await response.json();
+  return typeof user?.id === "string"
+    ? { base, anon, authorization, userId: user.id }
+    : null;
+}
+
+Deno.serve(async (request: Request) => {
+  if (request.method === "OPTIONS") return new Response("ok", { headers: cors });
+  if (request.method !== "POST") return json(405, { error: "Method not allowed" });
+  const auth = await identify(request);
+  if (!auth) return json(401, { error: "Authentication required" });
+
+  let body: Record<string, unknown>;
+  try { body = await request.json(); } catch { return json(400, { error: "Expected JSON body" }); }
+  const action = String(body.action ?? "");
+
+  try {
+    const { bucket, client } = b2();
+
+    if (action === "create_upload_url") {
+      const service = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
+      if (!service) return json(503, { error: "Upload authorization is not configured" });
+      const enforcement = await fetch(
+        auth.base + "/rest/v1/account_enforcements?select=status&user_id=eq." + encodeURIComponent(auth.userId) + "&limit=1",
+        { headers: { apikey: service, Authorization: "Bearer " + service } },
+      );
+      if (!enforcement.ok) return json(503, { error: "Could not verify account status" });
+      if ((await enforcement.json()).length) return json(403, { error: "This account is restricted" });
+
+      const purpose = String(body.purpose ?? "");
+      if (purpose !== "video") return json(400, { error: "Unsupported upload purpose" });
+      const mime = String(body.mime_type ?? "").toLowerCase();
+      const size = Number(body.file_size);
+      const extensions: Record<string, string> = {
+        "video/mp4": "mp4",
+        "video/webm": "webm",
+        "video/quicktime": "mov",
+      };
+      if (!extensions[mime]) return json(415, { error: "Unsupported video type" });
+      if (!Number.isSafeInteger(size) || size < 1 || size > 50 * 1024 * 1024) {
+        return json(413, { error: "Video must be 50 MB or smaller" });
+      }
+      const key = auth.userId + "/posts/" + crypto.randomUUID() + "." + extensions[mime];
+      const uploadUrl = await getSignedUrl(
+        client,
+        new PutObjectCommand({ Bucket: bucket, Key: key, ContentType: mime, ContentLength: size }),
+        { expiresIn: 300 },
+      );
+      return json(200, { object_key: key, upload_url: uploadUrl, method: "PUT", expires_in: 300 });
+    }
+
+    if (action === "resolve_post_media") {
+      const postId = String(body.post_id ?? "");
+      const key = String(body.object_key ?? "");
+      if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(postId)) {
+        return json(400, { error: "Invalid post id" });
+      }
+      if (!key.startsWith("b2://") || key.slice(5).startsWith("/") || key.includes("..")) {
+        return json(400, { error: "Invalid media reference" });
+      }
+      const postResponse = await fetch(
+        auth.base + "/rest/v1/posts?select=id,image_url,media_urls,moderation_hidden&id=eq." + encodeURIComponent(postId) + "&limit=1",
+        { headers: { apikey: auth.anon, Authorization: auth.authorization } },
+      );
+      if (!postResponse.ok) return json(403, { error: "Post access denied" });
+      const rows = await postResponse.json();
+      const post = Array.isArray(rows) ? rows[0] : null;
+      if (!post || post.moderation_hidden) return json(404, { error: "Media is not available" });
+      const refs = [post.image_url, ...(Array.isArray(post.media_urls) ? post.media_urls : [])]
+        .filter((value) => typeof value === "string");
+      if (!refs.includes(key)) return json(403, { error: "Media does not belong to this post" });
+      const signedUrl = await getSignedUrl(
+        client,
+        new GetObjectCommand({ Bucket: bucket, Key: key.slice(5) }),
+        { expiresIn: 300 },
+      );
+      return json(200, { signed_url: signedUrl, expires_in: 300 });
+    }
+
+    return json(400, { error: "Unknown action" });
+  } catch {
+    return json(503, { error: "Media storage is temporarily unavailable" });
+  }
+});
