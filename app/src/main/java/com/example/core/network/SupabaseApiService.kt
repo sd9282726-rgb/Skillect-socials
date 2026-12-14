@@ -209,7 +209,7 @@ interface SupabasePostgrestApi {
     @GET("rest/v1/stories")
     suspend fun getStoryForDeletion(
         @Query("id") idEq: String,
-        @Query("select") select: String = "id,author_id,media_url,media_type,caption,created_at,expires_at,moderation_status",
+        @Query("select") select: String = "id,author_id,media_url,media_type,media_provider,caption,created_at,expires_at,moderation_status",
         @Query("limit") limit: Int = 1,
     ): Response<List<StoryDto>>
 
