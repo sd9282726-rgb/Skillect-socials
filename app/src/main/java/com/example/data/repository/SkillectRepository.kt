@@ -650,7 +650,7 @@ class SkillectRepository(
             }
             val order = when (tab) {
                 FeedTab.FOLLOWING -> "created_at.desc"
-                FeedTab.RECOMMENDED -> "likes_count.desc,created_at.desc"
+                FeedTab.RECOMMENDED -> "created_at.desc"
                 FeedTab.DISCOVER -> "created_at.desc"
             }
             val authorFilter = if (tab == FeedTab.FOLLOWING && session.userId.isNotBlank()) {
@@ -671,11 +671,9 @@ class SkillectRepository(
                 offset = offset,
             )
             if (!resp.isSuccessful) return@guardConfigured Result.failure(IllegalStateException(resp.parseError()))
-            val posts = resp.body().orEmpty().map { it.normalizedForUi() }
-                .filterNot { post ->
-                    post.postType.equals("video", ignoreCase = true) ||
-                        post.mediaTypes.any { it.equals("video", ignoreCase = true) }
-                }
+            val posts = resp.body().orEmpty()
+                .map { it.normalizedForUi() }
+                .sortedByDescending { it.createdAt }
             val resolvedPosts = resolveB2PostMedia(posts)
             resolvedPosts.mapNotNull { it.author }.forEach { author -> profileByIdCache[author.id] = author }
             Result.success(resolvedPosts)
@@ -731,7 +729,7 @@ class SkillectRepository(
                             path.endsWith(".m4v") || path.endsWith(".webm")
                     }
             }
-        Result.success(resolveB2PostMedia(videos))
+        Result.success(resolveB2PostMedia(videos.sortedByDescending { it.createdAt }))
     }
 
     suspend fun fetchPostsByAuthor(authorId: String): Result<List<PostDto>> = guardConfigured {
