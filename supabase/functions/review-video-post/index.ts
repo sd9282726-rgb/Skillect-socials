@@ -1,3 +1,13 @@
+import { S3Client, DeleteObjectCommand } from "npm:@aws-sdk/client-s3@3.750.0";
+
+function b2Client() {
+  const endpoint = Deno.env.get("B2_ENDPOINT"), region = Deno.env.get("B2_REGION");
+  const accessKeyId = Deno.env.get("B2_APPLICATION_KEY_ID"), secretAccessKey = Deno.env.get("B2_APPLICATION_KEY");
+  const bucket = Deno.env.get("B2_BUCKET_NAME");
+  if (!endpoint || !region || !accessKeyId || !secretAccessKey || bucket !== "skillect-media") throw new Error("B2 not configured");
+  return { bucket, client: new S3Client({ region, endpoint, forcePathStyle: true, credentials: { accessKeyId, secretAccessKey } }) };
+}
+
 const cors = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Headers": "authorization, apikey, content-type, x-client-info",
@@ -21,11 +31,55 @@ Deno.serve(async (request: Request) => {
   const id = body.media_asset_id, decision = body.decision;
   if (typeof id !== "string" || !/^[0-9a-f-]{36}$/i.test(id)) return json(400, { error: "Invalid media_asset_id" });
   if (decision !== "approve" && decision !== "reject") return json(400, { error: "Decision must be approve or reject" });
-  const result = await fetch(base + "/rest/v1/media_assets?select=id,post_id,storage_path,status,media_type,public_url,mime_type&id=eq." + id + "&status=in.(pending,quarantined)&media_type=in.(video,image)&limit=1", { headers: h(service) });
+  const result = await fetch(base + "/rest/v1/media_assets?select=id,post_id,owner_id,storage_path,status,media_type,public_url,mime_type&id=eq." + id + "&status=in.(pending,quarantined)&media_type=in.(video,image)&limit=1", { headers: h(service) });
   if (!result.ok) return json(503, { error: "Could not load moderation record" });
   const rows = await result.json(), asset = rows[0];
   if (!asset) return json(404, { error: "Pending media not found" });
   const storedPath = String(asset.storage_path || "");
+  if (storedPath.startsWith("b2://")) {
+    const objectKey = storedPath.slice(5);
+    if (!objectKey.startsWith(asset.owner_id + "/posts/") || objectKey.includes("..") || objectKey.startsWith("/")) {
+      return json(500, { error: "Invalid B2 media ownership path" });
+    }
+    let storage;
+    try { storage = b2Client(); } catch { return json(503, { error: "B2 storage is not configured" }); }
+    if (decision === "reject") {
+      try {
+        await storage.client.send(new DeleteObjectCommand({ Bucket: storage.bucket, Key: objectKey }));
+      } catch {
+        return json(503, { error: "Could not remove rejected B2 media" });
+      }
+    }
+    if (asset.post_id) {
+      const postPatch = await fetch(base + "/rest/v1/posts?id=eq." + asset.post_id, {
+        method: "PATCH",
+        headers: { ...h(service), "Content-Type": "application/json", Prefer: "return=minimal" },
+        body: JSON.stringify({ moderation_hidden: decision !== "approve" }),
+      });
+      if (!postPatch.ok) return json(503, { error: "Could not update post visibility; review remains pending" });
+    }
+    const patch = await fetch(base + "/rest/v1/media_assets?id=eq." + id + "&status=in.(pending,quarantined)", {
+      method: "PATCH",
+      headers: { ...h(service), "Content-Type": "application/json", Prefer: "return=minimal" },
+      body: JSON.stringify({
+        status: decision === "approve" ? "approved" : "rejected",
+        reviewed_at: new Date().toISOString(),
+        decision_reason: decision === "approve" ? "Approved by a Skillect moderator" : "Rejected by a Skillect moderator",
+        callback_token: null,
+      }),
+    });
+    if (!patch.ok) {
+      if (asset.post_id && decision === "approve") {
+        await fetch(base + "/rest/v1/posts?id=eq." + asset.post_id, {
+          method: "PATCH", headers: { ...h(service), "Content-Type": "application/json" },
+          body: JSON.stringify({ moderation_hidden: true }),
+        });
+      }
+      return json(503, { error: "Could not save moderation decision" });
+    }
+    return json(200, { status: decision === "approve" ? "approved" : "rejected", post_id: asset.post_id });
+  }
+
   const prefix = "media-quarantine/";
   if (!storedPath.startsWith(prefix)) return json(503, { error: "Private media file path is missing" });
   const rawPath = storedPath.slice(prefix.length);
