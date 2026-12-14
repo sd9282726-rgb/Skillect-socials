@@ -90,9 +90,9 @@ Deno.serve(async (request: Request) => {
       const uploadUrl = await getSignedUrl(
         client,
         new PutObjectCommand({ Bucket: bucket, Key: key, ContentType: mime, ContentLength: size }),
-        { expiresIn: 3600 },
+        { expiresIn: 300 },
       );
-      return json(200, { object_key: key, upload_url: uploadUrl, method: "PUT", expires_in: 3600 });
+      return json(200, { object_key: key, upload_url: uploadUrl, method: "PUT", expires_in: 300 });
     }
 
     if (action === "delete_unattached_upload") {
@@ -163,9 +163,9 @@ Deno.serve(async (request: Request) => {
       const signedUrl = await getSignedUrl(
         client,
         new GetObjectCommand({ Bucket: bucket, Key: objectKey }),
-        { expiresIn: 3600 },
+        { expiresIn: 900 },
       );
-      return json(200, { signed_url: signedUrl, expires_in: 3600 });
+      return json(200, { signed_url: signedUrl, expires_in: 900 });
     }
 
     return json(400, { error: "Unknown action" });
