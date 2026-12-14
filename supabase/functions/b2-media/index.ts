@@ -94,7 +94,7 @@ Deno.serve(async (request: Request) => {
       const key = auth.userId + "/b2/" + crypto.randomUUID() + "." + extensions[mime];
       const uploadUrl = await getSignedUrl(
         client,
-        new PutObjectCommand({ Bucket: bucket, Key: key, ContentType: mime }),
+        new PutObjectCommand({ Bucket: bucket, Key: key, ContentType: mime, ContentLength: size }),
         { expiresIn: 300 },
       );
       return json(200, { object_key: key, upload_url: uploadUrl, method: "PUT", expires_in: 300 });
@@ -122,7 +122,7 @@ Deno.serve(async (request: Request) => {
       const expiresAt = Date.parse(String(story.expires_at ?? ""));
       const remaining = Math.floor((expiresAt - Date.now()) / 1000);
       if (!Number.isFinite(remaining) || remaining <= 0) return json(410, { error: "Story has expired" });
-      const expiresIn = Math.max(30, Math.min(remaining, 3600));
+      const expiresIn = Math.min(remaining, 3600);
       const signedUrl = await getSignedUrl(
         client,
         new GetObjectCommand({ Bucket: bucket, Key: key }),
@@ -133,7 +133,7 @@ Deno.serve(async (request: Request) => {
 
     return json(400, { error: "Unknown action" });
   } catch (error) {
-    console.error("b2-media operation failed", error);
+    console.error("b2-media operation failed");
     return json(503, { error: "Media storage is temporarily unavailable" });
   }
 });
