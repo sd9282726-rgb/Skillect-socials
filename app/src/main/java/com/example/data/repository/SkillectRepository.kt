@@ -326,10 +326,30 @@ class SkillectRepository(
             if (resp.isSuccessful) Result.success(Unit) else Result.failure(IllegalStateException(resp.parseError()))
         }
 
+    private fun accessTokenNeedsRefresh(accessToken: String, safetyWindowSeconds: Long = 120L): Boolean {
+        val payload = accessToken.split('.').getOrNull(1) ?: return true
+        val expiresAt = runCatching {
+            val decoded = Base64.decode(
+                payload,
+                Base64.URL_SAFE or Base64.NO_WRAP or Base64.NO_PADDING,
+            )
+            JSONObject(String(decoded, Charsets.UTF_8)).optLong("exp", 0L)
+        }.getOrDefault(0L)
+        if (expiresAt <= 0L) return true
+        val nowSeconds = System.currentTimeMillis() / 1_000L
+        return expiresAt - nowSeconds <= safetyWindowSeconds
+    }
+
     suspend fun refreshSessionIfNeeded(): Result<PersistedSession?> = guardConfigured {
         val current = sessionStore.currentSession()
         if (!current.isAuthenticated || current.refreshToken.isBlank()) {
             return@guardConfigured Result.success(null)
+        }
+        // Avoid a network round trip on every app launch when the access token
+        // is still valid. Refresh shortly before expiry; the HTTP authenticator
+        // remains the fallback if the server rejects a token unexpectedly.
+        if (!accessTokenNeedsRefresh(current.accessToken)) {
+            return@guardConfigured Result.success(current)
         }
         val resp = authApi.refreshToken(RefreshTokenRequest(current.refreshToken))
         if (!resp.isSuccessful) {
