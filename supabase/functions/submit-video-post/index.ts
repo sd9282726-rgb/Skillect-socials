@@ -112,7 +112,7 @@ Deno.serve(async (request: Request) => {
     headers: { ...adminHeaders(service), "Content-Type": "application/json", Prefer: "return=representation" },
     body: JSON.stringify({
       owner_id: userId, community_id: communityId || null, storage_path: mediaValue, public_url: mediaValue,
-      status: "pending", provider: "sightengine-optional-background", media_type: "video",
+      status: "quarantined", provider: "sightengine-optional-background", media_type: "video",
       mime_type: mimeByExt[extension], post_content: caption, post_id: null,
       callback_token: callbackToken, reviewed_at: null, decision_reason: "Published; background screening pending",
     }),
