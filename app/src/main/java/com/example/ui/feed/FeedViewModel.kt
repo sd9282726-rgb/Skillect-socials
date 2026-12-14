@@ -198,7 +198,7 @@ class FeedViewModel(
         val offset = if (reset) 0 else current.posts.size
         feedLoadJob = viewModelScope.launch {
             _uiState.update {
-                if (reset) it.copy(isLoading = it.posts.isEmpty(), isRefreshing = true, errorMessage = null)
+                if (reset) it.copy(isLoading = it.posts.isEmpty(), isRefreshing = it.posts.isNotEmpty(), errorMessage = null)
                 else it.copy(isLoadingMore = true, errorMessage = null)
             }
             try {
