@@ -137,9 +137,9 @@ Deno.serve(async (request: Request) => {
       const signedUrl = await getSignedUrl(
         client,
         new GetObjectCommand({ Bucket: bucket, Key: key.slice(5) }),
-        { expiresIn: 300 },
+        { expiresIn: 3600 },
       );
-      return json(200, { signed_url: signedUrl, expires_in: 300 });
+      return json(200, { signed_url: signedUrl, expires_in: 3600 });
     }
 
     return json(400, { error: "Unknown action" });
