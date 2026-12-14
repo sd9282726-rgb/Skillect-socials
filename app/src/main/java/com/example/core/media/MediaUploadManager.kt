@@ -85,7 +85,9 @@ class MediaUploadManager(
             return@channelFlow
         }
 
-        val mimeType = context.contentResolver.getType(uri) ?: "application/octet-stream"
+        val (mimeType, resolvedFileName) = withContext(Dispatchers.IO) {
+            (context.contentResolver.getType(uri) ?: "application/octet-stream") to resolveFileName(uri)
+        }
         val isVideo = mimeType.startsWith("video/")
         if (!isVideo) {
             send(UploadProgressState.Failed("Please choose a video for your post."))
@@ -97,7 +99,7 @@ class MediaUploadManager(
             return@channelFlow
         }
 
-        val fileName = resolveFileName(uri) ?: "upload_${UUID.randomUUID()}"
+        val fileName = resolvedFileName ?: "upload_${UUID.randomUUID()}"
         send(UploadProgressState.Validating("Compressing $fileName"))
         val sourceSize = withContext(Dispatchers.IO) {
             context.contentResolver.openAssetFileDescriptor(uri, "r")?.use { it.length } ?: -1L
@@ -292,6 +294,18 @@ class MediaUploadManager(
         val completed = CompletableDeferred<File?>()
         var transformer: Transformer? = null
         try {
+            val sourceHeight = withContext(Dispatchers.IO) {
+                runCatching {
+                    MediaMetadataRetriever().let { retriever ->
+                        try {
+                            retriever.setDataSource(context, uri)
+                            retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT)?.toIntOrNull()
+                        } finally {
+                            retriever.release()
+                        }
+                    }
+                }.getOrNull()
+            }
             withContext(Dispatchers.Main.immediate) {
                 val listener = object : Transformer.Listener {
                     override fun onCompleted(
@@ -309,16 +323,6 @@ class MediaUploadManager(
                         completed.complete(null)
                     }
                 }
-                val sourceHeight = runCatching {
-                    MediaMetadataRetriever().let { retriever ->
-                        try {
-                            retriever.setDataSource(context, uri)
-                            retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT)?.toIntOrNull()
-                        } finally {
-                            retriever.release()
-                        }
-                    }
-                }.getOrNull()
                 val videoEffects = if (sourceHeight == null || sourceHeight > VIDEO_OUTPUT_HEIGHT) {
                     listOf(Presentation.createForHeight(VIDEO_OUTPUT_HEIGHT))
                 } else {
