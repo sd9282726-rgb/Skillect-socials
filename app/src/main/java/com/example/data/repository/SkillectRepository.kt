@@ -605,6 +605,42 @@ class SkillectRepository(
         )
     }
 
+    private suspend fun resolveB2PostMedia(post: PostDto): PostDto {
+        val refs = (post.mediaUrls + listOfNotNull(post.imageUrl))
+            .filter { it.startsWith("b2://") }
+            .distinct()
+        if (refs.isEmpty()) return post
+        val resolved = mutableMapOf<String, String>()
+        refs.forEach { mediaRef ->
+            val response = runCatching {
+                postgrestApi.b2MediaAction(
+                    mapOf(
+                        "action" to "resolve_post_media",
+                        "post_id" to post.id,
+                        "object_key" to mediaRef,
+                    ),
+                )
+            }.getOrNull()
+            if (response?.isSuccessful == true) {
+                val signed = runCatching {
+                    JSONObject(response.body()?.string().orEmpty()).optString("signed_url")
+                }.getOrDefault("")
+                if (signed.startsWith("https://")) resolved[mediaRef] = signed
+            }
+        }
+        val image = post.imageUrl?.let { url ->
+            if (url.startsWith("b2://")) resolved[url] else url
+        }
+        val urls = post.mediaUrls.mapNotNull { url ->
+            if (url.startsWith("b2://")) resolved[url] else url
+        }
+        return post.copy(imageUrl = image, mediaUrls = urls)
+    }
+
+    private suspend fun resolveB2PostMedia(posts: List<PostDto>): List<PostDto> = coroutineScope {
+        posts.map { post -> async(Dispatchers.IO) { resolveB2PostMedia(post) } }.awaitAll()
+    }
+
     suspend fun fetchFeed(tab: FeedTab, limit: Int = 20, offset: Int = 0): Result<List<PostDto>> = guardConfigured {
         val trace = analyticsTracker.startTrace("fetch_feed_${tab.name.lowercase()}")
         try {
@@ -640,8 +676,9 @@ class SkillectRepository(
                     post.postType.equals("video", ignoreCase = true) ||
                         post.mediaTypes.any { it.equals("video", ignoreCase = true) }
                 }
-            posts.mapNotNull { it.author }.forEach { author -> profileByIdCache[author.id] = author }
-            Result.success(posts)
+            val resolvedPosts = resolveB2PostMedia(posts)
+            resolvedPosts.mapNotNull { it.author }.forEach { author -> profileByIdCache[author.id] = author }
+            Result.success(resolvedPosts)
         } finally {
             analyticsTracker.stopTrace(trace)
         }
@@ -694,13 +731,13 @@ class SkillectRepository(
                             path.endsWith(".m4v") || path.endsWith(".webm")
                     }
             }
-        Result.success(videos)
+        Result.success(resolveB2PostMedia(videos))
     }
 
     suspend fun fetchPostsByAuthor(authorId: String): Result<List<PostDto>> = guardConfigured {
         val resp = postgrestApi.getPosts(authorIdFilter = "eq.$authorId", limit = 30)
         if (!resp.isSuccessful) return@guardConfigured Result.failure(IllegalStateException(resp.parseError()))
-        Result.success(resp.body().orEmpty().map { it.normalizedForUi() })
+        Result.success(resolveB2PostMedia(resp.body().orEmpty().map { it.normalizedForUi() }))
     }
 
     suspend fun fetchSharedPost(postId: String): Result<PostDto?> = guardConfigured {
@@ -708,7 +745,8 @@ class SkillectRepository(
         if (cleanId.isBlank()) return@guardConfigured Result.success(null)
         val resp = postgrestApi.getPosts(idFilter = "eq.$cleanId", limit = 1)
         if (!resp.isSuccessful) return@guardConfigured Result.failure(IllegalStateException(resp.parseError()))
-        Result.success(resp.body()?.firstOrNull()?.normalizedForUi())
+        val post = resp.body()?.firstOrNull()?.normalizedForUi()
+        Result.success(post?.let { resolveB2PostMedia(it) })
     }
 
     suspend fun createPost(
@@ -1055,7 +1093,7 @@ class SkillectRepository(
             limit = 25,
         )
         if (!resp.isSuccessful) return@guardConfigured Result.failure(IllegalStateException(resp.parseError()))
-        Result.success(resp.body().orEmpty().map { it.normalizedForUi() })
+        Result.success(resolveB2PostMedia(resp.body().orEmpty().map { it.normalizedForUi() }))
     }
 
     suspend fun fetchCommunities(category: String? = null, query: String = ""): Result<List<CommunityDto>> =
@@ -1140,7 +1178,7 @@ class SkillectRepository(
             quotedPostIdFilter = "is.null",
         )
         if (!resp.isSuccessful) return@guardConfigured Result.failure(IllegalStateException(resp.parseError()))
-        Result.success(resp.body().orEmpty().map { it.normalizedForUi() })
+        Result.success(resolveB2PostMedia(resp.body().orEmpty().map { it.normalizedForUi() }))
     }
 
     suspend fun fetchProjects(ownerId: String? = null): Result<List<ProjectDto>> = guardConfigured {
@@ -1470,7 +1508,9 @@ class SkillectRepository(
         if (uid.isBlank()) return@guardConfigured Result.success(emptyList())
         val resp = postgrestApi.getSavedPosts("eq.$uid")
         if (!resp.isSuccessful) return@guardConfigured Result.failure(IllegalStateException(resp.parseError()))
-        Result.success(resp.body().orEmpty().map { it.copy(post = it.post?.normalizedForUi()) })
+        val saved = resp.body().orEmpty().map { it.copy(post = it.post?.normalizedForUi()) }
+        val posts = resolveB2PostMedia(saved.mapNotNull { it.post }).associateBy { it.id }
+        Result.success(saved.map { row -> row.copy(post = row.post?.let { posts[it.id] ?: it }) })
     }
 
     suspend fun toggleSavePost(postId: String, currentlySaved: Boolean, collectionId: String? = null): Result<Boolean> =
