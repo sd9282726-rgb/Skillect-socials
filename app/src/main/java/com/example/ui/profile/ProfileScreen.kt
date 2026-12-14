@@ -7,7 +7,6 @@ import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.shape.CircleShape
@@ -83,8 +82,6 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import coil.compose.AsyncImage
 import com.example.R
 import com.example.core.config.AppConfig
@@ -96,14 +93,12 @@ import com.example.core.designsystem.SkillChip
 import com.example.core.designsystem.SkillectAvatar
 import com.example.core.designsystem.SkillectBrandBadge
 import com.example.core.designsystem.SkillectCard
-import com.example.core.media.VideoPlayerBox
 import com.example.core.designsystem.SkillectGradientIconTile
 import com.example.core.designsystem.SkillectOutlinedButton
 import com.example.core.designsystem.SkillectPrimaryButton
 import com.example.core.designsystem.VerifiedCreatorBadge
 import com.example.core.media.MediaUploadManager
 import com.example.core.media.VideoPlayerBox
-import com.example.core.network.StoryDto
 import com.example.ui.feed.ReportContentDialog
 import com.example.ui.auth.OnboardingSkillCatalog
 import com.example.ui.auth.OnboardingValidation
@@ -140,8 +135,6 @@ fun ProfileScreen(
     targetUserId: String?,
     currentUserId: String,
     uiState: ProfileSettingsUiState,
-    memories: List<StoryDto> = emptyList(),
-    onDeleteMemory: (String) -> Unit = {},
     viewModel: ProfileSettingsViewModel,
     mediaUploadManager: MediaUploadManager,
     onOpenSettings: () -> Unit,
@@ -194,8 +187,6 @@ fun ProfileScreen(
         }
     }
     val isOwnProfile = targetUserId == null || (effectiveCurrentUserId.isNotBlank() && profile?.id == effectiveCurrentUserId)
-    val profileMemories = remember(memories, profile?.id) { memories.filter { it.authorId == profile?.id } }
-    var activeMemory by remember(profile?.id) { mutableStateOf<StoryDto?>(null) }
     var selectedTab by remember { mutableIntStateOf(0) }
     var selectedSavedCollectionId by remember { mutableStateOf<String?>(null) }
     var showEditDialog by remember { mutableStateOf(false) }
@@ -329,14 +320,12 @@ fun ProfileScreen(
                             .padding(start = 16.dp)
                             .align(Alignment.BottomStart)
                             .offset(y = 38.dp)
-                            .clickable(enabled = profileMemories.isNotEmpty()) { activeMemory = profileMemories.firstOrNull() }
-                            .testTag("profile_avatar_memories"),
+                            .testTag("profile_avatar"),
                     ) {
                         SkillectAvatar(
                             avatarUrl = profile?.avatarUrl,
                             contentDescription = "Profile avatar",
                             size = 82.dp,
-                            hasActiveStory = profileMemories.isNotEmpty(),
                         )
                     }
                 }
@@ -1011,64 +1000,6 @@ fun ProfileScreen(
                             }
                         }
                     }
-                }
-            }
-        }
-    }
-
-    activeMemory?.let { memory ->
-        Dialog(
-            onDismissRequest = { activeMemory = null },
-            properties = DialogProperties(usePlatformDefaultWidth = false),
-        ) {
-            Box(
-                modifier = Modifier.fillMaxSize().background(Color.Black),
-            ) {
-                if (memory.mediaType == "video") {
-                    VideoPlayerBox(
-                        videoUrl = memory.mediaUrl,
-                        isActive = true,
-                        modifier = Modifier.fillMaxSize(),
-                    )
-                } else {
-                    AsyncImage(
-                        model = memory.mediaUrl,
-                        contentDescription = "Memory media",
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier.fillMaxSize(),
-                    )
-                }
-                Row(
-                    modifier = Modifier.fillMaxWidth().padding(18.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    SkillectAvatar(
-                        avatarUrl = memory.author?.avatarUrl,
-                        contentDescription = "Memory author",
-                        size = 38.dp,
-                    )
-                    Spacer(modifier = Modifier.width(10.dp))
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = memory.author?.displayName?.takeIf { it.isNotBlank() }
-                                ?: memory.author?.username?.takeIf { it.isNotBlank() }?.let { "@$it" }
-                                ?: "Skillect Member",
-                            color = Color.White,
-                            style = MaterialTheme.typography.titleSmall,
-                        )
-                        Text("Memory · 12-hour post", color = Color.White.copy(alpha = 0.75f), style = MaterialTheme.typography.labelSmall)
-                    }
-                    TextButton(onClick = { activeMemory = null }) {
-                        Text("Close", color = Color.White)
-                    }
-                }
-                if (memory.caption.isNotBlank()) {
-                    Text(
-                        text = memory.caption,
-                        color = Color.White,
-                        style = MaterialTheme.typography.bodyLarge,
-                        modifier = Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(24.dp),
-                    )
                 }
             }
         }
