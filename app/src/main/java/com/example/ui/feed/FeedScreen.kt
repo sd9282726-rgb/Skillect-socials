@@ -140,7 +140,7 @@ fun FeedScreen(
             scope.launch {
                 mediaUploadManager.uploadMedia(uri, "stories-media", currentUserId).collect { state ->
                     when (state) {
-                        is UploadProgressState.Success -> viewModel.createStory(state.publicUrl, state.mediaType, "")
+                        is UploadProgressState.Success -> viewModel.createStory(state.publicUrl, state.mediaType, "", state.storageProvider)
                         is UploadProgressState.Failed -> Toast.makeText(context, state.message, Toast.LENGTH_LONG).show()
                         else -> Unit
                     }
