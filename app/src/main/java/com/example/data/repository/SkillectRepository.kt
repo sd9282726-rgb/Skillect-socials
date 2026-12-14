@@ -19,7 +19,6 @@ import com.example.core.network.CreateExperienceRequest
 import com.example.core.network.CreatePostRequest
 import com.example.core.network.CreateProjectRequest
 import com.example.core.network.CreateReportRequest
-import com.example.core.network.CreateStoryRequest
 import com.example.core.network.ExperienceDto
 import com.example.core.network.FollowRowDto
 import com.example.core.network.MessageDto
@@ -49,7 +48,6 @@ import com.example.core.network.SignUpRequest
 import com.example.core.network.StartConversationRequest
 import com.example.core.network.StartConversationResponse
 import com.example.core.network.SkillDto
-import com.example.core.network.StoryDto
 import com.example.core.network.SupabaseAuthApi
 import com.example.core.network.SupabasePostgrestApi
 import com.example.core.network.SupabaseRealtimeClient
@@ -883,120 +881,6 @@ class SkillectRepository(
             val author = comment.author ?: resolveAuthorProfiles(listOf(comment.authorId))[comment.authorId]
             Result.success(comment.copy(author = author))
         }
-
-    suspend fun fetchActiveStories(): Result<List<StoryDto>> = guardConfigured {
-        val resp = postgrestApi.getActiveStories()
-        if (resp.code() == 404) return@guardConfigured Result.success(emptyList())
-        if (!resp.isSuccessful) return@guardConfigured Result.failure(IllegalStateException(resp.parseError()))
-        val stories = resp.body().orEmpty()
-        stories.mapNotNull { it.author }.forEach { profileByIdCache[it.id] = it }
-        val authorProfiles = resolveAuthorProfiles(stories.map { it.authorId })
-        val storiesWithAuthors = stories.map { story ->
-            story.copy(author = story.author ?: authorProfiles[story.authorId])
-        }
-        val resolved = coroutineScope {
-            storiesWithAuthors.map { story -> async(Dispatchers.IO) { createSignedStory(story) } }
-                .awaitAll()
-                .filterNotNull()
-        }
-        Result.success(resolved)
-    }
-
-    private suspend fun createSignedStory(story: StoryDto): StoryDto? {
-        val path = story.mediaUrl.trim()
-        if (path.isBlank()) return null
-        if (path.startsWith("http", ignoreCase = true)) return story
-        return try {
-            val remainingSeconds = runCatching {
-                Duration.between(Instant.now(), OffsetDateTime.parse(story.expiresAt).toInstant()).seconds
-            }.getOrDefault(12L * 60L * 60L)
-            if (remainingSeconds <= 0L) return null
-            if (story.mediaProvider == "b2") {
-                val response = postgrestApi.b2MediaAction(
-                    mapOf("action" to "story_download_url", "story_id" to story.id),
-                )
-                if (!response.isSuccessful) return null
-                val signedUrl = JSONObject(response.body()?.string().orEmpty())
-                    .optString("signed_url")
-                    .takeIf { it.startsWith("https://") }
-                    ?: return null
-                return story.copy(mediaUrl = signedUrl)
-            }
-            val api = storageApi ?: return null
-            val body = JSONObject().put("expiresIn", remainingSeconds.coerceAtMost(12L * 60L * 60L))
-                .toString().toRequestBody("application/json".toMediaType())
-            val response = api.createSignedUrl("stories-media", path, body)
-            if (!response.isSuccessful) return null
-            val signedPath = JSONObject(response.body()?.string().orEmpty())
-                .optString("signedURL")
-                .takeIf { it.isNotBlank() }
-                ?: return null
-            val signedUrl = if (signedPath.startsWith("http", ignoreCase = true)) {
-                signedPath
-            } else {
-                val base = AppConfig.supabaseUrl.trimEnd('/')
-                when {
-                    signedPath.startsWith("/storage/v1/") -> base + signedPath
-                    signedPath.startsWith("/object/") -> base + "/storage/v1" + signedPath
-                    signedPath.startsWith("object/") -> base + "/storage/v1/" + signedPath
-                    else -> base + "/storage/v1/" + signedPath.trimStart('/')
-                }
-            }
-            story.copy(mediaUrl = signedUrl)
-        } catch (_: Exception) {
-            null
-        }
-    }
-
-    suspend fun createStory(
-        mediaUrl: String,
-        mediaType: String,
-        caption: String,
-        mediaProvider: String = "supabase",
-    ): Result<StoryDto> = guardConfigured {
-        val uid = requireUserId("share a Memory") ?: return@guardConfigured Result.failure(AuthenticationRequiredException("share a Memory"))
-        if (mediaProvider !in setOf("supabase", "b2")) {
-            return@guardConfigured Result.failure(IllegalArgumentException("Unsupported media storage provider."))
-        }
-        val resp = postgrestApi.createStory(
-            CreateStoryRequest(uid, mediaUrl, mediaType, caption.trim().take(280), mediaProvider),
-        )
-        if (!resp.isSuccessful) return@guardConfigured Result.failure(IllegalStateException(resp.parseError()))
-        val created = resp.body()?.firstOrNull()
-            ?: return@guardConfigured Result.failure(IllegalStateException("We couldn’t save your Memory. Please try again."))
-        val signed = createSignedStory(created)
-            ?: return@guardConfigured Result.failure(IllegalStateException("We couldn’t make your Memory available. Please try again."))
-        Result.success(signed)
-    }
-
-    suspend fun deleteStory(storyId: String): Result<Unit> = guardConfigured {
-        val uid = requireUserId("delete Memories")
-            ?: return@guardConfigured Result.failure(AuthenticationRequiredException("delete Memories"))
-        val existing = postgrestApi.getStoryForDeletion(idEq = "eq.$storyId")
-        if (!existing.isSuccessful) return@guardConfigured Result.failure(IllegalStateException(existing.parseError()))
-        val memory = existing.body()?.firstOrNull()
-            ?: return@guardConfigured Result.failure(IllegalStateException("Memory was not found or is no longer available."))
-        if (memory.authorId != uid) return@guardConfigured Result.failure(IllegalStateException("You can only delete your own Memory."))
-        val path = memory.mediaUrl.trim()
-        if (path.isNotBlank() && !path.startsWith("http", ignoreCase = true)) {
-            if (memory.mediaProvider == "b2") {
-                val removed = postgrestApi.b2MediaAction(
-                    mapOf("action" to "delete_story_object", "story_id" to storyId),
-                )
-                if (!removed.isSuccessful) {
-                    return@guardConfigured Result.failure(IllegalStateException("We couldn’t remove this Memory right now. Please try again."))
-                }
-            } else {
-                val api = storageApi ?: return@guardConfigured Result.failure(IllegalStateException("We couldn’t remove this Memory right now. Please try again."))
-                val body = JSONObject().put("prefixes", JSONArray().put(path))
-                    .toString().toRequestBody("application/json".toMediaType())
-                val removed = api.deleteObjects("stories-media", body)
-                if (!removed.isSuccessful) return@guardConfigured Result.failure(IllegalStateException("We couldn’t remove this Memory right now. Please try again."))
-            }
-        }
-        val resp = postgrestApi.deleteStory("eq.$storyId")
-        if (resp.isSuccessful) Result.success(Unit) else Result.failure(IllegalStateException(resp.parseError()))
-    }
 
     suspend fun fetchFollowCounts(userId: String): Result<Pair<Int, Int>> = guardConfigured {
         val followers = postgrestApi.countFollowers(followingIdEq = "eq.$userId")
