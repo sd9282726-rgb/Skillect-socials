@@ -903,7 +903,6 @@ class SkillectRepository(
     }
 
     private suspend fun createSignedStory(story: StoryDto): StoryDto? {
-        val api = storageApi ?: return null
         val path = story.mediaUrl.trim()
         if (path.isBlank()) return null
         if (path.startsWith("http", ignoreCase = true)) return story
@@ -912,6 +911,18 @@ class SkillectRepository(
                 Duration.between(Instant.now(), OffsetDateTime.parse(story.expiresAt).toInstant()).seconds
             }.getOrDefault(12L * 60L * 60L)
             if (remainingSeconds <= 0L) return null
+            if (story.mediaProvider == "b2") {
+                val response = postgrestApi.b2MediaAction(
+                    mapOf("action" to "story_download_url", "story_id" to story.id),
+                )
+                if (!response.isSuccessful) return null
+                val signedUrl = JSONObject(response.body()?.string().orEmpty())
+                    .optString("signed_url")
+                    .takeIf { it.startsWith("https://") }
+                    ?: return null
+                return story.copy(mediaUrl = signedUrl)
+            }
+            val api = storageApi ?: return null
             val body = JSONObject().put("expiresIn", remainingSeconds.coerceAtMost(12L * 60L * 60L))
                 .toString().toRequestBody("application/json".toMediaType())
             val response = api.createSignedUrl("stories-media", path, body)
@@ -937,9 +948,19 @@ class SkillectRepository(
         }
     }
 
-    suspend fun createStory(mediaUrl: String, mediaType: String, caption: String): Result<StoryDto> = guardConfigured {
+    suspend fun createStory(
+        mediaUrl: String,
+        mediaType: String,
+        caption: String,
+        mediaProvider: String = "supabase",
+    ): Result<StoryDto> = guardConfigured {
         val uid = requireUserId("share a Memory") ?: return@guardConfigured Result.failure(AuthenticationRequiredException("share a Memory"))
-        val resp = postgrestApi.createStory(CreateStoryRequest(uid, mediaUrl, mediaType, caption.trim().take(280)))
+        if (mediaProvider !in setOf("supabase", "b2")) {
+            return@guardConfigured Result.failure(IllegalArgumentException("Unsupported media storage provider."))
+        }
+        val resp = postgrestApi.createStory(
+            CreateStoryRequest(uid, mediaUrl, mediaType, caption.trim().take(280), mediaProvider),
+        )
         if (!resp.isSuccessful) return@guardConfigured Result.failure(IllegalStateException(resp.parseError()))
         val created = resp.body()?.firstOrNull()
             ?: return@guardConfigured Result.failure(IllegalStateException("We couldn’t save your Memory. Please try again."))
@@ -958,11 +979,20 @@ class SkillectRepository(
         if (memory.authorId != uid) return@guardConfigured Result.failure(IllegalStateException("You can only delete your own Memory."))
         val path = memory.mediaUrl.trim()
         if (path.isNotBlank() && !path.startsWith("http", ignoreCase = true)) {
-            val api = storageApi ?: return@guardConfigured Result.failure(IllegalStateException("We couldn’t remove this Memory right now. Please try again."))
-            val body = JSONObject().put("prefixes", JSONArray().put(path))
-                .toString().toRequestBody("application/json".toMediaType())
-            val removed = api.deleteObjects("stories-media", body)
-            if (!removed.isSuccessful) return@guardConfigured Result.failure(IllegalStateException("We couldn’t remove this Memory right now. Please try again."))
+            if (memory.mediaProvider == "b2") {
+                val removed = postgrestApi.b2MediaAction(
+                    mapOf("action" to "delete_story_object", "story_id" to storyId),
+                )
+                if (!removed.isSuccessful) {
+                    return@guardConfigured Result.failure(IllegalStateException("We couldn’t remove this Memory right now. Please try again."))
+                }
+            } else {
+                val api = storageApi ?: return@guardConfigured Result.failure(IllegalStateException("We couldn’t remove this Memory right now. Please try again."))
+                val body = JSONObject().put("prefixes", JSONArray().put(path))
+                    .toString().toRequestBody("application/json".toMediaType())
+                val removed = api.deleteObjects("stories-media", body)
+                if (!removed.isSuccessful) return@guardConfigured Result.failure(IllegalStateException("We couldn’t remove this Memory right now. Please try again."))
+            }
         }
         val resp = postgrestApi.deleteStory("eq.$storyId")
         if (resp.isSuccessful) Result.success(Unit) else Result.failure(IllegalStateException(resp.parseError()))
