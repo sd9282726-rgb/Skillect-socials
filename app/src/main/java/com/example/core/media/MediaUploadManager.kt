@@ -368,6 +368,7 @@ private class ProgressFileRequestBody(
     override fun writeTo(sink: BufferedSink) {
         val totalBytes = file.length()
         var uploadedBytes = 0L
+        var lastReportedProgress = 0f
         file.inputStream().buffered().use { input ->
             val buffer = ByteArray(16 * 1024)
             while (true) {
@@ -375,7 +376,11 @@ private class ProgressFileRequestBody(
                 if (count < 0) break
                 sink.write(buffer, 0, count)
                 uploadedBytes += count
-                onProgress(if (totalBytes > 0L) uploadedBytes.toFloat() / totalBytes else 1f)
+                val progress = if (totalBytes > 0L) uploadedBytes.toFloat() / totalBytes else 1f
+                if (progress - lastReportedProgress >= 0.01f || progress >= 1f) {
+                    lastReportedProgress = progress
+                    onProgress(progress)
+                }
             }
         }
     }
