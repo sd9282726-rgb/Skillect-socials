@@ -14,6 +14,8 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.channelFlow
 import kotlinx.coroutines.withContext
 import okhttp3.MediaType
+import okhttp3.OkHttpClient
+import okhttp3.Request
 import okhttp3.MediaType.Companion.toMediaTypeOrNull
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.MultipartBody
@@ -28,7 +30,12 @@ sealed class UploadProgressState {
     data object Idle : UploadProgressState()
     data class Validating(val fileName: String) : UploadProgressState()
     data class Uploading(val progress: Float, val fileName: String) : UploadProgressState()
-    data class Success(val publicUrl: String, val mediaType: String, val storagePath: String? = null) : UploadProgressState()
+    data class Success(
+        val publicUrl: String,
+        val mediaType: String,
+        val storagePath: String? = null,
+        val storageProvider: String = "supabase",
+    ) : UploadProgressState()
     data class Failed(val message: String) : UploadProgressState()
 }
 
@@ -37,6 +44,12 @@ class MediaUploadManager(
     private val storageApi: SupabaseStorageApi,
     private val postgrestApi: SupabasePostgrestApi,
 ) {
+    private val b2HttpClient = OkHttpClient.Builder()
+        .connectTimeout(20, java.util.concurrent.TimeUnit.SECONDS)
+        .writeTimeout(90, java.util.concurrent.TimeUnit.SECONDS)
+        .readTimeout(30, java.util.concurrent.TimeUnit.SECONDS)
+        .build()
+
     companion object {
         const val MAX_IMAGE_BYTES = 12L * 1024L * 1024L // 12 MB moderation limit
         const val MAX_VIDEO_BYTES = 50L * 1024L * 1024L // 50 MB quarantine bucket limit
@@ -108,6 +121,52 @@ class MediaUploadManager(
                 trySend(UploadProgressState.Uploading(ratio.coerceIn(0.05f, 0.98f), fileName))
             },
         )
+
+        if (isStoryUpload) {
+            val authorization = try {
+                postgrestApi.b2MediaAction(
+                    mapOf(
+                        "action" to "create_upload_url",
+                        "purpose" to "story",
+                        "mime_type" to finalMime,
+                        "file_size" to payload.size,
+                    ),
+                )
+            } catch (_: Exception) {
+                send(UploadProgressState.Failed("We couldn’t prepare secure media storage. Please try again."))
+                return@channelFlow
+            }
+            if (!authorization.isSuccessful) {
+                send(UploadProgressState.Failed("We couldn’t prepare secure media storage. Please try again."))
+                return@channelFlow
+            }
+            val details = runCatching { org.json.JSONObject(authorization.body()?.string().orEmpty()) }.getOrNull()
+            val uploadUrl = details?.optString("upload_url").orEmpty()
+            val b2ObjectKey = details?.optString("object_key").orEmpty()
+            if (!uploadUrl.startsWith("https://") || !b2ObjectKey.startsWith("$ownerId/b2/") || b2ObjectKey.contains("..")) {
+                send(UploadProgressState.Failed("Secure media storage returned an invalid upload address. Please try again."))
+                return@channelFlow
+            }
+            val uploaded = try {
+                withContext(Dispatchers.IO) {
+                    b2HttpClient.newCall(
+                        Request.Builder()
+                            .url(uploadUrl)
+                            .header("Content-Type", finalMime)
+                            .put(requestBody)
+                            .build(),
+                    ).execute().use { it.isSuccessful }
+                }
+            } catch (_: Exception) {
+                false
+            }
+            if (!uploaded) {
+                send(UploadProgressState.Failed("We couldn’t upload this file. Please try again."))
+                return@channelFlow
+            }
+            send(UploadProgressState.Success(b2ObjectKey, if (isVideo) "video" else "image", b2ObjectKey, "b2"))
+            return@channelFlow
+        }
 
         val response = try {
             storageApi.uploadObject(
