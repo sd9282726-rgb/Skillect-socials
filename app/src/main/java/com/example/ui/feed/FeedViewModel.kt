@@ -236,57 +236,6 @@ class FeedViewModel(
         }
     }
 
-    fun createStory(mediaUrl: String, mediaType: String, caption: String, mediaProvider: String = "supabase") {
-        viewModelScope.launch {
-            repository.createStory(mediaUrl, mediaType, caption, mediaProvider).fold(
-                onSuccess = { created ->
-                    _uiState.update { state ->
-                        state.copy(
-                            stories = listOf(created) + state.stories.filterNot { it.id == created.id },
-                            snackbarMessage = "Memory shared. It disappears after 12 hours.",
-                        )
-                    }
-                },
-                onFailure = { err ->
-                    _uiState.update { it.copy(snackbarMessage = err.message ?: "Could not publish Memory.") }
-                },
-            )
-        }
-    }
-
-    private val deletingStoryIds = mutableSetOf<String>()
-
-    fun deleteStory(storyId: String) {
-        if (!deletingStoryIds.add(storyId)) return
-        val previousStory = _uiState.value.stories.firstOrNull { it.id == storyId }
-        // Remove it from the shelf immediately; perform network and storage cleanup in the background.
-        _uiState.update { state ->
-            state.copy(
-                stories = state.stories.filterNot { it.id == storyId },
-                snackbarMessage = "Deleting Memory…",
-            )
-        }
-        viewModelScope.launch {
-            repository.deleteStory(storyId).fold(
-                onSuccess = {
-                    _uiState.update { it.copy(snackbarMessage = "Memory deleted.") }
-                },
-                onFailure = { error ->
-                    _uiState.update { state ->
-                        val restored = if (previousStory != null && state.stories.none { it.id == storyId }) {
-                            listOf(previousStory) + state.stories
-                        } else state.stories
-                        state.copy(
-                            stories = restored,
-                            snackbarMessage = error.message ?: "Could not delete Memory.",
-                        )
-                    }
-                },
-            )
-            deletingStoryIds.remove(storyId)
-        }
-    }
-
     fun toggleLike(post: PostDto) {
         val snapshot = _uiState.value
         if (post.id in snapshot.pendingLikePostIds) return
