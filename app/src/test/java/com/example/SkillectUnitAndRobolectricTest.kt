@@ -147,7 +147,7 @@ class SkillectUnitAndRobolectricTest {
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("forgot_password_button").performScrollTo().performClick()
         composeRule.waitForIdle()
-        composeRule.onNodeWithText("Send Reset Email").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("Send Reset Code").performScrollTo().assertIsDisplayed()
 
         composeRule.onNodeWithTag("explore_workspace_button").performScrollTo().performClick()
         composeRule.waitForIdle()
@@ -317,7 +317,7 @@ class SkillectUnitAndRobolectricTest {
 
         failWithNetwork = true
         val netErr = repo.signIn("u@skillect.global", "CorrectPass123").exceptionOrNull()?.message.orEmpty()
-        assertTrue(netErr.contains("Network connection error", ignoreCase = true))
+        assertTrue("IOException should map to the repository connection guidance: $netErr", netErr.contains("connection seems unstable", ignoreCase = true))
         failWithNetwork = false
 
         // 6. Password recovery & reset flow
