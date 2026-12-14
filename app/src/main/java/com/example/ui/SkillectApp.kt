@@ -298,7 +298,7 @@ fun SkillectApp(
             if (item.route is SkillectRoute.Composer && currentUserId.isBlank()) {
                 authVm.openAuthPrompt(
                     mode = AuthMode.SIGN_UP,
-                    reason = "Create an account or sign in to publish posts, stories, and short videos.",
+                    reason = "Create an account or sign in to publish posts and short videos.",
                 )
             } else {
                 navController.navigate(item.route) {
@@ -438,7 +438,6 @@ fun SkillectApp(
                                     uiState = feedState,
                                     currentUserId = currentUserId,
                                     unreadNotificationCount = msgState.unreadNotificationsCount,
-                                    mediaUploadManager = container.mediaUploadManager,
                                     viewModel = feedVm,
                                     isDarkMode = isDarkActive,
                                     onToggleTheme = toggleTheme,
@@ -578,8 +577,6 @@ fun SkillectApp(
                                     targetUserId = route.userId,
                                     currentUserId = currentUserId,
                                     uiState = profileState,
-                                    memories = feedState.stories,
-                                    onDeleteMemory = feedVm::deleteStory,
                                     viewModel = profileVm,
                                     mediaUploadManager = container.mediaUploadManager,
                                     onOpenSettings = { navController.navigate(SkillectRoute.Settings) },
