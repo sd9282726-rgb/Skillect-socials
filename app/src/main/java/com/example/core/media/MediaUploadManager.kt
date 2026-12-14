@@ -14,6 +14,8 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.channelFlow
 import kotlinx.coroutines.withContext
 import okhttp3.MediaType
+import okhttp3.OkHttpClient
+import okhttp3.Request
 import okhttp3.MediaType.Companion.toMediaTypeOrNull
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.MultipartBody
@@ -42,6 +44,12 @@ class MediaUploadManager(
     private val storageApi: SupabaseStorageApi,
     private val postgrestApi: SupabasePostgrestApi,
 ) {
+    private val b2HttpClient = OkHttpClient.Builder()
+        .connectTimeout(20, java.util.concurrent.TimeUnit.SECONDS)
+        .writeTimeout(90, java.util.concurrent.TimeUnit.SECONDS)
+        .readTimeout(30, java.util.concurrent.TimeUnit.SECONDS)
+        .build()
+
     companion object {
         const val MAX_IMAGE_BYTES = 12L * 1024L * 1024L // 12 MB moderation limit
         const val MAX_VIDEO_BYTES = 50L * 1024L * 1024L // 50 MB quarantine bucket limit
@@ -102,7 +110,6 @@ class MediaUploadManager(
             else -> "mp4"
         }
         val finalMime = if (isImage) "image/jpeg" else mimeType
-        val objectPath = "$ownerId/${UUID.randomUUID()}.$ext"
         send(UploadProgressState.Uploading(0.05f, fileName))
 
         val requestBody = ProgressByteRequestBody(
@@ -114,24 +121,48 @@ class MediaUploadManager(
         )
 
 
-        val response = try {
-            storageApi.uploadObject(
-                bucket = bucket,
-                path = objectPath,
-                contentType = finalMime,
-                body = requestBody,
+        val authorization = try {
+            postgrestApi.b2MediaAction(
+                mapOf(
+                    "action" to "create_upload_url",
+                    "purpose" to "video",
+                    "mime_type" to finalMime,
+                    "file_size" to payload.size,
+                ),
             )
         } catch (_: Exception) {
-            send(UploadProgressState.Failed("We couldn’t upload this file. Please try again."))
+            send(UploadProgressState.Failed("We couldn’t prepare secure video storage. Please try again."))
             return@channelFlow
         }
-
-        if (response.isSuccessful) {
-            // media-quarantine is private; submit-video-post validates it before publishing.
-            send(UploadProgressState.Success("", "video", objectPath))
-        } else {
-            send(UploadProgressState.Failed("We couldn’t upload this file. Please try again."))
+        if (!authorization.isSuccessful) {
+            send(UploadProgressState.Failed("We couldn’t prepare secure video storage. Please try again."))
+            return@channelFlow
         }
+        val details = runCatching { org.json.JSONObject(authorization.body()?.string().orEmpty()) }.getOrNull()
+        val uploadUrl = details?.optString("upload_url").orEmpty()
+        val objectKey = details?.optString("object_key").orEmpty()
+        if (!uploadUrl.startsWith("https://") || !objectKey.startsWith(ownerId + "/posts/") || objectKey.contains("..")) {
+            send(UploadProgressState.Failed("Secure video storage returned an invalid upload address. Please try again."))
+            return@channelFlow
+        }
+        val uploaded = try {
+            withContext(Dispatchers.IO) {
+                b2HttpClient.newCall(
+                    Request.Builder()
+                        .url(uploadUrl)
+                        .header("Content-Type", finalMime)
+                        .put(requestBody)
+                        .build(),
+                ).execute().use { it.isSuccessful }
+            }
+        } catch (_: Exception) {
+            false
+        }
+        if (!uploaded) {
+            send(UploadProgressState.Failed("We couldn’t upload this video. Please try again."))
+            return@channelFlow
+        }
+        send(UploadProgressState.Success("", "video", objectKey, "b2"))
     }
 
     suspend fun uploadProfileImage(uri: Uri, ownerId: String, kind: String): Result<String> = withContext(Dispatchers.IO) {
