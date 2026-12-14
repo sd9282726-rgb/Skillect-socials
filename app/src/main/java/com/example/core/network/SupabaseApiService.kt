@@ -91,6 +91,75 @@ interface SupabasePostgrestApi {
     @POST("rest/v1/profiles")
     suspend fun upsertProfile(@Body profile: ProfileUpsertDto): Response<List<ProfileDto>>
 
+
+    @GET("rest/v1/follows")
+    suspend fun getFollows(
+        @Query("follower_id") followerIdEq: String? = null,
+        @Query("following_id") followingIdEq: String? = null,
+        @Query("select") select: String = "follower_id,following_id",
+        @Query("limit") limit: Int = 200,
+    ): Response<List<FollowRowDto>>
+
+    @Headers("Prefer: resolution=ignore-duplicates,return=minimal")
+    @POST("rest/v1/follows")
+    suspend fun followUser(@Body row: FollowRowDto): Response<ResponseBody>
+
+    @DELETE("rest/v1/follows")
+    suspend fun unfollowUser(
+        @Query("follower_id") followerIdEq: String,
+        @Query("following_id") followingIdEq: String,
+    ): Response<ResponseBody>
+
+    @HEAD("rest/v1/follows")
+    @Headers("Prefer: count=exact", "Range: 0-0")
+    suspend fun countFollowers(
+        @Query("following_id") followingIdEq: String,
+    ): Response<Void>
+
+    @HEAD("rest/v1/follows")
+    @Headers("Prefer: count=exact", "Range: 0-0")
+    suspend fun countFollowing(
+        @Query("follower_id") followerIdEq: String,
+    ): Response<Void>
+
+    @HEAD("rest/v1/posts")
+    @Headers("Prefer: count=exact", "Range: 0-0")
+    suspend fun countPostsByAuthor(
+        @Query("author_id") authorIdEq: String,
+    ): Response<Void>
+
+    @Headers("Prefer: resolution=ignore-duplicates,return=minimal")
+    @POST("rest/v1/blocks")
+    suspend fun blockUser(@Body body: Map<String, String>): Response<ResponseBody>
+
+    @DELETE("rest/v1/blocks")
+    suspend fun unblockUser(
+        @Query("blocker_id") blockerIdEq: String,
+        @Query("blocked_id") blockedIdEq: String,
+    ): Response<ResponseBody>
+
+    @GET("rest/v1/blocks")
+    suspend fun getBlocks(
+        @Query("blocker_id") blockerIdEq: String,
+        @Query("select") select: String = "blocker_id,blocked_id",
+    ): Response<List<BlockRowDto>>
+
+    @Headers("Prefer: resolution=ignore-duplicates,return=minimal")
+    @POST("rest/v1/mutes")
+    suspend fun muteUser(@Body row: MuteRowDto): Response<ResponseBody>
+
+    @GET("rest/v1/communities")
+    suspend fun getCommunities(
+        @Query("category") categoryEq: String? = null,
+        @Query("or") orFilter: String? = null,
+        @Query("order") order: String = "created_at.desc",
+        @Query("limit") limit: Int = 100,
+    ): Response<List<CommunityDto>>
+
+    @Headers("Prefer: return=representation")
+    @POST("rest/v1/communities")
+    suspend fun createCommunity(@Body request: CreateCommunityRequest): Response<List<CommunityDto>>
+
     @POST("functions/v1/moderate-text")
     suspend fun moderateText(
         @Body request: Map<String, @JvmSuppressWildcards Any?>,
