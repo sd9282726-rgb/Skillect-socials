@@ -112,7 +112,7 @@ fun ComposerScreen(
         uploadJob?.cancel()
         videoStoragePath = null
         uploadJob = scope.launch {
-            mediaUploadManager.uploadMedia(uri, "media-quarantine", currentUserId).collect { state ->
+            mediaUploadManager.uploadVideoPost(uri, currentUserId).collect { state ->
                 uploadState = state
                 if (state is UploadProgressState.Success) videoStoragePath = state.storagePath
             }
