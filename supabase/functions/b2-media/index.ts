@@ -110,9 +110,9 @@ Deno.serve(async (request: Request) => {
       const post = Array.isArray(postRows) ? postRows[0] : null;
       if (!post) return json(404, { error: "Post not found" });
       if (post.author_id !== auth.userId) return json(403, { error: "You can only delete your own post media" });
-      const refs = [post.image_url, ...(Array.isArray(post.media_urls) ? post.media_urls : [])]
-        .filter((value) => typeof value === "string" && value.startsWith("b2://"));
-      const keys = [...new Set(refs.map((ref: string) => ref.slice(5)))];
+      const refs: string[] = [post.image_url, ...(Array.isArray(post.media_urls) ? post.media_urls : [])]
+        .filter((value): value is string => typeof value === "string" && value.startsWith("b2://"));
+      const keys = [...new Set(refs.map((ref) => ref.slice(5)))];
       for (const key of keys) {
         if (!key.startsWith(auth.userId + "/posts/") || key.includes("..") || key.startsWith("/")) {
           return json(500, { error: "Invalid post media ownership path" });
