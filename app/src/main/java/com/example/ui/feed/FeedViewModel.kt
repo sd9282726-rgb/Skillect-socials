@@ -32,6 +32,8 @@ data class FeedUiState(
     val pendingFollowUserIds: Set<String> = emptySet(),
     val votedPollOptions: Map<String, String> = emptyMap(),
     val isLoading: Boolean = false,
+    val isRefreshing: Boolean = false,
+    val isRefreshingShorts: Boolean = false,
     val isLoadingMore: Boolean = false,
     val hasMore: Boolean = true,
     val isBackendConfigured: Boolean = AppConfig.isSupabaseConfigured,
@@ -195,7 +197,7 @@ class FeedViewModel(
         val offset = if (reset) 0 else current.posts.size
         feedLoadJob = viewModelScope.launch {
             _uiState.update {
-                if (reset) it.copy(isLoading = it.posts.isEmpty(), errorMessage = null)
+                if (reset) it.copy(isLoading = it.posts.isEmpty(), isRefreshing = true, errorMessage = null)
                 else it.copy(isLoadingMore = true, errorMessage = null)
             }
             try {
@@ -219,7 +221,7 @@ class FeedViewModel(
                 )
             } finally {
                 if (generation == feedRequestGeneration) {
-                    _uiState.update { it.copy(isLoading = false, isLoadingMore = false) }
+                    _uiState.update { it.copy(isLoading = false, isLoadingMore = false, isRefreshing = false) }
                 }
             }
         }
@@ -232,6 +234,27 @@ class FeedViewModel(
             repository.fetchShortVideos().onSuccess { vids ->
                 shortVideosLoaded = true
                 _uiState.update { it.copy(shortVideos = vids) }
+            }
+        }
+    }
+
+    fun refreshShortVideos() {
+        if (!AppConfig.isSupabaseConfigured || shortVideosLoadJob?.isActive == true) return
+        shortVideosLoaded = false
+        shortVideosLoadJob = viewModelScope.launch {
+            _uiState.update { it.copy(isRefreshingShorts = true) }
+            try {
+                repository.fetchShortVideos().fold(
+                    onSuccess = { videos ->
+                        shortVideosLoaded = true
+                        _uiState.update { it.copy(shortVideos = videos) }
+                    },
+                    onFailure = { error ->
+                        _uiState.update { it.copy(snackbarMessage = error.message ?: "Could not refresh Shorts.") }
+                    },
+                )
+            } finally {
+                _uiState.update { it.copy(isRefreshingShorts = false) }
             }
         }
     }
