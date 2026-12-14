@@ -62,6 +62,8 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import java.time.Duration
 import java.time.Instant
 import java.time.OffsetDateTime
@@ -98,6 +100,7 @@ class SkillectRepository(
     private val repoScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val conversationIdByPeerId = ConcurrentHashMap<String, String>()
     private val profileByIdCache = ConcurrentHashMap<String, ProfileDto>()
+    private val b2ResolveSemaphore = Semaphore(8)
 
     private inline fun <T> guardConfigured(block: () -> Result<T>): Result<T> {
         if (!isConfiguredCheck()) {
@@ -610,24 +613,33 @@ class SkillectRepository(
             .filter { it.startsWith("b2://") }
             .distinct()
         if (refs.isEmpty()) return post
-        val resolved = mutableMapOf<String, String>()
-        refs.forEach { mediaRef ->
-            val response = runCatching {
-                postgrestApi.b2MediaAction(
-                    mapOf(
-                        "action" to "resolve_post_media",
-                        "post_id" to post.id,
-                        "object_key" to mediaRef,
-                    ),
-                )
-            }.getOrNull()
-            if (response?.isSuccessful == true) {
-                val signed = runCatching {
-                    JSONObject(response.body()?.string().orEmpty()).optString("signed_url")
-                }.getOrDefault("")
-                if (signed.startsWith("https://")) resolved[mediaRef] = signed
-            }
+
+        val resolved = coroutineScope {
+            refs.map { mediaRef ->
+                async(Dispatchers.IO) {
+                    b2ResolveSemaphore.withPermit {
+                        val response = runCatching {
+                            postgrestApi.b2MediaAction(
+                                mapOf(
+                                    "action" to "resolve_post_media",
+                                    "post_id" to post.id,
+                                    "object_key" to mediaRef,
+                                ),
+                            )
+                        }.getOrNull()
+                        if (response?.isSuccessful == true) {
+                            val signed = runCatching {
+                                JSONObject(response.body()?.string().orEmpty()).optString("signed_url")
+                            }.getOrDefault("")
+                            if (signed.startsWith("https://")) mediaRef to signed else null
+                        } else {
+                            null
+                        }
+                    }
+                }
+            }.awaitAll().filterNotNull().toMap()
         }
+
         val image = post.imageUrl?.let { url ->
             if (url.startsWith("b2://")) resolved[url] else url
         }
