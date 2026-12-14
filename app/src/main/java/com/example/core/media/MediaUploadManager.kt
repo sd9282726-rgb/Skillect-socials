@@ -71,11 +71,6 @@ class MediaUploadManager(
 
         val mimeType = context.contentResolver.getType(uri) ?: "application/octet-stream"
         val isVideo = mimeType.startsWith("video/")
-        val isImage = mimeType.startsWith("image/")
-        if (!isVideo && !isImage) {
-            send(UploadProgressState.Failed("Please choose a photo or video."))
-            return@channelFlow
-        }
         if (!isVideo) {
             send(UploadProgressState.Failed("Please choose a video for your post."))
             return@channelFlow
@@ -88,26 +83,18 @@ class MediaUploadManager(
 
         val fileName = resolveFileName(uri) ?: "upload_${UUID.randomUUID()}"
         send(UploadProgressState.Validating(fileName))
-        val payload = withContext(Dispatchers.IO) {
-            if (isImage) compressImage(uri) else readVideoBytesValidated(uri)
-        }
+        val payload = withContext(Dispatchers.IO) { readVideoBytesValidated(uri) }
         if (payload == null) {
-            val message = if (isImage) {
-                "Your photo is too large or couldn’t be prepared. Please choose another photo."
-            } else {
-                "Your video is too large or couldn’t be opened. Please choose another video."
-            }
-            send(UploadProgressState.Failed(message))
+            send(UploadProgressState.Failed("Your video is too large or couldn’t be opened. Please choose another video."))
             return@channelFlow
         }
 
         val ext = when {
-            isImage -> "jpg"
             mimeType.equals("video/webm", ignoreCase = true) -> "webm"
             mimeType.equals("video/quicktime", ignoreCase = true) -> "mov"
             else -> "mp4"
         }
-        val finalMime = if (isImage) "image/jpeg" else mimeType
+        val finalMime = mimeType
         send(UploadProgressState.Uploading(0.05f, fileName))
 
         val requestBody = ProgressByteRequestBody(
