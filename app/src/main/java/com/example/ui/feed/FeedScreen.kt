@@ -97,7 +97,6 @@ import com.example.core.media.MediaUploadManager
 import com.example.core.media.UploadProgressState
 import com.example.core.media.VideoPlayerBox
 import com.example.core.network.PostDto
-import com.example.core.network.StoryDto
 import com.example.data.repository.FeedTab
 import kotlinx.coroutines.launch
 
@@ -124,30 +123,12 @@ fun FeedScreen(
     val isGuest = currentUserId.isBlank()
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
-    var activeStory by remember { mutableStateOf<StoryDto?>(null) }
-    val ownMemory = uiState.stories.firstOrNull { it.authorId == currentUserId }
     var quoteTarget by remember { mutableStateOf<PostDto?>(null) }
     var saveTarget by remember { mutableStateOf<PostDto?>(null) }
     var showNewCollectionDialog by remember { mutableStateOf(false) }
     var newCollectionName by remember { mutableStateOf("") }
     var editTarget by remember { mutableStateOf<PostDto?>(null) }
     var reportTarget by remember { mutableStateOf<PostDto?>(null) }
-
-    val storyPicker = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.PickVisualMedia(),
-    ) { uri ->
-        if (uri != null && currentUserId.isNotBlank()) {
-            scope.launch {
-                mediaUploadManager.uploadMedia(uri, "stories-media", currentUserId).collect { state ->
-                    when (state) {
-                        is UploadProgressState.Success -> viewModel.createStory(state.publicUrl, state.mediaType, "", state.storageProvider)
-                        is UploadProgressState.Failed -> Toast.makeText(context, state.message, Toast.LENGTH_LONG).show()
-                        else -> Unit
-                    }
-                }
-            }
-        }
-    }
 
     Box(
         modifier = modifier
@@ -403,94 +384,6 @@ fun FeedScreen(
                     }
                 }
 
-                // Memories use familiar circular story previews.
-                item {
-                    Column(modifier = Modifier.fillMaxWidth()) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 12.dp, top = 14.dp, bottom = 2.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text("Memories", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                                Text("Visible for 12 hours", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            }
-                            TextButton(onClick = {
-                                if (isGuest) onRequireAuth(false, "Sign in to add a Memory.")
-                                else storyPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo))
-                            }) { Text("Add Memory") }
-                        }
-                        LazyRow(
-                            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
-                            horizontalArrangement = Arrangement.spacedBy(16.dp),
-                        ) {
-                            item {
-                                Column(
-                                    modifier = Modifier.width(78.dp).clickable {
-                                        if (ownMemory != null) activeStory = ownMemory
-                                        else if (isGuest) onRequireAuth(false, "Sign in to add a Memory.")
-                                        else storyPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo))
-                                    },
-                                    horizontalAlignment = Alignment.CenterHorizontally,
-                                ) {
-                                    Box(
-                                        modifier = Modifier.size(74.dp)
-                                            .clip(CircleShape)
-                                            .border(2.dp, SkillectCrimson, CircleShape)
-                                            .background(MaterialTheme.colorScheme.surfaceContainerHigh),
-                                        contentAlignment = Alignment.Center,
-                                    ) {
-                                        if (ownMemory?.mediaType == "image") {
-                                            AsyncImage(model = ownMemory.mediaUrl, contentDescription = "Your Memory", contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
-                                        } else if (ownMemory?.mediaType == "video") {
-                                            Text("▶", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.headlineMedium)
-                                        } else {
-                                            Text("+", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.headlineLarge)
-                                        }
-                                    }
-                                    Spacer(Modifier.height(6.dp))
-                                    Text(
-                                        text = if (ownMemory != null) "Your Memory" else "Add Memory",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        maxLines = 1,
-                                        color = MaterialTheme.colorScheme.onSurface,
-                                    )
-                                }
-                            }
-                            items(uiState.stories.filterNot { it.authorId == currentUserId }, key = { it.id }) { memory ->
-                                Column(
-                                    modifier = Modifier.width(78.dp).clickable { activeStory = memory },
-                                    horizontalAlignment = Alignment.CenterHorizontally,
-                                ) {
-                                    Box(
-                                        modifier = Modifier.size(74.dp)
-                                            .clip(CircleShape)
-                                            .border(2.dp, MaterialTheme.colorScheme.primary, CircleShape)
-                                            .background(Color(0xFF252B3A)),
-                                        contentAlignment = Alignment.Center,
-                                    ) {
-                                        if (memory.mediaType == "image") {
-                                            AsyncImage(model = memory.mediaUrl, contentDescription = "Memory from ${memory.author?.displayName ?: "member"}", contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
-                                        } else {
-                                            Text("▶", color = Color.White, style = MaterialTheme.typography.headlineMedium)
-                                        }
-                                    }
-                                    Spacer(Modifier.height(6.dp))
-                                    Text(
-                                        text = memory.author?.displayName?.takeIf { it.isNotBlank() }
-                                            ?: memory.author?.username?.takeIf { it.isNotBlank() }?.let { "@$it" }
-                                            ?: "Skillect Member",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                        color = MaterialTheme.colorScheme.onSurface,
-                                    )
-                                }
-                            }
-                        }
-                        HorizontalDivider(thickness = 1.dp, color = MaterialTheme.colorScheme.outlineVariant)
-                    }
-                }
-
                 if (uiState.errorMessage != null) {
                     item {
                         Box(modifier = Modifier.padding(16.dp)) {
@@ -607,69 +500,6 @@ fun FeedScreen(
                                 )
                             }
                         }
-                    }
-                }
-            }
-        }
-    }
-
-    // Full-screen 12-hour Memory viewer
-    activeStory?.let { story ->
-        Dialog(
-            onDismissRequest = { activeStory = null },
-            properties = DialogProperties(usePlatformDefaultWidth = false),
-        ) {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(Color.Black),
-            ) {
-                if (story.mediaType == "video") {
-                    VideoPlayerBox(
-                        videoUrl = story.mediaUrl,
-                        isActive = true,
-                        modifier = Modifier.fillMaxSize(),
-                    )
-                } else {
-                    AsyncImage(
-                        model = story.mediaUrl,
-                        contentDescription = "Memory media",
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier.fillMaxSize(),
-                    )
-                }
-
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(18.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    SkillectAvatar(
-                        avatarUrl = story.author?.avatarUrl,
-                        contentDescription = "Memory author",
-                        size = 38.dp,
-                    )
-                    Spacer(modifier = Modifier.width(10.dp))
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = story.author?.displayName?.takeIf { it.isNotBlank() }
-                                ?: story.author?.username?.takeIf { it.isNotBlank() }?.let { "@$it" }
-                                ?: "Skillect Member",
-                            color = Color.White,
-                            style = MaterialTheme.typography.titleSmall,
-                        )
-                    }
-                    if (story.authorId == currentUserId && currentUserId.isNotBlank()) {
-                        IconButton(onClick = {
-                            viewModel.deleteStory(story.id)
-                            activeStory = null
-                        }) {
-                            Icon(Icons.Rounded.Delete, contentDescription = "Delete memory", tint = Color.White)
-                        }
-                    }
-                    IconButton(onClick = { activeStory = null }) {
-                        Icon(Icons.Rounded.Close, contentDescription = "Close memory", tint = Color.White)
                     }
                 }
             }
