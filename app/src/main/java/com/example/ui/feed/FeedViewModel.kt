@@ -8,7 +8,6 @@ import com.example.core.network.CreatePostRequest
 import com.example.core.network.PostDto
 import com.example.core.network.RealtimeEvent
 import com.example.core.network.SavedCollectionDto
-import com.example.core.network.StoryDto
 import com.example.data.repository.BackendNotConfiguredException
 import com.example.data.repository.FeedTab
 import com.example.data.repository.SkillectRepository
@@ -24,7 +23,6 @@ import kotlinx.coroutines.launch
 data class FeedUiState(
     val selectedTab: FeedTab = FeedTab.RECOMMENDED,
     val posts: List<PostDto> = emptyList(),
-    val stories: List<StoryDto> = emptyList(),
     val shortVideos: List<PostDto> = emptyList(),
     val likedPostIds: Set<String> = emptySet(),
     val pendingLikePostIds: Set<String> = emptySet(),
@@ -99,7 +97,6 @@ class FeedViewModel(
     fun refreshAll() {
         _uiState.update { it.copy(isBackendConfigured = AppConfig.isSupabaseConfigured) }
         refreshFeed(reset = true)
-        loadStories()
         loadFollowing()
         loadViewerInteractions()
     }
@@ -224,15 +221,6 @@ class FeedViewModel(
                 if (generation == feedRequestGeneration) {
                     _uiState.update { it.copy(isLoading = false, isLoadingMore = false) }
                 }
-            }
-        }
-    }
-
-    fun loadStories() {
-        if (!AppConfig.isSupabaseConfigured) return
-        viewModelScope.launch {
-            repository.fetchActiveStories().onSuccess { list ->
-                _uiState.update { it.copy(stories = list) }
             }
         }
     }
