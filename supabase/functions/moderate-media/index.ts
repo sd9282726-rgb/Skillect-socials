@@ -124,7 +124,7 @@ Deno.serve(async (request: Request) => {
       storage_path: mediaRef,
       public_url: mediaRef,
       post_id: null,
-      status: "pending",
+      status: "quarantined",
       provider: "sightengine-optional-background",
       media_type: "image",
       mime_type: file.type,
@@ -278,7 +278,7 @@ async function moderateImage(
       method: "PATCH",
       headers: { ...admin, "Content-Type": "application/json" },
       body: JSON.stringify({
-        status: "pending",
+        status: "quarantined",
         reviewed_at: null,
         decision_reason: "Background screening unavailable; moderator review required",
       }),
