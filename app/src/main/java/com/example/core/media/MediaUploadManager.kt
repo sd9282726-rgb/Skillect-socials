@@ -52,13 +52,12 @@ class MediaUploadManager(
 
     companion object {
         const val MAX_IMAGE_BYTES = 12L * 1024L * 1024L // 12 MB moderation limit
-        const val MAX_VIDEO_BYTES = 50L * 1024L * 1024L // 50 MB quarantine bucket limit
+        const val MAX_VIDEO_BYTES = 50L * 1024L * 1024L // 50 MB private B2 upload limit
         const val MAX_IMAGE_DIMENSION = 1920
     }
 
-    fun uploadMedia(
+    fun uploadVideoPost(
         uri: Uri,
-        bucket: String,
         ownerId: String,
     ): Flow<UploadProgressState> = channelFlow {
         if (!AppConfig.isSupabaseConfigured) {
@@ -77,8 +76,7 @@ class MediaUploadManager(
             send(UploadProgressState.Failed("Please choose a photo or video."))
             return@channelFlow
         }
-        val isQuarantineUpload = bucket == "media-quarantine"
-        if (!isQuarantineUpload || !isVideo) {
+        if (!isVideo) {
             send(UploadProgressState.Failed("Please choose a video for your post."))
             return@channelFlow
         }
