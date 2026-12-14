@@ -244,6 +244,7 @@ data class StoryDto(
     @Json(name = "author_id") val authorId: String,
     @Json(name = "media_url") val mediaUrl: String,
     @Json(name = "media_type") val mediaType: String = "image",
+    @Json(name = "media_provider") val mediaProvider: String = "supabase",
     val caption: String = "",
     @Json(name = "created_at") val createdAt: String = "",
     @Json(name = "expires_at") val expiresAt: String = "",
@@ -256,6 +257,7 @@ data class CreateStoryRequest(
     @Json(name = "media_url") val mediaUrl: String,
     @Json(name = "media_type") val mediaType: String = "image",
     val caption: String = "",
+    @Json(name = "media_provider") val mediaProvider: String = "supabase",
 )
 
 @JsonClass(generateAdapter = true)
