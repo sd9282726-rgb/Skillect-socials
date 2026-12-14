@@ -880,6 +880,12 @@ class SkillectRepository(
 
     suspend fun deletePost(postId: String): Result<Unit> = guardConfigured {
         requireUserId("delete posts") ?: return@guardConfigured Result.failure(AuthenticationRequiredException("delete posts"))
+        val mediaCleanup = runCatching {
+            postgrestApi.b2MediaAction(mapOf("action" to "delete_post_media", "post_id" to postId))
+        }.getOrNull()
+        if (mediaCleanup == null || !mediaCleanup.isSuccessful) {
+            return@guardConfigured Result.failure(IllegalStateException("We couldn’t safely remove this post’s media. Please try again."))
+        }
         val resp = postgrestApi.deletePost(idEq = "eq.$postId")
         if (resp.isSuccessful) Result.success(Unit) else Result.failure(IllegalStateException(resp.parseError()))
     }
