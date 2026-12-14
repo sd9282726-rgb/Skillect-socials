@@ -12,3 +12,5 @@ verify_jwt = false
 [functions.share-post]
 verify_jwt = false
 
+[functions.b2-media]
+verify_jwt = true
