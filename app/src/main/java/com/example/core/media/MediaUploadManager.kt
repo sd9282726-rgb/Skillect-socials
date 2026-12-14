@@ -52,6 +52,7 @@ sealed class UploadProgressState {
     data class Failed(val message: String) : UploadProgressState()
 }
 
+@androidx.annotation.OptIn(markerClass = [UnstableApi::class])
 class MediaUploadManager(
     private val context: Context,
     private val storageApi: SupabaseStorageApi,
