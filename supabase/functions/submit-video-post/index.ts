@@ -32,8 +32,8 @@ Deno.serve(async (request: Request) => {
   const base = Deno.env.get("SUPABASE_URL");
   const anon = Deno.env.get("SUPABASE_ANON_KEY");
   const service = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
-  const sightUser = Deno.env.get("SIGHTENGINE_API_USER");
-  const sightSecret = Deno.env.get("SIGHTENGINE_API_SECRET");
+  const sightUser = Deno.env.get("SIGHTENGINE_API_USER") || "";
+  const sightSecret = Deno.env.get("SIGHTENGINE_API_SECRET") || "";
   if (!base || !anon || !service) return json(503, { error: "Video upload service is not configured" });
   const authorization = request.headers.get("Authorization");
   if (!authorization?.startsWith("Bearer ")) return json(401, { error: "Sign in to publish a video" });
