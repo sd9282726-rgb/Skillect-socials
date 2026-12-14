@@ -248,9 +248,9 @@ class FeedViewModel(
         }
     }
 
-    fun createStory(mediaUrl: String, mediaType: String, caption: String) {
+    fun createStory(mediaUrl: String, mediaType: String, caption: String, mediaProvider: String = "supabase") {
         viewModelScope.launch {
-            repository.createStory(mediaUrl, mediaType, caption).fold(
+            repository.createStory(mediaUrl, mediaType, caption, mediaProvider).fold(
                 onSuccess = { created ->
                     _uiState.update { state ->
                         state.copy(
