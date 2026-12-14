@@ -106,6 +106,11 @@ interface SupabasePostgrestApi {
         @Part("community_id") communityId: RequestBody? = null,
     ): Response<ModerationGatewayResponse>
 
+    @POST("functions/v1/b2-media")
+    suspend fun b2MediaAction(
+        @Body request: Map<String, @JvmSuppressWildcards Any?>,
+    ): Response<ResponseBody>
+
     @POST("functions/v1/submit-video-post")
     suspend fun submitVideoPost(
         @Body request: Map<String, @JvmSuppressWildcards Any?>,
