@@ -1,4 +1,4 @@
-import { S3Client, GetObjectCommand, PutObjectCommand } from "npm:@aws-sdk/client-s3@3.750.0";
+import { S3Client, DeleteObjectCommand, GetObjectCommand, PutObjectCommand } from "npm:@aws-sdk/client-s3@3.750.0";
 import { getSignedUrl } from "npm:@aws-sdk/s3-request-presigner@3.750.0";
 
 const cors = {
@@ -93,6 +93,28 @@ Deno.serve(async (request: Request) => {
         { expiresIn: 3600 },
       );
       return json(200, { object_key: key, upload_url: uploadUrl, method: "PUT", expires_in: 3600 });
+    }
+
+    if (action === "delete_unattached_upload") {
+      if (!auth.userId) return json(401, { error: "Sign in before removing uploads" });
+      const ref = String(body.object_key ?? "");
+      const key = ref.startsWith("b2://") ? ref.slice(5) : "";
+      if (!key.startsWith(auth.userId + "/posts/") || key.includes("..") || key.startsWith("/")) {
+        return json(400, { error: "Invalid upload reference" });
+      }
+      const service = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
+      if (!service) return json(503, { error: "Upload cleanup is not configured" });
+      const headers = { apikey: service, Authorization: "Bearer " + service };
+      const [posts, assets] = await Promise.all([
+        fetch(auth.base + "/rest/v1/posts?select=id&image_url=eq." + encodeURIComponent(ref) + "&limit=1", { headers }),
+        fetch(auth.base + "/rest/v1/media_assets?select=id&storage_path=eq." + encodeURIComponent(ref) + "&limit=1", { headers }),
+      ]);
+      if (!posts.ok || !assets.ok) return json(503, { error: "Could not verify upload references" });
+      if ((await posts.json()).length || (await assets.json()).length) {
+        return json(409, { error: "This upload is already attached to a post" });
+      }
+      await client.send(new DeleteObjectCommand({ Bucket: bucket, Key: key }));
+      return json(200, { deleted: true });
     }
 
     if (action === "resolve_post_media") {
