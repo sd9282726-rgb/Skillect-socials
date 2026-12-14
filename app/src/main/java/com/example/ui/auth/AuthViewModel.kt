@@ -19,6 +19,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.distinctUntilChangedBy
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.delay
 
 enum class AuthMode { SIGN_IN, SIGN_UP, RECOVER, VERIFY_RECOVERY_OTP, RESET_PASSWORD }
 
@@ -169,9 +170,13 @@ class AuthViewModel(
                 }
             }
         }
-        // Refresh in the background; do not hold the first authenticated frame for it.
+        // Check locally once a minute, but only contact Auth when the JWT is
+        // within its expiry safety window. This keeps long-lived Realtime sessions valid.
         viewModelScope.launch {
-            repository.refreshSessionIfNeeded()
+            while (true) {
+                repository.refreshSessionIfNeeded()
+                delay(60_000L)
+            }
         }
     }
 
