@@ -65,7 +65,7 @@ class ExploreCommunitiesViewModel(
         searchJob?.cancel()
         searchJob = viewModelScope.launch {
             // Debounce typing so Explore searches once the user pauses, not on every keystroke.
-            delay(180)
+            delay(150L)
             refreshExplore()
         }
     }
@@ -99,37 +99,52 @@ class ExploreCommunitiesViewModel(
         if (!AppConfig.isSupabaseConfigured) return
         val state = _uiState.value
         val sortParam = if (state.sort == ExploreSort.TRENDING) "likes_count.desc,created_at.desc" else "created_at.desc"
+        val needsPeople = state.filter == ExploreFilter.ALL || state.filter == ExploreFilter.PEOPLE
+        val needsPosts = state.filter in setOf(ExploreFilter.ALL, ExploreFilter.POSTS, ExploreFilter.HASHTAGS)
+        val needsCommunities = state.filter == ExploreFilter.ALL || state.filter == ExploreFilter.COMMUNITIES
+        val needsProjects = state.filter == ExploreFilter.ALL || state.filter == ExploreFilter.PROJECTS
+        val needsSkills = state.filter == ExploreFilter.ALL || state.filter == ExploreFilter.SKILLS
 
         exploreJob?.cancel()
         exploreJob = viewModelScope.launch {
             val currentUserId = repository.sessionStore.currentSession().userId
             _uiState.update { it.copy(isLoading = true, errorMessage = null) }
-            val peopleTask = async { repository.searchProfiles(state.query) }
-            val postsTask = async { repository.searchPosts(state.query, sortParam) }
-            val communitiesTask = async { repository.fetchCommunities(state.selectedCategory, state.query) }
-            val projectsTask = async { repository.fetchProjects() }
-            val skillsTask = async { repository.fetchSkills() }
-            val joinedTask = async { repository.fetchMyJoinedCommunityIds() }
-            val peopleRes = peopleTask.await()
-            val postsRes = postsTask.await()
-            val commRes = communitiesTask.await()
-            val projRes = projectsTask.await()
-            val skillRes = skillsTask.await()
-            val joinedIds = joinedTask.await().getOrNull()
+            coroutineScope {
+                val peopleTask = if (needsPeople) async { repository.searchProfiles(state.query) } else null
+                val postsTask = if (needsPosts) async { repository.searchPosts(state.query, sortParam) } else null
+                val communitiesTask = if (needsCommunities) {
+                    async { repository.fetchCommunities(state.selectedCategory, state.query) }
+                } else null
+                val projectsTask = if (needsProjects) async { repository.fetchProjects() } else null
+                val skillsTask = if (needsSkills) async { repository.fetchSkills() } else null
+                val joinedTask = if (needsCommunities) async { repository.fetchMyJoinedCommunityIds() } else null
 
-            _uiState.update {
-                it.copy(
-                    people = peopleRes.getOrDefault(emptyList()).filterNot { it.id == currentUserId },
-                    posts = postsRes.getOrDefault(emptyList()),
-                    communities = commRes.getOrDefault(emptyList()),
-                    projects = projRes.getOrDefault(emptyList()),
-                    skills = skillRes.getOrDefault(emptyList()),
-                    joinedCommunityIds = joinedIds ?: it.joinedCommunityIds,
-                    isLoading = false,
-                    errorMessage = peopleRes.exceptionOrNull()?.message
-                        ?: postsRes.exceptionOrNull()?.message
-                        ?: commRes.exceptionOrNull()?.message,
-                )
+                val peopleRes = peopleTask?.await()
+                val postsRes = postsTask?.await()
+                val communitiesRes = communitiesTask?.await()
+                val projectsRes = projectsTask?.await()
+                val skillsRes = skillsTask?.await()
+                val joinedRes = joinedTask?.await()
+
+                _uiState.update {
+                    it.copy(
+                        people = peopleRes?.getOrDefault(emptyList()).orEmpty().filterNot { person -> person.id == currentUserId },
+                        posts = postsRes?.getOrDefault(emptyList()).orEmpty(),
+                        communities = communitiesRes?.getOrDefault(emptyList()).orEmpty(),
+                        projects = projectsRes?.getOrDefault(emptyList()).orEmpty(),
+                        skills = skillsRes?.getOrDefault(emptyList()).orEmpty(),
+                        joinedCommunityIds = joinedRes?.getOrNull().orEmpty(),
+                        isLoading = false,
+                        errorMessage = listOfNotNull(
+                            peopleRes?.exceptionOrNull()?.message,
+                            postsRes?.exceptionOrNull()?.message,
+                            communitiesRes?.exceptionOrNull()?.message,
+                            projectsRes?.exceptionOrNull()?.message,
+                            skillsRes?.exceptionOrNull()?.message,
+                            joinedRes?.exceptionOrNull()?.message,
+                        ).firstOrNull(),
+                    )
+                }
             }
         }
     }
