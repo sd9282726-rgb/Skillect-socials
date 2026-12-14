@@ -164,63 +164,6 @@ Deno.serve(async (request: Request) => {
     message: "Your video is published. Background safety checks may continue.",
   });
 
-  const callbackToken = crypto.randomUUID() + crypto.randomUUID();
-  const assetResponse = await fetch(base + "/rest/v1/media_assets", {
-    method: "POST",
-    headers: { ...adminHeaders(service), "Content-Type": "application/json", Prefer: "return=representation" },
-    body: JSON.stringify({
-      owner_id: userId, community_id: communityId || null, storage_path: "media-quarantine/" + storagePath, public_url: postMediaValue,
-      status: "pending", provider: "sightengine-optional-background", media_type: "video",
-      mime_type: mimeByExt[extension], post_content: caption, post_id: null,
-      callback_token: callbackToken, reviewed_at: null, decision_reason: "Published; background screening pending",
-    }),
-  });
-  const assetRows = assetResponse.ok ? await assetResponse.json() : [];
-  if (!assetResponse.ok || !assetRows[0]?.id) {
-    await fetch(base + "/storage/v1/object/post-media/" + encoded, { method: "DELETE", headers: adminHeaders(service) });
-    return json(503, { error: "Video is held safely but its moderation record could not be created" });
-  }
-
-  const postResponse = await fetch(base + "/rest/v1/posts?select=id", {
-    method: "POST",
-    headers: { ...adminHeaders(service), "Content-Type": "application/json", Prefer: "return=representation" },
-    body: JSON.stringify({
-      author_id: userId,
-      content: caption,
-      image_url: postMediaValue,
-      media_type: "video",
-      post_type: "video",
-      media_urls: [postMediaValue],
-      media_types: ["video"],
-      tags,
-      ...(category ? { category } : {}),
-      ...(communityId ? { community_id: communityId } : {}),
-      moderation_hidden: false,
-    }),
-  });
-  const postRows = postResponse.ok ? await postResponse.json() : [];
-  if (!postResponse.ok || !postRows[0]?.id) {
-    await fetch(base + "/rest/v1/media_assets?id=eq." + assetRows[0].id, { method: "DELETE", headers: adminHeaders(service) });
-    await fetch(base + "/storage/v1/object/post-media/" + encoded, { method: "DELETE", headers: adminHeaders(service) });
-    return json(503, { error: "Video is held safely but the post could not be created" });
-  }
-  const postId = postRows[0].id;
-  const linked = await fetch(base + "/rest/v1/media_assets?id=eq." + assetRows[0].id, {
-    method: "PATCH",
-    headers: { ...adminHeaders(service), "Content-Type": "application/json", Prefer: "return=minimal" },
-    body: JSON.stringify({ post_id: postId }),
-  });
-  if (!linked.ok) {
-    await fetch(base + "/rest/v1/posts?id=eq." + postId, { method: "PATCH", headers: { ...adminHeaders(service), "Content-Type": "application/json" }, body: JSON.stringify({ moderation_hidden: true }) });
-    return json(503, { error: "Video post remains hidden because its moderation record could not be linked" });
-  }
-
-  // The post is visible immediately. The private original remains available for background screening.
-  return json(201, {
-    status: "published_pending_background_check",
-    post_id: postId,
-    message: "Your video is published. Background safety checks may continue.",
-  });
 });
 
 async function startVideoScreening(
