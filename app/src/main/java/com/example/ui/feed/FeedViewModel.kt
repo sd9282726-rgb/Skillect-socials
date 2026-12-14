@@ -99,6 +99,7 @@ class FeedViewModel(
     fun refreshAll() {
         _uiState.update { it.copy(isBackendConfigured = AppConfig.isSupabaseConfigured) }
         refreshFeed(reset = true)
+        refreshShortVideos()
         loadFollowing()
         loadViewerInteractions()
     }
