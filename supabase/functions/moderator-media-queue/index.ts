@@ -1,3 +1,14 @@
+import { S3Client, GetObjectCommand } from "npm:@aws-sdk/client-s3@3.750.0";
+import { getSignedUrl } from "npm:@aws-sdk/s3-request-presigner@3.750.0";
+
+function b2Client() {
+  const endpoint = Deno.env.get("B2_ENDPOINT"), region = Deno.env.get("B2_REGION");
+  const accessKeyId = Deno.env.get("B2_APPLICATION_KEY_ID"), secretAccessKey = Deno.env.get("B2_APPLICATION_KEY");
+  const bucket = Deno.env.get("B2_BUCKET_NAME");
+  if (!endpoint || !region || !accessKeyId || !secretAccessKey || bucket !== "skillect-media") throw new Error("B2 not configured");
+  return { bucket, client: new S3Client({ region, endpoint, forcePathStyle: true, credentials: { accessKeyId, secretAccessKey } }) };
+}
+
 const cors = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Headers": "authorization, apikey, content-type, x-client-info",
@@ -30,20 +41,34 @@ Deno.serve(async (request: Request) => {
   const queue = await Promise.all((Array.isArray(rows) ? rows : []).map(async (asset: Record<string, unknown>) => {
     const ownerId = String(asset.owner_id || "");
     const storedPath = String(asset.storage_path || "");
-    const prefix = "media-quarantine/";
     let previewUrl: string | null = null;
-    if (storedPath.startsWith(prefix)) {
-      const objectPath = storedPath.slice(prefix.length);
-      if (ownerId && objectPath.startsWith(ownerId + "/") && !objectPath.includes("..")) {
-        const signed = await fetch(base + "/storage/v1/object/sign/media-quarantine/" + objectPath.split("/").map(encodeURIComponent).join("/"), {
-          method: "POST",
-          headers: { ...headers(service), "Content-Type": "application/json" },
-          body: JSON.stringify({ expiresIn: 180 }),
-        });
-        if (signed.ok) {
-          const body = await signed.json();
-          const path = body?.signedURL ?? body?.signedUrl;
-          if (typeof path === "string") previewUrl = path.startsWith("http") ? path : base + "/storage/v1" + (path.startsWith("/") ? "" : "/") + path;
+    if (storedPath.startsWith("b2://")) {
+      const objectKey = storedPath.slice(5);
+      if (ownerId && objectKey.startsWith(ownerId + "/posts/") && !objectKey.includes("..")) {
+        try {
+          const storage = b2Client();
+          previewUrl = await getSignedUrl(
+            storage.client,
+            new GetObjectCommand({ Bucket: storage.bucket, Key: objectKey }),
+            { expiresIn: 180 },
+          );
+        } catch { previewUrl = null; }
+      }
+    } else {
+      const prefix = "media-quarantine/";
+      if (storedPath.startsWith(prefix)) {
+        const objectPath = storedPath.slice(prefix.length);
+        if (ownerId && objectPath.startsWith(ownerId + "/") && !objectPath.includes("..")) {
+          const signed = await fetch(base + "/storage/v1/object/sign/media-quarantine/" + objectPath.split("/").map(encodeURIComponent).join("/"), {
+            method: "POST",
+            headers: { ...headers(service), "Content-Type": "application/json" },
+            body: JSON.stringify({ expiresIn: 180 }),
+          });
+          if (signed.ok) {
+            const body = await signed.json();
+            const path = body?.signedURL ?? body?.signedUrl;
+            if (typeof path === "string") previewUrl = path.startsWith("http") ? path : base + "/storage/v1" + (path.startsWith("/") ? "" : "/") + path;
+          }
         }
       }
     }
