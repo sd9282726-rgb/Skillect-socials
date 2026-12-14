@@ -1,3 +1,13 @@
+import { S3Client, DeleteObjectCommand } from "npm:@aws-sdk/client-s3@3.750.0";
+
+function b2Client() {
+  const endpoint = Deno.env.get("B2_ENDPOINT"), region = Deno.env.get("B2_REGION");
+  const accessKeyId = Deno.env.get("B2_APPLICATION_KEY_ID"), secretAccessKey = Deno.env.get("B2_APPLICATION_KEY");
+  const bucket = Deno.env.get("B2_BUCKET_NAME");
+  if (!endpoint || !region || !accessKeyId || !secretAccessKey || bucket !== "skillect-media") throw new Error("B2 not configured");
+  return { bucket, client: new S3Client({ region, endpoint, forcePathStyle: true, credentials: { accessKeyId, secretAccessKey } }) };
+}
+
 const json = (status: number, body: Record<string, unknown>) => new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json", "Cache-Control": "no-store" } });
 const headers = (key: string) => ({ apikey: key, Authorization: "Bearer " + key });
 const unsafeKeys = new Set(["sexual_activity", "sexual_display", "erotica", "very_suggestive"]);
@@ -37,6 +47,15 @@ Deno.serve(async (request: Request) => {
     }) });
     const quarantinePrefix = "media-quarantine/";
     const storedPath = String(asset.storage_path || "");
+    if (violation && storedPath.startsWith("b2://")) {
+      const objectKey = storedPath.slice(5);
+      if (objectKey.startsWith(asset.owner_id + "/posts/") && !objectKey.includes("..")) {
+        try {
+          const storage = b2Client();
+          await storage.client.send(new DeleteObjectCommand({ Bucket: storage.bucket, Key: objectKey }));
+        } catch { return json(503, { error: "Could not remove rejected B2 video" }); }
+      }
+    }
     if (violation && storedPath.startsWith(quarantinePrefix)) {
       const quarantinedPath = storedPath.slice(quarantinePrefix.length).split("/").map(encodeURIComponent).join("/");
       await fetch(base + "/storage/v1/object/media-quarantine/" + quarantinedPath, { method: "DELETE", headers: headers(service) });
@@ -59,6 +78,69 @@ Deno.serve(async (request: Request) => {
   }
   if (finished) {
     const storedPath = String(asset.storage_path || "");
+    if (storedPath.startsWith("b2://")) {
+      const objectKey = storedPath.slice(5);
+      if (!asset.post_id || !objectKey.startsWith(asset.owner_id + "/posts/") || objectKey.includes("..")) {
+        return json(503, { error: "Private B2 video file or post record is missing" });
+      }
+      if (asset.community_id) {
+        const communityResponse = await fetch(
+          base + "/rest/v1/communities?select=id,is_private&id=eq." + encodeURIComponent(asset.community_id) + "&limit=1",
+          { headers: headers(service) },
+        );
+        const communities = communityResponse.ok ? await communityResponse.json() : [];
+        if (!communities[0]) return json(503, { error: "Community is unavailable; video remains hidden" });
+        const membershipResponse = await fetch(
+          base + "/rest/v1/community_members?select=id&community_id=eq." + encodeURIComponent(asset.community_id) +
+            "&user_id=eq." + encodeURIComponent(asset.owner_id) + "&status=eq.active&limit=1",
+          { headers: headers(service) },
+        );
+        const memberships = membershipResponse.ok ? await membershipResponse.json() : [];
+        if (!memberships.length) {
+          try {
+            const storage = b2Client();
+            await storage.client.send(new DeleteObjectCommand({ Bucket: storage.bucket, Key: objectKey }));
+          } catch { return json(503, { error: "Could not remove video from an inactive community member" }); }
+          await fetch(base + "/rest/v1/media_assets?id=eq." + asset.id, {
+            method: "PATCH",
+            headers: { ...headers(service), "Content-Type": "application/json", Prefer: "return=minimal" },
+            body: JSON.stringify({ status: "rejected", reviewed_at: new Date().toISOString(), decision_reason: "Uploader is no longer an active community member", callback_token: null }),
+          });
+          await fetch(base + "/rest/v1/posts?id=eq." + asset.post_id, {
+            method: "PATCH", headers: { ...headers(service), "Content-Type": "application/json" },
+            body: JSON.stringify({ moderation_hidden: true }),
+          });
+          return json(200, { status: "rejected", reason: "Uploader is no longer an active community member" });
+        }
+      }
+      const postUpdated = await fetch(base + "/rest/v1/posts?id=eq." + asset.post_id, {
+        method: "PATCH",
+        headers: { ...headers(service), "Content-Type": "application/json", Prefer: "return=minimal" },
+        body: JSON.stringify({ image_url: storedPath, moderation_hidden: false }),
+      });
+      if (!postUpdated.ok) return json(503, { error: "Video remains hidden because its post could not be approved" });
+      const approved = await fetch(base + "/rest/v1/media_assets?id=eq." + asset.id, {
+        method: "PATCH",
+        headers: { ...headers(service), "Content-Type": "application/json", Prefer: "return=minimal" },
+        body: JSON.stringify({
+          storage_path: storedPath,
+          public_url: storedPath,
+          provider_reference: mediaId,
+          status: "approved",
+          reviewed_at: new Date().toISOString(),
+          decision_reason: "Automated video screening passed",
+          callback_token: null,
+        }),
+      });
+      if (!approved.ok) {
+        await fetch(base + "/rest/v1/posts?id=eq." + asset.post_id, {
+          method: "PATCH", headers: { ...headers(service), "Content-Type": "application/json" },
+          body: JSON.stringify({ moderation_hidden: true }),
+        });
+        return json(503, { error: "Could not save the video approval; post remains hidden" });
+      }
+      return json(200, { received: true, status: "approved" });
+    }
     const prefix = "media-quarantine/";
     if (!storedPath.startsWith(prefix) || !asset.post_id) return json(503, { error: "Private video file or post record is missing" });
     const path = storedPath.slice(prefix.length).split("/").map(encodeURIComponent).join("/");
