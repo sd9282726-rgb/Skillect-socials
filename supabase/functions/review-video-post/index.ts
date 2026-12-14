@@ -43,13 +43,6 @@ Deno.serve(async (request: Request) => {
     }
     let storage;
     try { storage = b2Client(); } catch { return json(503, { error: "B2 storage is not configured" }); }
-    if (decision === "reject") {
-      try {
-        await storage.client.send(new DeleteObjectCommand({ Bucket: storage.bucket, Key: objectKey }));
-      } catch {
-        return json(503, { error: "Could not remove rejected B2 media" });
-      }
-    }
     if (asset.post_id) {
       const postPatch = await fetch(base + "/rest/v1/posts?id=eq." + asset.post_id, {
         method: "PATCH",
@@ -57,6 +50,13 @@ Deno.serve(async (request: Request) => {
         body: JSON.stringify({ moderation_hidden: decision !== "approve" }),
       });
       if (!postPatch.ok) return json(503, { error: "Could not update post visibility; review remains pending" });
+    }
+    if (decision === "reject") {
+      try {
+        await storage.client.send(new DeleteObjectCommand({ Bucket: storage.bucket, Key: objectKey }));
+      } catch {
+        return json(503, { error: "The post is hidden, but rejected B2 media could not be removed yet" });
+      }
     }
     const patch = await fetch(base + "/rest/v1/media_assets?id=eq." + id + "&status=in.(pending,quarantined)", {
       method: "PATCH",
