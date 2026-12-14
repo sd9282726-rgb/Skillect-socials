@@ -183,8 +183,38 @@ class SupabaseRealtimeClient(
     private fun startHeartbeat(ws: WebSocket) {
         heartbeatJob?.cancel()
         heartbeatJob = scope.launch {
+            var lastAccessToken = sessionStore.currentSession().accessToken
+            val channelTopics = listOf(
+                "realtime:public:messages",
+                "realtime:public:conversation_reads",
+                "realtime:public:conversation_reads_updates",
+                "realtime:public:notifications",
+                "realtime:public:account_enforcements",
+                "realtime:public:account_enforcements_updates",
+                "realtime:public:moderation_appeals",
+                "realtime:public:moderation_appeals_updates",
+                "realtime:public:posts",
+                "realtime:public:posts_updates",
+            )
             while (true) {
                 delay(25_000L)
+                val latestSession = sessionStore.currentSession()
+                if (latestSession.userId != activeUserId || !latestSession.accessToken.isJwtFormat()) {
+                    ws.close(1000, "Session changed")
+                    return@launch
+                }
+                if (latestSession.accessToken != lastAccessToken) {
+                    lastAccessToken = latestSession.accessToken
+                    channelTopics.forEach { topic ->
+                        val tokenUpdate = JSONObject().apply {
+                            put("topic", topic)
+                            put("event", "access_token")
+                            put("payload", JSONObject().put("access_token", lastAccessToken))
+                            put("ref", refCounter.getAndIncrement().toString())
+                        }
+                        ws.send(tokenUpdate.toString())
+                    }
+                }
                 val ping = JSONObject().apply {
                     put("topic", "phoenix")
                     put("event", "heartbeat")
