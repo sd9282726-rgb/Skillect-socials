@@ -73,6 +73,14 @@ Deno.serve(async (request: Request) => {
     const { bucket, client } = b2Client();
 
     if (action === "create_upload_url") {
+      const service = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
+      if (!service) return json(503, { error: "Upload authorization is not configured" });
+      const account = await fetch(
+        auth.base + "/rest/v1/account_enforcements?select=status&user_id=eq." + encodeURIComponent(auth.userId) + "&limit=1",
+        { headers: { apikey: service, Authorization: "Bearer " + service } },
+      );
+      if (!account.ok) return json(503, { error: "Could not verify account status" });
+      if ((await account.json()).length) return json(403, { error: "This account is restricted" });
       if (body.purpose !== "story") return json(400, { error: "Unsupported upload purpose" });
       const mime = String(body.mime_type ?? "").toLowerCase();
       const size = Number(body.file_size);
