@@ -58,6 +58,7 @@ import com.example.core.designsystem.SkillectAvatar
 import com.example.core.designsystem.SkillectCrimson
 import com.example.core.designsystem.SkillectPrimaryButton
 import com.example.core.media.VideoPlayerBox
+import com.example.core.analytics.content.PlaybackWatchTimeTracker
 import com.example.core.network.PostDto
 
 @Composable
@@ -120,6 +121,11 @@ fun ShortsScreen(
                 val videoPost = uiState.shortVideos[page]
                 val isLiked = videoPost.id in uiState.likedPostIds
                 val mediaUrl = videoPost.mediaUrls.firstOrNull().orEmpty()
+                val watchTimeTracker = remember(videoPost.id) { PlaybackWatchTimeTracker() }
+
+                androidx.compose.runtime.DisposableEffect(videoPost.id) {
+                    onDispose { watchTimeTracker.onPlaybackChanged(false) }
+                }
 
                 Box(modifier = Modifier.fillMaxSize()) {
                     // Only the visible page owns an ExoPlayer. Preloading players
@@ -129,6 +135,7 @@ fun ShortsScreen(
                             videoUrl = mediaUrl,
                             isActive = true,
                             modifier = Modifier.fillMaxSize(),
+                            onPlaybackStateChanged = watchTimeTracker::onPlaybackChanged,
                         )
                     }
 
