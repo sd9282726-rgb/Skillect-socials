@@ -65,7 +65,7 @@ class FeedViewModel(
     private var feedLoadJob: Job? = null
     private var feedRequestGeneration: Long = 0L
     private var shortVideosLoadJob: Job? = null
-    private val creatorAnalyticsJobs = ConcurrentHashMap.newKeySet<Job>()
+    private val creatorAnalyticsJobs = ConcurrentHashMap<Job, String>()
     private var shortVideosLoaded = false
     private val feedCache = mutableMapOf<FeedTab, List<PostDto>>()
     private val commentsCache = mutableMapOf<String, List<CommentDto>>()
@@ -89,7 +89,7 @@ class FeedViewModel(
         val job = viewModelScope.launch {
             repository.recordCreatorContentEvent(viewerId, postId, "feed_view", visibleTimeMs)
         }
-        creatorAnalyticsJobs.add(job)
+        creatorAnalyticsJobs[job] = viewerId
         job.invokeOnCompletion { creatorAnalyticsJobs.remove(job) }
     }
 
@@ -103,7 +103,7 @@ class FeedViewModel(
                 watchTimeMs.coerceAtMost(300_000L),
             )
         }
-        creatorAnalyticsJobs.add(job)
+        creatorAnalyticsJobs[job] = viewerId
         job.invokeOnCompletion { creatorAnalyticsJobs.remove(job) }
     }
 
@@ -129,9 +129,15 @@ class FeedViewModel(
         loadViewerInteractions()
     }
 
-    fun clearUserSpecificState() {
-        creatorAnalyticsJobs.toList().forEach { it.cancel() }
-        creatorAnalyticsJobs.clear()
+    fun clearUserSpecificState(activeViewerId: String) {
+        // Preserve submissions already started for the newly active account;
+        // only cancel work that belongs to the previous session.
+        creatorAnalyticsJobs.entries
+            .filter { it.value != activeViewerId }
+            .forEach { (job, _) ->
+                job.cancel()
+                creatorAnalyticsJobs.remove(job)
+            }
         commentsLoadJob?.cancel()
         commentsLoadJob = null
         _uiState.update {
