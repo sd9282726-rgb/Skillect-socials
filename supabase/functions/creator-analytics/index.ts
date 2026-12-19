@@ -32,7 +32,7 @@ function query(values: Record<string, string>): string {
   return new URLSearchParams(values).toString();
 }
 
-async function rest(base: string, serviceKey: string, path: string, method = "GET", body?: unknown, prefer?: string) {
+async function rest(base: string, serviceKey: string, path: string, method = "GET", body?: unknown, prefer?: string, range?: string) {
   const response = await fetch(base + "/rest/v1/" + path, {
     method,
     headers: {
@@ -40,12 +40,27 @@ async function rest(base: string, serviceKey: string, path: string, method = "GE
       Authorization: "Bearer " + serviceKey,
       "Content-Type": "application/json",
       ...(prefer ? { Prefer: prefer } : {}),
+      ...(range ? { Range: range, "Range-Unit": "items" } : {}),
     },
     body: body === undefined ? undefined : JSON.stringify(body),
   });
   const raw = await response.text();
   if (!response.ok) throw new Error("Analytics database operation failed: " + response.status);
   return raw ? JSON.parse(raw) : null;
+}
+
+// PostgREST may cap a response even when the caller asks for more rows.
+// Walk stable, ordered ranges so creator summaries do not silently truncate
+// after the first page. These reads are server-side and scoped to one owner.
+async function restAll(base: string, serviceKey: string, path: string, pageSize = 1000): Promise<any[]> {
+  const rows: any[] = [];
+  for (let offset = 0; ; offset += pageSize) {
+    const page = await rest(base, serviceKey, path, "GET", undefined, undefined,
+      `${offset}-${offset + pageSize - 1}`);
+    if (!Array.isArray(page)) throw new Error("Unexpected analytics query response");
+    rows.push(...page);
+    if (page.length < pageSize) return rows;
+  }
 }
 
 async function authenticate(request: Request, base: string, anonKey: string): Promise<string | null> {
@@ -181,27 +196,23 @@ async function recordEvent(
 }
 
 async function creatorSummary(base: string, serviceKey: string, userId: string) {
-  const posts = await rest(base, serviceKey, "posts?" + query({
+  const ownPosts = await restAll(base, serviceKey, "posts?" + query({
     select: "id,content,post_type,media_type,created_at,likes_count,comments_count",
     author_id: "eq." + userId,
     moderation_hidden: "eq.false",
     moderation_status: "eq.approved",
-    order: "created_at.desc",
-    limit: "500",
+    order: "created_at.desc,id.asc",
   }));
-  const ownPosts = Array.isArray(posts) ? posts : [];
   const postIds = ownPosts.map((post: any) => post.id).filter(uuid);
   const since = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString();
   if (!postIds.length) return { totalViews: 0, totalWatchTimeMs: 0, daily: [], topPosts: [], likes: 0, comments: 0 };
 
-  const events = await rest(base, serviceKey, "creator_content_events?" + query({
+  const rows = await restAll(base, serviceKey, "creator_content_events?" + query({
     select: "post_id,event_type,reported_watch_time_ms,created_at",
     post_id: "in.(" + postIds.join(",") + ")",
     created_at: "gte." + since,
-    order: "created_at.desc",
-    limit: "10000",
+    order: "created_at.desc,id.asc",
   }));
-  const rows = Array.isArray(events) ? events : [];
   const dailyMap = new Map<string, number>();
   const postMap = new Map<string, { views: number; watchTimeMs: number }>();
   let totalWatchTimeMs = 0;
