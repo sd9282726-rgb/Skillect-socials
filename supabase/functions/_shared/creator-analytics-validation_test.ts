@@ -48,6 +48,12 @@ Deno.test("short playback events enforce bounds and threshold", () => {
   if (validateContentEvent({ ...base, reported_watch_time_ms: 300001 }).ok) {
     throw new Error("Playback above five minutes must fail");
   }
+  if (validateContentEvent({ ...base, reported_watch_time_ms: "5000" }).ok) {
+    throw new Error("String durations must not be coerced into numbers");
+  }
+  if (validateContentEvent({ ...base, reported_watch_time_ms: true }).ok) {
+    throw new Error("Boolean durations must be rejected");
+  }
 });
 
 Deno.test("unsupported event types and invalid identifiers are rejected", () => {
