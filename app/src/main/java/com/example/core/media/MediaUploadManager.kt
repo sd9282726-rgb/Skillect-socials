@@ -65,7 +65,7 @@ class MediaUploadManager(
         .build()
 
     companion object {
-        const val MAX_IMAGE_BYTES = 12L * 1024L * 1024L // 12 MB moderation limit
+        const val MAX_IMAGE_BYTES = 12L * 1024L * 1024L // 12 MB moderation limit\n        const val MAX_SOURCE_IMAGE_BYTES = 100L * 1024L * 1024L // allow large originals to be compressed locally
         const val MAX_VIDEO_BYTES = 50L * 1024L * 1024L // 50 MB compressed upload limit
         const val MAX_SOURCE_VIDEO_BYTES = 500L * 1024L * 1024L // source processing guard
         const val VIDEO_OUTPUT_HEIGHT = 720
@@ -255,35 +255,65 @@ class MediaUploadManager(
 
     private fun compressImage(uri: Uri): ByteArray? {
         return try {
-            val declaredSize = context.contentResolver.openAssetFileDescriptor(uri, "r")?.use { it.length } ?: -1L
-            if (declaredSize > MAX_IMAGE_BYTES) return null
+            // Accept larger camera originals and compress them locally before the
+            // 12 MB moderation/B2 upload limit is applied.
             val rawBytes = context.contentResolver.openInputStream(uri)?.use { input ->
                 val output = ByteArrayOutputStream()
-                val buffer = ByteArray(8 * 1024)
-                var total = 0
+                val buffer = ByteArray(16 * 1024)
+                var total = 0L
                 while (true) {
                     val count = input.read(buffer)
                     if (count < 0) break
                     total += count
-                    if (total > MAX_IMAGE_BYTES) return null
+                    if (total > MAX_SOURCE_IMAGE_BYTES) return null
                     output.write(buffer, 0, count)
                 }
                 output.toByteArray()
             } ?: return null
+
             val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
             BitmapFactory.decodeByteArray(rawBytes, 0, rawBytes.size, bounds)
+            if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
+
             var sampleSize = 1
             while (bounds.outWidth / sampleSize > MAX_IMAGE_DIMENSION ||
                 bounds.outHeight / sampleSize > MAX_IMAGE_DIMENSION
             ) {
                 sampleSize *= 2
             }
-            val decodeOpts = BitmapFactory.Options().apply { inSampleSize = sampleSize }
-            val bitmap = BitmapFactory.decodeByteArray(rawBytes, 0, rawBytes.size, decodeOpts) ?: return null
-            val out = ByteArrayOutputStream()
-            bitmap.compress(Bitmap.CompressFormat.JPEG, 84, out)
+            var bitmap = BitmapFactory.decodeByteArray(
+                rawBytes,
+                0,
+                rawBytes.size,
+                BitmapFactory.Options().apply { inSampleSize = sampleSize },
+            ) ?: return null
+
+            var result: ByteArray? = null
+            while (result == null && bitmap.width >= 720 && bitmap.height >= 720) {
+                for (quality in intArrayOf(88, 82, 76, 70, 64, 58)) {
+                    val output = ByteArrayOutputStream()
+                    if (!bitmap.compress(Bitmap.CompressFormat.JPEG, quality, output)) continue
+                    if (output.size().toLong() <= MAX_IMAGE_BYTES) {
+                        result = output.toByteArray()
+                        break
+                    }
+                }
+                if (result == null) {
+                    val nextWidth = (bitmap.width * 0.82f).toInt().coerceAtLeast(720)
+                    val nextHeight = (bitmap.height * 0.82f).toInt().coerceAtLeast(720)
+                    if (nextWidth == bitmap.width && nextHeight == bitmap.height) break
+                    val smaller = Bitmap.createScaledBitmap(bitmap, nextWidth, nextHeight, true)
+                    bitmap.recycle()
+                    bitmap = smaller
+                }
+            }
+            if (result == null) {
+                val output = ByteArrayOutputStream()
+                bitmap.compress(Bitmap.CompressFormat.JPEG, 55, output)
+                result = output.toByteArray().takeIf { it.size.toLong() <= MAX_IMAGE_BYTES }
+            }
             bitmap.recycle()
-            out.toByteArray()
+            result
         } catch (_: Exception) {
             null
         }
@@ -291,71 +321,95 @@ class MediaUploadManager(
 
     @OptIn(UnstableApi::class)
     private suspend fun compressVideo(uri: Uri): File? {
-        val output = File(context.cacheDir, "skillect_${UUID.randomUUID()}.mp4")
-        val completed = CompletableDeferred<File?>()
-        var transformer: Transformer? = null
-        try {
-            val sourceHeight = withContext(Dispatchers.IO) {
-                runCatching {
-                    MediaMetadataRetriever().let { retriever ->
-                        try {
-                            retriever.setDataSource(context, uri)
-                            retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT)?.toIntOrNull()
-                        } finally {
-                            retriever.release()
+        val metadata = withContext(Dispatchers.IO) {
+            runCatching {
+                MediaMetadataRetriever().let { retriever ->
+                    try {
+                        retriever.setDataSource(context, uri)
+                        val height = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT)?.toIntOrNull()
+                        val durationMs = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull()
+                        height to durationMs
+                    } finally {
+                        retriever.release()
+                    }
+                }
+            }.getOrNull()
+        }
+        val sourceHeight = metadata?.first
+        val durationMs = metadata?.second?.takeIf { it > 0L }
+        // Reserve room for audio and container overhead so the final MP4 stays
+        // below B2's strict 50 MB upload limit, including long recordings.
+        val durationSeconds = (durationMs ?: 60_000L) / 1000.0
+        val estimatedVideoBitrate = (((MAX_VIDEO_BYTES - 2L * 1024L * 1024L) * 8.0 / durationSeconds) * 0.82)
+            .toInt()
+            .coerceIn(180_000, VIDEO_TARGET_BITRATE)
+        val attempts = listOf(
+            estimatedVideoBitrate to if (estimatedVideoBitrate >= 700_000) VIDEO_OUTPUT_HEIGHT else 480,
+            (estimatedVideoBitrate * 0.72).toInt().coerceAtLeast(180_000) to 480,
+            (estimatedVideoBitrate * 0.50).toInt().coerceAtLeast(160_000) to 360,
+        ).distinct()
+
+        for ((bitrate, outputHeight) in attempts) {
+            val output = File(context.cacheDir, "skillect_${UUID.randomUUID()}.mp4")
+            val completed = CompletableDeferred<File?>()
+            var transformer: Transformer? = null
+            try {
+                withContext(Dispatchers.Main.immediate) {
+                    val listener = object : Transformer.Listener {
+                        override fun onCompleted(
+                            composition: androidx.media3.transformer.Composition,
+                            exportResult: androidx.media3.transformer.ExportResult,
+                        ) {
+                            completed.complete(output.takeIf { it.exists() && it.length() > 0L })
+                        }
+
+                        override fun onError(
+                            composition: androidx.media3.transformer.Composition,
+                            exportResult: androidx.media3.transformer.ExportResult,
+                            exportException: androidx.media3.transformer.ExportException,
+                        ) {
+                            completed.complete(null)
                         }
                     }
-                }.getOrNull()
-            }
-            withContext(Dispatchers.Main.immediate) {
-                val listener = object : Transformer.Listener {
-                    override fun onCompleted(
-                        composition: androidx.media3.transformer.Composition,
-                        exportResult: androidx.media3.transformer.ExportResult,
-                    ) {
-                        completed.complete(output.takeIf { it.exists() && it.length() > 0L })
+                    val videoEffects = if (sourceHeight == null || sourceHeight > outputHeight) {
+                        listOf(Presentation.createForHeight(outputHeight))
+                    } else {
+                        emptyList()
                     }
-
-                    override fun onError(
-                        composition: androidx.media3.transformer.Composition,
-                        exportResult: androidx.media3.transformer.ExportResult,
-                        exportException: androidx.media3.transformer.ExportException,
-                    ) {
-                        completed.complete(null)
-                    }
+                    val encoderFactory = DefaultEncoderFactory.Builder(context)
+                        .setRequestedVideoEncoderSettings(
+                            VideoEncoderSettings.Builder()
+                                .setBitrate(bitrate)
+                                .build(),
+                        )
+                        .build()
+                    transformer = Transformer.Builder(context)
+                        .setEncoderFactory(encoderFactory)
+                        .setVideoMimeType(MimeTypes.VIDEO_H264)
+                        .setAudioMimeType(MimeTypes.AUDIO_AAC)
+                        .addListener(listener)
+                        .build()
+                    val editedMedia = EditedMediaItem.Builder(MediaItem.fromUri(uri))
+                        .setEffects(Effects(emptyList(), videoEffects))
+                        .build()
+                    transformer?.start(editedMedia, output.absolutePath)
                 }
-                val videoEffects = if (sourceHeight == null || sourceHeight > VIDEO_OUTPUT_HEIGHT) {
-                    listOf(Presentation.createForHeight(VIDEO_OUTPUT_HEIGHT))
-                } else {
-                    emptyList()
+                val result = withTimeout(15 * 60 * 1000L) { completed.await() }
+                if (result != null && result.length() <= MAX_VIDEO_BYTES) return result
+            } catch (error: kotlinx.coroutines.CancellationException) {
+                output.delete()
+                throw error
+            } catch (_: Exception) {
+                // Try a lower bitrate/resolution for devices that struggle with
+                // the first encoder configuration or produce a file over 50 MB.
+            } finally {
+                if (!completed.isCompleted) {
+                    withContext(Dispatchers.Main.immediate) { transformer?.cancel() }
                 }
-                val encoderFactory = DefaultEncoderFactory.Builder(context)
-                    .setRequestedVideoEncoderSettings(
-                        VideoEncoderSettings.Builder()
-                            .setBitrate(VIDEO_TARGET_BITRATE)
-                            .build(),
-                    )
-                    .build()
-                transformer = Transformer.Builder(context)
-                    .setEncoderFactory(encoderFactory)
-                    .setVideoMimeType(MimeTypes.VIDEO_H264)
-                    .setAudioMimeType(MimeTypes.AUDIO_AAC)
-                    .addListener(listener)
-                    .build()
-                val editedMedia = EditedMediaItem.Builder(MediaItem.fromUri(uri))
-                    .setEffects(Effects(emptyList(), videoEffects))
-                    .build()
-                transformer?.start(editedMedia, output.absolutePath)
             }
-            return withTimeout(5 * 60 * 1000L) { completed.await() }
-        } catch (error: Exception) {
             output.delete()
-            throw error
-        } finally {
-            if (!completed.isCompleted) {
-                withContext(Dispatchers.Main.immediate) { transformer?.cancel() }
-            }
         }
+        return null
     }
 
 }
