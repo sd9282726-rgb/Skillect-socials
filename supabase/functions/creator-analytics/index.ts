@@ -10,7 +10,7 @@ const json = (status: number, body: Record<string, unknown>) =>
     headers: { ...cors, "Content-Type": "application/json", "Cache-Control": "no-store" },
   });
 
-import { canViewCommunityPost, isAtLeast16, isValidUuid, validateContentEvent } from "../_shared/creator-analytics-validation.ts";
+import { canViewCommunityPost, isAtLeast16, isExpectedViewer, isValidUuid, validateContentEvent } from "../_shared/creator-analytics-validation.ts";
 
 function query(values: Record<string, string>): string {
   return new URLSearchParams(values).toString();
@@ -263,7 +263,7 @@ Deno.serve(async (request: Request) => {
     if (input.action === "record") {
       // The client captures the viewer identity when the engagement qualifies.
       // Reject if the bearer token changed accounts before this request arrived.
-      if (input.viewer_id !== userId) {
+      if (!isExpectedViewer(userId, input.viewer_id)) {
         return json(403, { error: "The active account changed before this event was submitted" });
       }
       return await recordEvent(base, service, userId, input);
