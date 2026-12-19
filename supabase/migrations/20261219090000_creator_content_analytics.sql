@@ -22,6 +22,10 @@ create index if not exists creator_content_events_post_created_idx
 create index if not exists creator_content_events_viewer_created_idx
     on public.creator_content_events (viewer_id, created_at desc);
 
+-- Supports the per-viewer UTC daily quota count as the event table grows.
+create index if not exists creator_content_events_viewer_day_idx
+    on public.creator_content_events (viewer_id, event_day);
+
 alter table public.creator_content_events enable row level security;
 
 -- The Android client must never write or read raw analytics events directly.
