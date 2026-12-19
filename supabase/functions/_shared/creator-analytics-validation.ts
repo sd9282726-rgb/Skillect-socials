@@ -5,7 +5,7 @@ export function isValidUuid(value: unknown): value is string {
 
 export function isAtLeast16(value: unknown, now: Date = new Date()): boolean {
   if (typeof value !== "string") return false;
-  const match = /^(\\d{4})-(\\d{2})-(\\d{2})$/.exec(value);
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
   if (!match) return false;
 
   const year = Number(match[1]);
