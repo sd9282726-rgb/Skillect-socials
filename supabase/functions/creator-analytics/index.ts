@@ -57,7 +57,7 @@ async function restAll(base: string, serviceKey: string, path: string, pageSize 
     if (page.length === 0) return rows;
 
     const contentRange = response.headers.get("Content-Range");
-    const [bounds, total = ""] = contentRange?.split("/") ?? [];
+    const [bounds = "", total = ""] = contentRange?.split("/") ?? [];
     const [startValue = "", endValue = ""] = bounds.split("-");
     const returnedStart = Number(startValue);
     const returnedEnd = Number(endValue);
