@@ -53,6 +53,11 @@ async function authenticate(request: Request, base: string, anonKey: string): Pr
   const response = await fetch(base + "/auth/v1/user", {
     headers: { apikey: anonKey, Authorization: authorization },
   });
+  // A rejected/expired token is an authentication failure; provider outages
+  // and rate limits are temporary service failures and must not look like logout.
+  if (response.status === 429 || response.status >= 500) {
+    throw new Error("Authentication provider is temporarily unavailable");
+  }
   if (!response.ok) return null;
   const user = await response.json();
   return isValidUuid(user?.id) ? user.id : null;
