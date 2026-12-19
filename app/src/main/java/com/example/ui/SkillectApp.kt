@@ -459,6 +459,7 @@ fun SkillectApp(
                                         navController.navigate(SkillectRoute.Explore)
                                     },
                                     onRequireAuth = requireAuth,
+                                    onEligiblePostView = feedVm::recordEligiblePostView,
                                 )
                             }
 
@@ -477,6 +478,7 @@ fun SkillectApp(
                                         }
                                     },
                                     onRequireAuth = requireAuth,
+                                    onEligibleShortView = feedVm::recordEligibleShortView,
                                 )
                             }
 

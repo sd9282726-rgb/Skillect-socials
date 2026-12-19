@@ -13,6 +13,7 @@ import com.example.core.network.ModerationAppealDto
 import com.example.core.network.ModerationMediaDto
 import com.example.core.network.ModerationAuditLogDto
 import com.example.core.network.PostDto
+import com.example.core.network.CreatorAnalyticsSummaryDto
 import com.example.core.network.ProfileDto
 import com.example.core.network.ProfileCountsDto
 import com.example.core.network.ProjectDto
@@ -40,6 +41,9 @@ data class ProfileSettingsUiState(
     val experiences: List<ExperienceDto> = emptyList(),
     val achievements: List<AchievementDto> = emptyList(),
     val savedCollections: List<SavedCollectionDto> = emptyList(),
+    val creatorAnalytics: CreatorAnalyticsSummaryDto? = null,
+    val isLoadingCreatorAnalytics: Boolean = false,
+    val creatorAnalyticsError: String? = null,
     val savedPosts: List<SavedPostDto> = emptyList(),
     val blockedAccounts: List<BlockRowDto> = emptyList(),
     val networkProfiles: List<ProfileDto> = emptyList(),
@@ -146,6 +150,20 @@ class ProfileSettingsViewModel(
                     blockedAccounts = blocks,
                 )
             }
+        }
+    }
+
+    fun refreshCreatorAnalytics() {
+        viewModelScope.launch {
+            if (repository.sessionStore.currentSession().userId.isBlank()) {
+                _uiState.update { it.copy(creatorAnalytics = null, isLoadingCreatorAnalytics = false, creatorAnalyticsError = "Sign in to view creator insights.") }
+                return@launch
+            }
+            _uiState.update { it.copy(isLoadingCreatorAnalytics = true, creatorAnalyticsError = null) }
+            repository.fetchCreatorAnalytics().fold(
+                onSuccess = { summary -> _uiState.update { it.copy(creatorAnalytics = summary, isLoadingCreatorAnalytics = false, creatorAnalyticsError = null) } },
+                onFailure = { error -> _uiState.update { it.copy(isLoadingCreatorAnalytics = false, creatorAnalyticsError = error.message ?: "Creator analytics are temporarily unavailable.") } },
+            )
         }
     }
 

@@ -198,6 +198,28 @@ data class PostDto(
 )
 
 @JsonClass(generateAdapter = true)
+data class CreatorAnalyticsDailyDto(val date: String = "", val views: Int = 0)
+
+@JsonClass(generateAdapter = true)
+data class CreatorAnalyticsTopPostDto(
+    @Json(name = "postId") val postId: String = "",
+    val title: String = "",
+    val views: Int = 0,
+    @Json(name = "watchTimeMs") val watchTimeMs: Long = 0L,
+)
+
+@JsonClass(generateAdapter = true)
+data class CreatorAnalyticsSummaryDto(
+    @Json(name = "totalViews") val totalViews: Int = 0,
+    @Json(name = "totalWatchTimeMs") val totalWatchTimeMs: Long = 0L,
+    val daily: List<CreatorAnalyticsDailyDto> = emptyList(),
+    val topPosts: List<CreatorAnalyticsTopPostDto> = emptyList(),
+)
+
+@JsonClass(generateAdapter = true)
+data class CreatorAnalyticsRecordResponseDto(val accepted: Boolean = false)
+
+@JsonClass(generateAdapter = true)
 data class CreatePostRequest(
     @Json(name = "author_id") val authorId: String,
     @Transient val postType: String = "text",

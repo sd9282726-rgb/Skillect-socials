@@ -5,6 +5,7 @@ import com.example.core.config.AppConfig
 import com.example.core.network.AchievementDto
 import com.example.core.network.BlockRowDto
 import com.example.core.network.CommentDto
+import com.example.core.network.CreatorAnalyticsSummaryDto
 import com.example.core.network.CommunityDto
 import com.example.core.network.CommunityMemberDto
 import com.example.core.network.ConversationDto
@@ -1002,6 +1003,31 @@ class SkillectRepository(
                 IllegalStateException("We couldn’t load this profile right now. Please try again."),
             ),
         )
+    }
+
+    suspend fun recordCreatorContentEvent(postId: String, eventType: String, reportedWatchTimeMs: Long): Result<Boolean> = guardConfigured {
+        if (requireUserId("record creator analytics").isNullOrBlank()) return@guardConfigured Result.failure(AuthenticationRequiredException("record creator analytics"))
+        if (postId.isBlank() || eventType !in setOf("feed_view", "short_playback")) return@guardConfigured Result.failure(IllegalArgumentException("Invalid creator analytics event"))
+        val threshold = if (eventType == "feed_view") 2_000L else 5_000L
+        if (reportedWatchTimeMs < threshold) return@guardConfigured Result.failure(IllegalArgumentException("Creator analytics threshold not reached"))
+        val response = postgrestApi.recordCreatorAnalytics(
+            mapOf(
+                "action" to "record",
+                "post_id" to postId,
+                "event_type" to eventType,
+                "event_key" to java.util.UUID.randomUUID().toString(),
+                "reported_watch_time_ms" to reportedWatchTimeMs.coerceAtMost(300_000L).toInt(),
+            ),
+        )
+        if (!response.isSuccessful) return@guardConfigured Result.failure(IllegalStateException("Creator analytics event could not be recorded"))
+        Result.success(response.body()?.accepted == true)
+    }
+
+    suspend fun fetchCreatorAnalytics(): Result<CreatorAnalyticsSummaryDto> = guardConfigured {
+        if (requireUserId("view creator analytics").isNullOrBlank()) return@guardConfigured Result.failure(AuthenticationRequiredException("view creator analytics"))
+        val response = postgrestApi.getCreatorAnalytics(mapOf("action" to "summary"))
+        if (!response.isSuccessful) return@guardConfigured Result.failure(IllegalStateException("Creator analytics are temporarily unavailable"))
+        Result.success(response.body() ?: return@guardConfigured Result.failure(IllegalStateException("Creator analytics are temporarily unavailable")))
     }
 
     suspend fun fetchPostCount(userId: String): Result<Int> = guardConfigured {
