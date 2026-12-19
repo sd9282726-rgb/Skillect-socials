@@ -139,6 +139,20 @@ async function recordEvent(
     if (!Array.isArray(membership) || !membership.length) return json(403, { error: "Content is not eligible for analytics" });
   }
 
+  // Treat a repeated event key as an idempotent retry. The event-key unique
+  // constraint is independent of the daily post/type constraint, so checking it
+  // here avoids turning a harmless retry into a database conflict (including
+  // retries that arrive after UTC midnight).
+  const existingEventKey = await rest(base, serviceKey, "creator_content_events?" + query({
+    select: "id",
+    viewer_id: "eq." + viewerId,
+    event_key: "eq." + eventKey,
+    limit: "1",
+  }));
+  if (Array.isArray(existingEventKey) && existingEventKey.length) {
+    return json(200, { accepted: false });
+  }
+
   // A server-side daily cap limits automated event floods. One event per viewer,
   // post, event type and UTC day is enforced again by a database unique constraint.
   const since = new Date();
