@@ -173,3 +173,13 @@ The following production functions were deployed from the matching source files 
 - Android UI and repository code now expose request, pending, approve, and decline actions. Only active members see the group-post action.
 - This migration is committed to the Stage B branch only. It has **not** been applied to Supabase production. The workflow is not usable in the live app until the migration is reviewed/applied and an Android build is tested.
 - Gradle compilation and device testing remain outstanding. No APK has been built.
+
+
+## Automatic video moderation (Stage B branch work)
+
+- Video uploads are published immediately, then sent to the Supabase Edge Function `auto-moderate-video` for asynchronous review using Google's Gemini video understanding API. Sightengine is not called by the upload flow.
+- The moderation function downloads the private B2 object through its short-lived signed URL, submits it to Gemini's Files API, waits for processing, then requests a structured safety decision.
+- Safe decisions record `approved` on the media asset. Unsafe decisions hide the post and record `rejected`. Uncertain results or provider/configuration failures hide the post and record `quarantined`; they are never treated as safe.
+- Configure `GEMINI_API_KEY` as a Supabase Edge Function secret before deployment. Do not put it in the Android app or commit a real key.
+- Gemini moderation is probabilistic and cannot guarantee detection of every violation. The implementation needs adversarial testing, policy tuning, retry/monitoring, and a verified end-to-end test before release.
+- These function changes are committed to the Stage B branch only. They have not been deployed to Supabase production. No live moderation behaviour has changed.
