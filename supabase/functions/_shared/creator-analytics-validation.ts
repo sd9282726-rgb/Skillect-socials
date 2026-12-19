@@ -35,7 +35,7 @@ export function validateContentEvent(input: Record<string, unknown>):
   const postId = input.post_id;
   const eventKey = input.event_key;
   const eventType = input.event_type;
-  const reportedMs = Number(input.reported_watch_time_ms ?? 0);
+  const reportedMs = input.reported_watch_time_ms;
 
   if (!isValidUuid(postId) || !isValidUuid(eventKey)) {
     return { ok: false, status: 400, error: "Invalid content event" };
@@ -43,7 +43,7 @@ export function validateContentEvent(input: Record<string, unknown>):
   if (eventType !== "feed_view" && eventType !== "short_playback") {
     return { ok: false, status: 400, error: "Unsupported content event" };
   }
-  if (!Number.isFinite(reportedMs) || !Number.isInteger(reportedMs) || reportedMs < 0 || reportedMs > 300000) {
+  if (typeof reportedMs !== "number" || !Number.isFinite(reportedMs) || !Number.isInteger(reportedMs) || reportedMs < 0 || reportedMs > 300000) {
     return { ok: false, status: 400, error: "Invalid playback duration" };
   }
   if (eventType === "feed_view" && reportedMs < 2000) {
