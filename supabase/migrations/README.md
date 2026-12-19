@@ -4,6 +4,24 @@ Project: `chohswyxsckpwyzlbzav`
 
 Live database inventory updated on 2026-11-16 after applying profile follow counts and tightening follow-request RPC permissions.
 
+## Current live recheck (2026-12-19)
+
+A read-only Supabase catalog check was performed while reviewing Stage B. This section supersedes the historical migration-count statement above for current status; the detailed table below remains the 2026-11-16 snapshot and is not a complete current migration listing.
+
+- The live `supabase_migrations.schema_migrations` table currently contains **90 recorded migrations**, from `20261106114348` through `20261130095321`.
+- The latest recorded migration is `20261130095321_remove_legacy_comment_visibility_policy`.
+- The proposed Stage B migration `20261219090000_creator_content_analytics.sql` is **not recorded as applied**.
+- Read-only catalog checks confirmed that `public.creator_content_events` and `public.record_creator_content_event(uuid,uuid,uuid,text,integer)` do **not** exist in the live database.
+- No production migration or write was performed during this recheck.
+
+### Stage B preflight notes
+
+- The proposed migration depends on the live `public.posts` table and the `auth.users` identity table; both exist.
+- Live schema checks confirmed the fields used by the Edge Function for posts, profiles, blocks, follows, community privacy, active community membership, and account enforcement.
+- The live `community_members.status` column exists; the production community visibility policy also uses active membership.
+- The migration history contains later entries than the 2026-11-16 snapshot above. Do not infer that the old inventory table is current, and do not apply the Stage B migration until the full migration diff and schema export have been reviewed.
+
+
 ## Migration history
 
 The live `supabase_migrations.schema_migrations` table contains **72 recorded application migrations**, from `20261106114348` through `20261116110209`.
