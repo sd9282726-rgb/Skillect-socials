@@ -459,7 +459,9 @@ fun SkillectApp(
                                         navController.navigate(SkillectRoute.Explore)
                                     },
                                     onRequireAuth = requireAuth,
-                                    onEligiblePostView = feedVm::recordEligiblePostView,
+                                    onEligiblePostView = { postId, visibleTimeMs ->
+                                        feedVm.recordEligiblePostView(currentUserId, postId, visibleTimeMs)
+                                    },
                                 )
                             }
 
@@ -478,7 +480,9 @@ fun SkillectApp(
                                         }
                                     },
                                     onRequireAuth = requireAuth,
-                                    onEligibleShortView = feedVm::recordEligibleShortView,
+                                    onEligibleShortView = { postId, watchTimeMs ->
+                                        feedVm.recordEligibleShortView(currentUserId, postId, watchTimeMs)
+                                    },
                                 )
                             }
 
