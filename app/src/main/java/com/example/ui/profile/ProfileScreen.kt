@@ -193,7 +193,9 @@ fun ProfileScreen(
             )
         }
     }
-    val isOwnProfile = targetUserId == null || (effectiveCurrentUserId.isNotBlank() && profile?.id == effectiveCurrentUserId)
+    // Gate private tabs from the requested profile identity, not the previously rendered profile. This closes the brief account-switch/navigation window while the visitor profile is loading.
+    val isOwnProfile = effectiveCurrentUserId.isNotBlank() &&
+        (targetUserId.isNullOrBlank() || targetUserId == effectiveCurrentUserId)
     var selectedTab by remember { mutableIntStateOf(0) }
     var selectedSavedCollectionId by remember { mutableStateOf<String?>(null) }
     var showEditDialog by remember { mutableStateOf(false) }
