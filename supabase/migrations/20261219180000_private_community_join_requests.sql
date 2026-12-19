@@ -90,6 +90,35 @@ WITH CHECK (
   AND private.can_manage_community(community_id)
 );
 
+CREATE OR REPLACE FUNCTION private.guard_community_join_request_approval()
+RETURNS trigger
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = ''
+AS $
+BEGIN
+  IF OLD.status <> 'pending'
+     OR OLD.role <> 'member'
+     OR NEW.status <> 'active'
+     OR NEW.role <> OLD.role
+     OR NEW.user_id <> OLD.user_id
+     OR NEW.community_id <> OLD.community_id
+     OR NOT private.can_manage_community(OLD.community_id) THEN
+    RAISE EXCEPTION 'Only a community owner or moderator can approve a pending join request.';
+  END IF;
+  RETURN NEW;
+END;
+$;
+
+REVOKE ALL ON FUNCTION private.guard_community_join_request_approval() FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION private.guard_community_join_request_approval() TO authenticated;
+
+CREATE TRIGGER guard_community_join_request_approval
+BEFORE UPDATE ON public.community_members
+FOR EACH ROW
+WHEN (OLD.status = 'pending')
+EXECUTE FUNCTION private.guard_community_join_request_approval();
+
 CREATE POLICY "Community managers reject pending join requests"
 ON public.community_members
 FOR DELETE
