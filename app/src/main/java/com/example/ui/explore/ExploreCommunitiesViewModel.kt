@@ -35,6 +35,7 @@ data class ExploreUiState(
     val projects: List<ProjectDto> = emptyList(),
     val skills: List<SkillDto> = emptyList(),
     val joinedCommunityIds: Set<String> = emptySet(),
+    val pendingCommunityIds: Set<String> = emptySet(),
     val communityActionsInProgress: Set<String> = emptySet(),
     val isCreatingCommunity: Boolean = false,
     val selectedCommunity: CommunityDto? = null,
@@ -118,6 +119,7 @@ class ExploreCommunitiesViewModel(
                 val projectsTask = if (needsProjects) async { repository.fetchProjects() } else null
                 val skillsTask = if (needsSkills) async { repository.fetchSkills() } else null
                 val joinedTask = if (needsCommunities) async { repository.fetchMyJoinedCommunityIds() } else null
+                val pendingTask = if (needsCommunities) async { repository.fetchMyPendingCommunityIds() } else null
 
                 val peopleRes = peopleTask?.await()
                 val postsRes = postsTask?.await()
@@ -125,6 +127,7 @@ class ExploreCommunitiesViewModel(
                 val projectsRes = projectsTask?.await()
                 val skillsRes = skillsTask?.await()
                 val joinedRes = joinedTask?.await()
+                val pendingRes = pendingTask?.await()
 
                 _uiState.update {
                     it.copy(
@@ -134,6 +137,7 @@ class ExploreCommunitiesViewModel(
                         projects = projectsRes?.getOrDefault(emptyList()).orEmpty(),
                         skills = skillsRes?.getOrDefault(emptyList()).orEmpty(),
                         joinedCommunityIds = joinedRes?.getOrNull().orEmpty(),
+                        pendingCommunityIds = pendingRes?.getOrNull().orEmpty(),
                         isLoading = false,
                         errorMessage = listOfNotNull(
                             peopleRes?.exceptionOrNull()?.message,
@@ -142,6 +146,7 @@ class ExploreCommunitiesViewModel(
                             projectsRes?.exceptionOrNull()?.message,
                             skillsRes?.exceptionOrNull()?.message,
                             joinedRes?.exceptionOrNull()?.message,
+                            pendingRes?.exceptionOrNull()?.message,
                         ).firstOrNull(),
                     )
                 }
@@ -159,6 +164,7 @@ class ExploreCommunitiesViewModel(
         _uiState.update {
             it.copy(
                 joinedCommunityIds = emptySet(),
+                pendingCommunityIds = emptySet(),
                 communityActionsInProgress = emptySet(),
                 isCreatingCommunity = false,
                 isLoading = false,
@@ -259,6 +265,76 @@ class ExploreCommunitiesViewModel(
                     }
                     // Refresh the member list and authoritative community details after the action.
                     openCommunityDetail(communityId)
+                },
+                onFailure = { err ->
+                    _uiState.update {
+                        it.copy(
+                            communityActionsInProgress = it.communityActionsInProgress - communityId,
+                            statusMessage = err.message,
+                        )
+                    }
+                },
+            )
+        }
+    }
+
+    fun requestCommunityJoin(communityId: String) {
+        val initial = _uiState.value
+        if (communityId in initial.communityActionsInProgress || communityId in initial.pendingCommunityIds) return
+        val community = initial.communities.firstOrNull { it.id == communityId }
+            ?: initial.selectedCommunity?.takeIf { it.id == communityId }
+        if (community?.isPrivate != true) {
+            _uiState.update { it.copy(statusMessage = "This community does not require a private access request.") }
+            return
+        }
+        _uiState.update {
+            it.copy(communityActionsInProgress = it.communityActionsInProgress + communityId, statusMessage = null)
+        }
+        viewModelScope.launch {
+            repository.requestCommunityJoin(communityId).fold(
+                onSuccess = {
+                    _uiState.update { state ->
+                        state.copy(
+                            pendingCommunityIds = state.pendingCommunityIds + communityId,
+                            communityActionsInProgress = state.communityActionsInProgress - communityId,
+                            statusMessage = "Your request has been sent to the community owners.",
+                        )
+                    }
+                    openCommunityDetail(communityId)
+                },
+                onFailure = { err ->
+                    _uiState.update {
+                        it.copy(
+                            communityActionsInProgress = it.communityActionsInProgress - communityId,
+                            statusMessage = err.message,
+                        )
+                    }
+                },
+            )
+        }
+    }
+
+    fun reviewCommunityJoinRequest(communityId: String, userId: String, approve: Boolean) {
+        if (communityId in _uiState.value.communityActionsInProgress) return
+        _uiState.update {
+            it.copy(communityActionsInProgress = it.communityActionsInProgress + communityId, statusMessage = null)
+        }
+        viewModelScope.launch {
+            val result = if (approve) {
+                repository.approveCommunityJoinRequest(communityId, userId)
+            } else {
+                repository.rejectCommunityJoinRequest(communityId, userId)
+            }
+            result.fold(
+                onSuccess = {
+                    _uiState.update {
+                        it.copy(
+                            communityActionsInProgress = it.communityActionsInProgress - communityId,
+                            statusMessage = if (approve) "Join request approved." else "Join request declined.",
+                        )
+                    }
+                    openCommunityDetail(communityId)
+                    refreshExplore()
                 },
                 onFailure = { err ->
                     _uiState.update {
