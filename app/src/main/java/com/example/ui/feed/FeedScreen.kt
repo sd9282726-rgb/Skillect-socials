@@ -81,6 +81,7 @@ import coil.compose.AsyncImage
 import com.example.R
 import com.example.core.config.AppConfig
 import com.example.core.analytics.content.VisibilityWatchTimeTracker
+import com.example.core.analytics.content.calculateVisibleFraction
 import com.example.core.designsystem.BackendConfigBanner
 import com.example.core.designsystem.EmptyStateCard
 import com.example.core.designsystem.ErrorRetryCard
