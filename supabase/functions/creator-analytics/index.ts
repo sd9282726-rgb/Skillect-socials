@@ -39,12 +39,30 @@ async function rest(base: string, serviceKey: string, path: string, method = "GE
 // after the first page. These reads are server-side and scoped to one owner.
 async function restAll(base: string, serviceKey: string, path: string, pageSize = 1000): Promise<any[]> {
   const rows: any[] = [];
-  for (let offset = 0; ; offset += pageSize) {
-    const page = await rest(base, serviceKey, path, "GET", undefined, undefined,
-      `${offset}-${offset + pageSize - 1}`);
+  for (let offset = 0; ; ) {
+    const response = await fetch(base + "/rest/v1/" + path, {
+      method: "GET",
+      headers: {
+        apikey: serviceKey,
+        Authorization: "Bearer " + serviceKey,
+        Range: offset + "-" + (offset + pageSize - 1),
+        "Range-Unit": "items",
+        Prefer: "count=exact",
+      },
+    });
+    if (!response.ok) throw new Error("Analytics database operation failed: " + response.status);
+    const raw = await response.text();
+    const page = raw ? JSON.parse(raw) : [];
     if (!Array.isArray(page)) throw new Error("Unexpected analytics query response");
+    if (page.length === 0) return rows;
+
     rows.push(...page);
-    if (page.length < pageSize) return rows;
+    // Advance by the number actually returned, not the requested range size.
+    // This remains complete when PostgREST max-rows is below pageSize.
+    offset += page.length;
+    const contentRange = response.headers.get("Content-Range");
+    const total = contentRange?.match(/\/(\d+)$/)?.[1];
+    if (total !== undefined && offset >= Number(total)) return rows;
   }
 }
 
@@ -237,7 +255,7 @@ async function creatorSummary(base: string, serviceKey: string, userId: string) 
       const post = postById.get(id) as any;
       return { postId: id, title: String(post?.content || "").slice(0, 90), views: stats.views, watchTimeMs: stats.watchTimeMs };
     })
-    .sort((a, b) => b.views - a.views)
+    .sort((a, b) => b.views - a.views || a.postId.localeCompare(b.postId))
     .slice(0, 5);
   return {
     totalViews: rows.length,
