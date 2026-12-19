@@ -55,6 +55,16 @@ WITH CHECK (
           AND c.is_private = true
       )
     )
+    OR
+    (
+      status = 'active'
+      AND role = 'owner'
+      AND EXISTS (
+        SELECT 1 FROM public.communities c
+        WHERE c.id = community_members.community_id
+          AND c.created_by = (SELECT auth.uid())
+      )
+    )
   )
 );
 
