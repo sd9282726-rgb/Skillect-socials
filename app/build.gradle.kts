@@ -35,13 +35,13 @@ android {
       "SUPABASE_URL",
       appEnv.getProperty("SUPABASE_URL", "").asBuildConfigString(),
     )
-    val admobAppId = appEnv.getProperty("ADMOB_APP_ID", "ca-app-pub-3940256099942544~3347511713").trim()
-    val admobBannerUnitId = appEnv.getProperty("ADMOB_FEED_BANNER_UNIT_ID", "ca-app-pub-3940256099942544/9214589741").trim()
+    val admobAppId = appEnv.getProperty("ADMOB_APP_ID", "ca-app-pub-9242121456218968~2628220532").trim()
+    val admobNativeUnitId = appEnv.getProperty("ADMOB_NATIVE_AD_UNIT_ID", "ca-app-pub-9242121456218968/2945107277").trim()
     val admobTestMode = appEnv.getProperty("ADMOB_TEST_MODE", "true").toBoolean()
 
     manifestPlaceholders["ADMOB_APP_ID"] = admobAppId
     buildConfigField("String", "ADMOB_APP_ID", admobAppId.asBuildConfigString())
-    buildConfigField("String", "ADMOB_FEED_BANNER_UNIT_ID", admobBannerUnitId.asBuildConfigString())
+    buildConfigField("String", "ADMOB_NATIVE_AD_UNIT_ID", admobNativeUnitId.asBuildConfigString())
     buildConfigField("Boolean", "ADMOB_TEST_MODE", admobTestMode.toString())
 
     buildConfigField(
@@ -124,7 +124,7 @@ secrets {
   ignoreList.add("SUPABASE_URL")
   ignoreList.add("SUPABASE_ANON_KEY")
   ignoreList.add("ADMOB_APP_ID")
-  ignoreList.add("ADMOB_FEED_BANNER_UNIT_ID")
+  ignoreList.add("ADMOB_NATIVE_AD_UNIT_ID")
 }
 
 googleServices { missingGoogleServicesStrategy = MissingGoogleServicesStrategy.IGNORE }
@@ -193,14 +193,14 @@ tasks.configureEach {
       }
       val supabaseUrl = config.getProperty("SUPABASE_URL").orEmpty()
       val supabaseKey = config.getProperty("SUPABASE_ANON_KEY").orEmpty()
-      val admobAppId = config.getProperty("ADMOB_APP_ID", "ca-app-pub-3940256099942544~3347511713").trim()
-      val admobBannerUnitId = config.getProperty("ADMOB_FEED_BANNER_UNIT_ID", "ca-app-pub-3940256099942544/9214589741").trim()
+      val admobAppId = config.getProperty("ADMOB_APP_ID", "ca-app-pub-9242121456218968~2628220532").trim()
+      val admobNativeUnitId = config.getProperty("ADMOB_NATIVE_AD_UNIT_ID", "ca-app-pub-9242121456218968/2945107277").trim()
       val admobTestMode = config.getProperty("ADMOB_TEST_MODE", "true").toBoolean()
       check(!admobTestMode &&
-        admobAppId != "ca-app-pub-3940256099942544~3347511713" &&
-        admobBannerUnitId != "ca-app-pub-3940256099942544/9214589741"
+        admobAppId != "ca-app-pub-9242121456218968~2628220532" &&
+        admobNativeUnitId != "ca-app-pub-3940256099942544/2247696110"
       ) {
-        "Release build requires your real AdMob App ID and feed banner unit ID, with ADMOB_TEST_MODE=false."
+        "Release build requires your real AdMob App ID and native ad unit ID, with ADMOB_TEST_MODE=false."
       }
       check(
         supabaseUrl.startsWith("https://") &&
