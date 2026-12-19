@@ -65,7 +65,8 @@ class MediaUploadManager(
         .build()
 
     companion object {
-        const val MAX_IMAGE_BYTES = 12L * 1024L * 1024L // 12 MB moderation limit\n        const val MAX_SOURCE_IMAGE_BYTES = 100L * 1024L * 1024L // allow large originals to be compressed locally
+        const val MAX_IMAGE_BYTES = 12L * 1024L * 1024L // 12 MB moderation limit
+        const val MAX_SOURCE_IMAGE_BYTES = 100L * 1024L * 1024L // allow large originals to be compressed locally
         const val MAX_VIDEO_BYTES = 50L * 1024L * 1024L // 50 MB compressed upload limit
         const val MAX_SOURCE_VIDEO_BYTES = 500L * 1024L * 1024L // source processing guard
         const val VIDEO_OUTPUT_HEIGHT = 720
