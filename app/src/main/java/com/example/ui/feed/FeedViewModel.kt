@@ -129,15 +129,19 @@ class FeedViewModel(
         loadViewerInteractions()
     }
 
-    fun clearUserSpecificState(activeViewerId: String) {
+    fun cancelCreatorAnalyticsForOtherViewers(activeViewerId: String) {
         // Preserve submissions already started for the newly active account;
-        // only cancel work that belongs to the previous session.
+        // only cancel work that belongs to a previous session.
         creatorAnalyticsJobs.entries
             .filter { it.value != activeViewerId }
             .forEach { (job, _) ->
                 job.cancel()
                 creatorAnalyticsJobs.remove(job)
             }
+    }
+
+    fun clearUserSpecificState(activeViewerId: String) {
+        cancelCreatorAnalyticsForOtherViewers(activeViewerId)
         commentsLoadJob?.cancel()
         commentsLoadJob = null
         _uiState.update {
