@@ -602,6 +602,16 @@ class SkillectRepository(
         updateProfileFields(uid, mapOf("skills" to cleanSkills)).map { Unit }
     }
 
+    private fun PostDto.isShortVideo(): Boolean {
+        if (postType.equals("video", ignoreCase = true)) return true
+        if (mediaTypes.any { it.equals("video", ignoreCase = true) }) return true
+        return (mediaUrls + listOfNotNull(imageUrl)).any { url ->
+            val path = url.substringBefore('?').lowercase()
+            path.endsWith(".mp4") || path.endsWith(".mov") ||
+                path.endsWith(".m4v") || path.endsWith(".webm")
+        }
+    }
+
     private fun PostDto.normalizedForUi(): PostDto {
         val resolvedMediaUrls = mediaUrls.ifEmpty {
             listOfNotNull(imageUrl?.takeIf { it.isNotBlank() })
@@ -704,8 +714,11 @@ class SkillectRepository(
                 offset = offset,
             )
             if (!resp.isSuccessful) return@guardConfigured Result.failure(IllegalStateException(resp.parseError()))
+            // Shorts are intentionally kept out of the regular feed. Hidden
+            // moderation-pending media must not leave a caption-only feed card.
             val posts = resp.body().orEmpty()
                 .map { it.normalizedForUi() }
+                .filterNot { it.moderationHidden || it.isShortVideo() }
                 .sortedByDescending { it.createdAt }
             val resolvedPosts = resolveB2PostMedia(posts)
             resolvedPosts.mapNotNull { it.author }.forEach { author -> profileByIdCache[author.id] = author }
@@ -753,15 +766,7 @@ class SkillectRepository(
         if (!resp.isSuccessful) return@guardConfigured Result.failure(IllegalStateException(resp.parseError()))
         val videos = resp.body().orEmpty()
             .map { it.normalizedForUi() }
-            .filter { post ->
-                post.postType.equals("video", ignoreCase = true) ||
-                    post.mediaTypes.any { it.equals("video", ignoreCase = true) } ||
-                    post.mediaUrls.any { url ->
-                        val path = url.substringBefore('?').lowercase()
-                        path.endsWith(".mp4") || path.endsWith(".mov") ||
-                            path.endsWith(".m4v") || path.endsWith(".webm")
-                    }
-            }
+            .filter { post -> !post.moderationHidden && post.isShortVideo() }
         Result.success(resolveB2PostMedia(videos.sortedByDescending { it.createdAt }))
     }
 
