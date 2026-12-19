@@ -109,7 +109,7 @@ RETURNS trigger
 LANGUAGE plpgsql
 SECURITY DEFINER
 SET search_path = ''
-AS $
+AS $guard$
 BEGIN
   IF OLD.status <> 'pending'
      OR OLD.role <> 'member'
@@ -122,7 +122,7 @@ BEGIN
   END IF;
   RETURN NEW;
 END;
-$;
+$guard$;
 
 REVOKE ALL ON FUNCTION private.guard_community_join_request_approval() FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION private.guard_community_join_request_approval() TO authenticated;
