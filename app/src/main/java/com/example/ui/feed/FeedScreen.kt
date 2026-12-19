@@ -98,7 +98,7 @@ import com.example.core.designsystem.SkillectCard
 import com.example.core.designsystem.SkillectCrimson
 import com.example.core.designsystem.SkillectOutlinedButton
 import com.example.core.designsystem.SkillectPrimaryButton
-import com.example.core.ads.SkillectBannerAd
+import com.example.SkillectBannerAd
 import com.example.core.media.UploadProgressState
 import com.example.core.media.VideoPlayerBox
 import com.example.core.network.PostDto
