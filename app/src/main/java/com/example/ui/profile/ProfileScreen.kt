@@ -91,6 +91,7 @@ import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import com.example.R
 import com.example.core.config.AppConfig
+import com.example.core.network.CreatorAnalyticsSummaryDto
 import com.example.core.designsystem.BackendConfigBanner
 import com.example.core.designsystem.EmptyStateCard
 import com.example.core.designsystem.ErrorRetryCard
@@ -208,6 +209,7 @@ fun ProfileScreen(
 
     LaunchedEffect(selectedTab, isOwnProfile) {
         if (selectedTab == 4 && isOwnProfile) viewModel.refreshSavedContent()
+        if (selectedTab == 5 && isOwnProfile) viewModel.refreshCreatorAnalytics()
     }
 
     LaunchedEffect(isOwnProfile) {
@@ -1017,6 +1019,9 @@ fun ProfileScreen(
                             CreatorAnalyticsDashboard(
                                 postsCount = uiState.postsCount ?: profile?.postsCount ?: uiState.posts.size,
                                 followersCount = uiState.followersCount ?: profile?.followersCount ?: 0,
+                                analytics = uiState.creatorAnalytics,
+                                isLoading = uiState.isLoadingCreatorAnalytics,
+                                error = uiState.creatorAnalyticsError,
                             )
                         }
                     }
@@ -1549,210 +1554,99 @@ fun ProfileScreen(
 private fun CreatorAnalyticsDashboard(
     postsCount: Int,
     followersCount: Int,
+    analytics: CreatorAnalyticsSummaryDto?,
+    isLoading: Boolean,
+    error: String?,
 ) {
-    val colorScheme = MaterialTheme.colorScheme
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 16.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp),
-    ) {
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(24.dp))
-                .background(
-                    Brush.linearGradient(
-                        colors = listOf(
-                            colorScheme.primary,
-                            colorScheme.primary.copy(alpha = 0.78f),
-                            colorScheme.tertiary,
-                        ),
-                    ),
-                )
-                .padding(20.dp),
-        ) {
+    val colors = MaterialTheme.colorScheme
+    val days = analytics?.daily.orEmpty().takeLast(14)
+    val maxViews = days.maxOfOrNull { it.views }?.coerceAtLeast(1) ?: 1
+    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(Brush.linearGradient(listOf(colors.primary, colors.primary.copy(alpha = 0.78f), colors.tertiary))).padding(20.dp)) {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(
-                    text = "CREATOR STUDIO",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = Color.White.copy(alpha = 0.82f),
-                    fontWeight = FontWeight.Bold,
-                )
-                Text(
-                    text = "Your work,\nyour momentum.",
-                    style = MaterialTheme.typography.headlineMedium,
-                    color = Color.White,
-                    fontWeight = FontWeight.Bold,
-                )
-                Text(
-                    text = "A clear view of how your ideas reach the community.",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = Color.White.copy(alpha = 0.9f),
-                )
-                Row(
-                    modifier = Modifier
-                        .clip(CircleShape)
-                        .background(Color.White.copy(alpha = 0.18f))
-                        .padding(horizontal = 11.dp, vertical = 7.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Lock,
-                        contentDescription = null,
-                        tint = Color.White,
-                        modifier = Modifier.width(14.dp).height(14.dp),
-                    )
-                    Text(
-                        text = "Only you can see these insights",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = Color.White,
-                    )
+                Text("CREATOR STUDIO", style = MaterialTheme.typography.labelMedium, color = Color.White.copy(alpha = 0.82f), fontWeight = FontWeight.Bold)
+                Text("Your work,\nyour momentum.", style = MaterialTheme.typography.headlineMedium, color = Color.White, fontWeight = FontWeight.Bold)
+                Text("A clear view of how your ideas reach the community.", style = MaterialTheme.typography.bodyMedium, color = Color.White.copy(alpha = 0.9f))
+                Row(Modifier.clip(CircleShape).background(Color.White.copy(alpha = 0.18f)).padding(horizontal = 11.dp, vertical = 7.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Icon(Icons.Rounded.Lock, contentDescription = null, tint = Color.White, modifier = Modifier.width(14.dp).height(14.dp))
+                    Text("Only you can see these insights", style = MaterialTheme.typography.labelSmall, color = Color.White)
                 }
             }
         }
-
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text("Your overview", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-            Text(
-                "Your profile at a glance",
-                style = MaterialTheme.typography.bodySmall,
-                color = colorScheme.onSurfaceVariant,
-            )
+            Text("Performance from the last 30 days", style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
         }
-
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            AnalyticsMetricCard(
-                label = "Posts",
-                value = AppConfig.formatCompactCount(postsCount),
-                helper = "Published",
-                accent = colorScheme.primary,
-                modifier = Modifier.weight(1f),
-            )
-            AnalyticsMetricCard(
-                label = "Followers",
-                value = AppConfig.formatCompactCount(followersCount),
-                helper = "Your network",
-                accent = colorScheme.tertiary,
-                modifier = Modifier.weight(1f),
-            )
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            AnalyticsMetricCard("Posts", AppConfig.formatCompactCount(postsCount), "Published", colors.primary, Modifier.weight(1f))
+            AnalyticsMetricCard("Followers", AppConfig.formatCompactCount(followersCount), "Your network", colors.tertiary, Modifier.weight(1f))
         }
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            AnalyticsMetricCard(
-                label = "Content views",
-                value = "—",
-                helper = "Tracking connection next",
-                accent = colorScheme.secondary,
-                modifier = Modifier.weight(1f),
-            )
-            AnalyticsMetricCard(
-                label = "Watch time",
-                value = "—",
-                helper = "Playback insights next",
-                accent = colorScheme.primary,
-                modifier = Modifier.weight(1f),
-            )
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            AnalyticsMetricCard("Content views", analytics?.totalViews?.let { AppConfig.formatCompactCount(it) } ?: if (isLoading) "…" else "—", "Eligible views", colors.secondary, Modifier.weight(1f))
+            AnalyticsMetricCard("Watch time", analytics?.totalWatchTimeMs?.let(::formatAnalyticsWatchTime) ?: if (isLoading) "…" else "—", "Shorts playback", colors.primary, Modifier.weight(1f))
         }
-
-        Card(
-            modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(22.dp),
-            colors = CardDefaults.cardColors(containerColor = colorScheme.surfaceContainer),
-        ) {
-            Column(
-                modifier = Modifier.padding(18.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
+        Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(22.dp), colors = CardDefaults.cardColors(containerColor = colors.surfaceContainer)) {
+            Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                     Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
                         Text("Performance", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                        Text("Your content over time", style = MaterialTheme.typography.bodySmall, color = colorScheme.onSurfaceVariant)
+                        Text("Daily eligible views", style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
                     }
-                    Text(
-                        text = "COMING SOON",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = colorScheme.primary,
-                        fontWeight = FontWeight.Bold,
-                        modifier = Modifier
-                            .clip(CircleShape)
-                            .background(colorScheme.primary.copy(alpha = 0.12f))
-                            .padding(horizontal = 9.dp, vertical = 6.dp),
-                    )
+                    Text("30 DAYS", style = MaterialTheme.typography.labelSmall, color = colors.primary, fontWeight = FontWeight.Bold)
                 }
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(126.dp)
-                        .clip(RoundedCornerShape(16.dp))
-                        .background(colorScheme.surfaceVariant.copy(alpha = 0.48f))
-                        .padding(14.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text(
-                            "Your growth story starts here",
-                            style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.SemiBold,
-                            textAlign = TextAlign.Center,
-                        )
-                        Text(
-                            "Daily views and watch-time trends will appear when secure analytics reporting is connected.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = colorScheme.onSurfaceVariant,
-                            textAlign = TextAlign.Center,
-                        )
+                when {
+                    isLoading && analytics == null -> Text("Loading your performance…", style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+                    error != null && analytics == null -> Text("Analytics are not connected yet. Your profile and posts are safe.", style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+                    days.all { it.views == 0 } -> Box(Modifier.fillMaxWidth().height(116.dp), contentAlignment = Alignment.Center) {
+                        Text("Your first eligible views will appear here.", style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant, textAlign = TextAlign.Center)
+                    }
+                    else -> {
+                        Row(Modifier.fillMaxWidth().height(112.dp), horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.Bottom) {
+                            days.forEach { day ->
+                                val barHeight = (8f + (day.views.toFloat() / maxViews.toFloat()) * 82f).coerceAtMost(90f)
+                                Box(Modifier.weight(1f).height(barHeight.dp).clip(RoundedCornerShape(topStart = 5.dp, topEnd = 5.dp)).background(colors.primary.copy(alpha = if (day.views > 0) 0.88f else 0.16f)))
+                            }
+                        }
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            Text(days.firstOrNull()?.date?.takeLast(5).orEmpty(), style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
+                            Text(days.lastOrNull()?.date?.takeLast(5).orEmpty(), style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
+                        }
                     }
                 }
             }
         }
-
-        Card(
-            modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(22.dp),
-            colors = CardDefaults.cardColors(containerColor = colorScheme.surfaceContainer),
-        ) {
-            Column(
-                modifier = Modifier.padding(18.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                Text("Content insights", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                AnalyticsComingSoonRow(
-                    title = "Top-performing posts",
-                    subtitle = "See which ideas connect with your audience",
-                    color = colorScheme.primary,
-                )
-                HorizontalDivider(color = colorScheme.outlineVariant)
-                AnalyticsComingSoonRow(
-                    title = "Shorts watch time",
-                    subtitle = "Understand how long people stay with your videos",
-                    color = colorScheme.tertiary,
-                )
-                HorizontalDivider(color = colorScheme.outlineVariant)
-                AnalyticsComingSoonRow(
-                    title = "Audience activity",
-                    subtitle = "Discover when your community is most active",
-                    color = colorScheme.secondary,
-                )
+        Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(22.dp), colors = CardDefaults.cardColors(containerColor = colors.surfaceContainer)) {
+            Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text("Top-performing content", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                val top = analytics?.topPosts.orEmpty()
+                if (top.isEmpty()) Text("Your best-performing posts will show here after they receive eligible views.", style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+                else top.forEachIndexed { index, post ->
+                    if (index > 0) HorizontalDivider(color = colors.outlineVariant)
+                    Row(Modifier.fillMaxWidth().padding(vertical = 5.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Text("${index + 1}", style = MaterialTheme.typography.titleSmall, color = colors.primary, fontWeight = FontWeight.Bold)
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                            Text(post.title.ifBlank { "Untitled post" }, maxLines = 2, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+                            Text("${AppConfig.formatCompactCount(post.views)} eligible views", style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
+                        }
+                        if (post.watchTimeMs > 0L) Text(formatAnalyticsWatchTime(post.watchTimeMs), style = MaterialTheme.typography.labelMedium, color = colors.primary, fontWeight = FontWeight.Bold)
+                    }
+                }
             }
         }
+        Text("Analytics are private to your account. Watch time is reported by the app and is for informational insights only. It is not verified viewing or payout data.", style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant, modifier = Modifier.padding(horizontal = 2.dp))
+        if (error != null && analytics != null) Text(error, style = MaterialTheme.typography.labelSmall, color = colors.error)
+    }
+}
 
-        Text(
-            text = "Analytics are private to your account. Detailed performance numbers will appear only after server-side validation and secure reporting are in place.",
-            style = MaterialTheme.typography.bodySmall,
-            color = colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(horizontal = 2.dp, vertical = 2.dp),
-        )
+private fun formatAnalyticsWatchTime(milliseconds: Long): String {
+    val seconds = milliseconds.coerceAtLeast(0L) / 1000L
+    val hours = seconds / 3600L
+    val minutes = (seconds % 3600L) / 60L
+    val remainder = seconds % 60L
+    return when {
+        hours > 0 -> "${hours}h ${minutes}m"
+        minutes > 0 -> "${minutes}m ${remainder}s"
+        else -> "${remainder}s"
     }
 }
 
