@@ -1,0 +1,93 @@
+-- Private community membership requests.
+-- Requests use community_members.status='pending'; only active rows count as members.
+
+CREATE OR REPLACE FUNCTION private.can_manage_community(target_community_id uuid)
+RETURNS boolean
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+  SELECT
+    EXISTS (
+      SELECT 1
+      FROM public.communities c
+      WHERE c.id = target_community_id
+        AND c.created_by = (SELECT auth.uid())
+    )
+    OR EXISTS (
+      SELECT 1
+      FROM public.community_members cm
+      WHERE cm.community_id = target_community_id
+        AND cm.user_id = (SELECT auth.uid())
+        AND cm.status = 'active'
+        AND cm.role IN ('owner', 'moderator')
+    );
+$$;
+
+REVOKE ALL ON FUNCTION private.can_manage_community(uuid) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION private.can_manage_community(uuid) TO authenticated;
+
+DROP POLICY IF EXISTS "Users join communities" ON public.community_members;
+CREATE POLICY "Users join public communities or request private access"
+ON public.community_members
+FOR INSERT
+TO authenticated
+WITH CHECK (
+  user_id = (SELECT auth.uid())
+  AND private.is_profile_onboarded()
+  AND role = 'member'
+  AND (
+    (
+      status = 'active'
+      AND EXISTS (
+        SELECT 1 FROM public.communities c
+        WHERE c.id = community_members.community_id
+          AND c.is_private = false
+      )
+    )
+    OR
+    (
+      status = 'pending'
+      AND EXISTS (
+        SELECT 1 FROM public.communities c
+        WHERE c.id = community_members.community_id
+          AND c.is_private = true
+      )
+    )
+  )
+);
+
+CREATE POLICY "Users can view their own community membership"
+ON public.community_members
+FOR SELECT
+TO authenticated
+USING (user_id = (SELECT auth.uid()));
+
+CREATE POLICY "Community managers approve pending join requests"
+ON public.community_members
+FOR UPDATE
+TO authenticated
+USING (
+  status = 'pending'
+  AND role = 'member'
+  AND private.can_manage_community(community_id)
+)
+WITH CHECK (
+  status = 'active'
+  AND role = 'member'
+  AND private.can_manage_community(community_id)
+);
+
+CREATE POLICY "Community managers reject pending join requests"
+ON public.community_members
+FOR DELETE
+TO authenticated
+USING (
+  status = 'pending'
+  AND role = 'member'
+  AND private.can_manage_community(community_id)
+);
+
+COMMENT ON FUNCTION private.can_manage_community(uuid)
+IS 'Returns true when the current authenticated user owns or actively moderates the target community.';
