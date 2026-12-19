@@ -1232,9 +1232,9 @@ class SkillectRepository(
     suspend fun fetchMyJoinedCommunityIds(): Result<Set<String>> = guardConfigured {
         val uid = sessionStore.currentSession().userId
         if (uid.isBlank()) return@guardConfigured Result.success(emptySet())
-        val resp = postgrestApi.getCommunityMembers(userIdEq = "eq.$uid", select = "community_id,user_id,role,created_at")
+        val resp = postgrestApi.getCommunityMembers(userIdEq = "eq.$uid", select = "community_id,user_id,role,status,created_at")
         if (!resp.isSuccessful) return@guardConfigured Result.failure(IllegalStateException(resp.parseError()))
-        Result.success(resp.body().orEmpty().map { it.communityId }.toSet())
+        Result.success(resp.body().orEmpty().filter { it.status == "active" }.map { it.communityId }.toSet())
     }
 
     suspend fun createCommunity(
