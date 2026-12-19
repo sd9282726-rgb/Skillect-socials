@@ -87,7 +87,11 @@ Deno.serve(async (request: Request) => {
       );
       const memberships = membershipResponse.ok ? await membershipResponse.json() : [];
       if (!memberships.length) return json(403, { error: "Join this community before sharing media" });
-    } catch {
+    } catch (error) {
+      console.error("moderate-media community check failed", {
+        stage,
+        error_name: error instanceof Error ? error.name : "UnknownError",
+      });
       return json(503, { error: "Could not verify community access" });
     }
   }
@@ -109,7 +113,15 @@ Deno.serve(async (request: Request) => {
   const objectKey = userId + "/posts/" + crypto.randomUUID() + "." + extension;
   let storage;
   stage = "b2_client_initialization";
-  try { storage = b2Client(); } catch { return json(503, { error: "Backblaze storage is not configured" }); }
+  try {
+    storage = b2Client();
+  } catch (error) {
+    console.error("moderate-media B2 client initialization failed", {
+      stage,
+      error_name: error instanceof Error ? error.name : "UnknownError",
+    });
+    return json(503, { error: "Backblaze storage is not configured" });
+  }
   stage = "b2_put_object";
   try {
     await storage.client.send(new PutObjectCommand({
@@ -119,7 +131,11 @@ Deno.serve(async (request: Request) => {
       ContentType: file.type,
       ContentLength: file.size,
     }));
-  } catch {
+  } catch (error) {
+    console.error("moderate-media B2 object upload failed", {
+      stage,
+      error_name: error instanceof Error ? error.name : "UnknownError",
+    });
     return json(502, { error: "Could not save image to private media storage" });
   }
 
