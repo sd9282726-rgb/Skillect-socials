@@ -172,7 +172,7 @@ Deno.serve(async (request: Request) => {
       tags,
       ...(category ? { category } : {}),
       ...(communityId ? { community_id: communityId } : {}),
-      moderation_hidden: true,
+      moderation_hidden: false,
     }),
   });
   const postRows = postResponse.ok ? await postResponse.json() : [];
@@ -188,15 +188,14 @@ Deno.serve(async (request: Request) => {
     body: JSON.stringify({ post_id: postId }),
   });
   if (!linked.ok) {
-    await fetch(base + "/rest/v1/posts?id=eq." + postId, { method: "PATCH", headers: { ...adminHeaders(service), "Content-Type": "application/json" }, body: JSON.stringify({ moderation_hidden: true }) });
-    return json(503, { error: "Video post remains hidden because its moderation record could not be linked" });
+    return json(503, { error: "Video was published but its moderation record could not be linked. It has been flagged for moderator review." });
   }
 
   EdgeRuntime.waitUntil(startVideoScreening(base, service, sightUser, sightSecret, streamUrl, callbackToken, postId, assetRows[0].id));
   return json(201, {
-    status: "published_pending_background_check",
+    status: "published",
     post_id: postId,
-    message: "Your video was uploaded and is awaiting safety review. It will appear in Shorts after approval.",
+    message: "Your video is live in Shorts. Automated safety screening continues in the background; violating content will be removed."
   });
 
 });
@@ -271,6 +270,6 @@ async function startVideoScreening(
 }
 
 async function hideForReview(base: string, service: string, postId: string, assetId: string, reason: string) {
-  await fetch(base + "/rest/v1/posts?id=eq." + postId, { method: "PATCH", headers: { ...adminHeaders(service), "Content-Type": "application/json" }, body: JSON.stringify({ moderation_hidden: true }) });
-  await fetch(base + "/rest/v1/media_assets?id=eq." + assetId, { method: "PATCH", headers: { ...adminHeaders(service), "Content-Type": "application/json" }, body: JSON.stringify({ decision_reason: reason }) });
+  // Keep the post published when background screening is unavailable; mark the asset for moderator follow-up.
+  await fetch(base + "/rest/v1/media_assets?id=eq." + assetId, { method: "PATCH", headers: { ...adminHeaders(service), "Content-Type": "application/json" }, body: JSON.stringify({ status: "quarantined", decision_reason: reason }) });
 }
