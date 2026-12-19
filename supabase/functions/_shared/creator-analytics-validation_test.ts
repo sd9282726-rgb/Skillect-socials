@@ -1,4 +1,5 @@
 import {
+  canViewCommunityPost,
   isAtLeast16,
   isValidUuid,
   validateContentEvent,
@@ -67,5 +68,29 @@ Deno.test("unsupported event types and invalid identifiers are rejected", () => 
   }
   if (validateContentEvent({ ...base, post_id: "bad", event_type: "feed_view" }).ok) {
     throw new Error("Invalid post id must fail");
+  }
+});
+
+Deno.test("public community posts do not require membership", () => {
+  if (!canViewCommunityPost(false, false)) {
+    throw new Error("A public community post should allow a non-member");
+  }
+  if (!canViewCommunityPost(false, true)) {
+    throw new Error("A public community post should allow a member");
+  }
+});
+
+Deno.test("private community posts require active membership", () => {
+  if (!canViewCommunityPost(true, true)) {
+    throw new Error("An active member should be eligible for a private community post");
+  }
+  if (canViewCommunityPost(true, false)) {
+    throw new Error("A non-member or inactive member must not be eligible");
+  }
+});
+
+Deno.test("unknown community privacy values fail closed", () => {
+  if (canViewCommunityPost(null, true) || canViewCommunityPost("false", false)) {
+    throw new Error("Unknown privacy values must not be treated as public");
   }
 });
