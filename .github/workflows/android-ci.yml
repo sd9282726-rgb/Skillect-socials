@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - design/skillect-orange-studio-ui
+      - feature/stage-a-content-view-tracking
   pull_request:
     branches:
       - design/skillect-orange-studio-ui
