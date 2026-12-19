@@ -90,6 +90,7 @@ class ProfileSettingsViewModel(
 
     private val _uiState = MutableStateFlow(ProfileSettingsUiState())
     private var profileLoadJob: Job? = null
+    private var creatorAnalyticsJob: Job? = null
     private val profileCache = mutableMapOf<String, ProfileDto>()
     private val profileSectionsCache = mutableMapOf<String, CachedProfileSections>()
     private val networkListCache = mutableMapOf<Pair<String, Boolean>, List<ProfileDto>>()
@@ -154,15 +155,25 @@ class ProfileSettingsViewModel(
     }
 
     fun refreshCreatorAnalytics() {
-        viewModelScope.launch {
-            if (repository.sessionStore.currentSession().userId.isBlank()) {
-                _uiState.update { it.copy(creatorAnalytics = null, isLoadingCreatorAnalytics = false, creatorAnalyticsError = "Sign in to view creator insights.") }
-                return@launch
-            }
+        creatorAnalyticsJob?.cancel()
+        val requestedUserId = repository.sessionStore.currentSession().userId
+        if (requestedUserId.isBlank()) {
+            _uiState.update { it.copy(creatorAnalytics = null, isLoadingCreatorAnalytics = false, creatorAnalyticsError = "Sign in to view creator insights.") }
+            return
+        }
+        creatorAnalyticsJob = viewModelScope.launch {
             _uiState.update { it.copy(isLoadingCreatorAnalytics = true, creatorAnalyticsError = null) }
             repository.fetchCreatorAnalytics().fold(
-                onSuccess = { summary -> _uiState.update { it.copy(creatorAnalytics = summary, isLoadingCreatorAnalytics = false, creatorAnalyticsError = null) } },
-                onFailure = { error -> _uiState.update { it.copy(isLoadingCreatorAnalytics = false, creatorAnalyticsError = error.message ?: "Creator analytics are temporarily unavailable.") } },
+                onSuccess = { summary ->
+                    if (repository.sessionStore.currentSession().userId == requestedUserId) {
+                        _uiState.update { it.copy(creatorAnalytics = summary, isLoadingCreatorAnalytics = false, creatorAnalyticsError = null) }
+                    }
+                },
+                onFailure = { error ->
+                    if (repository.sessionStore.currentSession().userId == requestedUserId) {
+                        _uiState.update { it.copy(isLoadingCreatorAnalytics = false, creatorAnalyticsError = error.message ?: "Creator analytics are temporarily unavailable.") }
+                    }
+                },
             )
         }
     }
@@ -188,6 +199,8 @@ class ProfileSettingsViewModel(
     fun clearPrivateState() {
         profileLoadJob?.cancel()
         profileLoadJob = null
+        creatorAnalyticsJob?.cancel()
+        creatorAnalyticsJob = null
         profileCache.clear()
         profileSectionsCache.clear()
         networkListCache.clear()
@@ -227,6 +240,17 @@ class ProfileSettingsViewModel(
             }
 
             val isOwnProfile = effectiveId == myId
+            if (!isOwnProfile) {
+                creatorAnalyticsJob?.cancel()
+                creatorAnalyticsJob = null
+                _uiState.update {
+                    it.copy(
+                        creatorAnalytics = null,
+                        isLoadingCreatorAnalytics = false,
+                        creatorAnalyticsError = null,
+                    )
+                }
+            }
             val current = _uiState.value
             val persistedProfile = if (isOwnProfile) {
                 repository.sessionStore.cachedProfile(effectiveId)
