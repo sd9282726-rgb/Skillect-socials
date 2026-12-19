@@ -139,14 +139,12 @@ fun FeedScreen(
                 val visibleFraction = visiblePixels.toFloat() / item.size.toFloat()
                 postId.takeIf { visibleFraction >= 0.5f }
             }.toSet()
+            visiblePostIds.forEach { postId ->
+                trackers.getOrPut(postId) { VisibilityWatchTimeTracker() }
+            }
             val nowMs = SystemClock.elapsedRealtime()
             trackers.forEach { (postId, tracker) ->
                 val eligibleDuration = tracker.updateVisibility(postId in visiblePostIds, nowMs)
-                if (eligibleDuration != null) reportEligiblePostView(postId, eligibleDuration)
-            }
-            visiblePostIds.forEach { postId ->
-                val tracker = trackers.getOrPut(postId) { VisibilityWatchTimeTracker() }
-                val eligibleDuration = tracker.updateVisibility(true, nowMs)
                 if (eligibleDuration != null) reportEligiblePostView(postId, eligibleDuration)
             }
             delay(250L)
