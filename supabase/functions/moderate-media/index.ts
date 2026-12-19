@@ -28,9 +28,12 @@ function b2Client() {
 }
 
 Deno.serve(async (request: Request) => {
+  let stage = "request_validation";
+  try {
   if (request.method === "OPTIONS") return new Response("ok", { headers: cors });
   if (request.method !== "POST") return json(405, { error: "Method not allowed" });
 
+  stage = "configuration";
   const base = Deno.env.get("SUPABASE_URL");
   const anon = Deno.env.get("SUPABASE_ANON_KEY");
   const service = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
@@ -40,12 +43,14 @@ Deno.serve(async (request: Request) => {
 
   const authorization = request.headers.get("Authorization");
   if (!authorization?.startsWith("Bearer ")) return json(401, { error: "Authentication required" });
+  stage = "auth_verification";
   const auth = await fetch(base + "/auth/v1/user", { headers: { apikey: anon, Authorization: authorization } });
   if (!auth.ok) return json(401, { error: "Invalid session" });
   const user = await auth.json();
   const userId = user?.id as string | undefined;
   if (!userId) return json(401, { error: "Invalid session" });
 
+  stage = "account_enforcement";
   const bansResponse = await fetch(
     base + "/rest/v1/account_enforcements?select=status&user_id=eq." + encodeURIComponent(userId) + "&limit=1",
     { headers: adminHeaders(service) },
@@ -54,6 +59,7 @@ Deno.serve(async (request: Request) => {
   if ((await bansResponse.json()).length) return json(403, { error: "This account is restricted" });
 
   let form: FormData;
+  stage = "multipart_parse";
   try { form = await request.formData(); } catch { return json(400, { error: "Expected multipart form data" }); }
   const file = form.get("file");
   const caption = String(form.get("content") ?? "").trim();
@@ -66,6 +72,7 @@ Deno.serve(async (request: Request) => {
       return json(400, { error: "Invalid community" });
     }
     try {
+      stage = "community_access";
       const communityResponse = await fetch(
         base + "/rest/v1/communities?select=id,is_private&id=eq." + encodeURIComponent(communityId) + "&limit=1",
         { headers: adminHeaders(service) },
@@ -101,7 +108,9 @@ Deno.serve(async (request: Request) => {
   const extension = file.type === "image/jpeg" ? "jpg" : file.type.split("/")[1];
   const objectKey = userId + "/posts/" + crypto.randomUUID() + "." + extension;
   let storage;
+  stage = "b2_client_initialization";
   try { storage = b2Client(); } catch { return json(503, { error: "Backblaze storage is not configured" }); }
+  stage = "b2_put_object";
   try {
     await storage.client.send(new PutObjectCommand({
       Bucket: storage.bucket,
@@ -115,6 +124,7 @@ Deno.serve(async (request: Request) => {
   }
 
   const mediaRef = "b2://" + objectKey;
+  stage = "media_asset_create";
   const assetResponse = await fetch(base + "/rest/v1/media_assets", {
     method: "POST",
     headers: { ...adminHeaders(service), "Content-Type": "application/json", Prefer: "return=representation" },
@@ -139,6 +149,7 @@ Deno.serve(async (request: Request) => {
     return json(503, { error: "Image uploaded but its moderation record could not be created" });
   }
 
+  stage = "post_create";
   const postResponse = await fetch(base + "/rest/v1/posts?select=id", {
     method: "POST",
     headers: { ...adminHeaders(service), "Content-Type": "application/json", Prefer: "return=representation" },
@@ -163,6 +174,7 @@ Deno.serve(async (request: Request) => {
   }
 
   const postId = postRows[0].id;
+  stage = "media_asset_link";
   const linked = await fetch(base + "/rest/v1/media_assets?id=eq." + assets[0].id, {
     method: "PATCH",
     headers: { ...adminHeaders(service), "Content-Type": "application/json", Prefer: "return=minimal" },
@@ -186,6 +198,13 @@ Deno.serve(async (request: Request) => {
     post_id: postId,
     message: "Your image is published. Background safety checks will continue.",
   });
+  } catch (error) {
+    console.error("moderate-media request failed", {
+      stage,
+      error_name: error instanceof Error ? error.name : "UnknownError",
+    });
+    return json(503, { error: "Media upload could not be completed" });
+  }
 });
 
 async function moderateImage(
