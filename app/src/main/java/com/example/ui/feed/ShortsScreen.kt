@@ -65,11 +65,13 @@ import com.example.core.designsystem.SkillectPrimaryButton
 import com.example.core.media.VideoPlayerBox
 import com.example.core.analytics.content.PlaybackWatchTimeTracker
 import com.example.core.network.PostDto
+import com.example.SkillectNativeAd
 
 @Composable
 fun ShortsScreen(
     uiState: FeedUiState,
     currentUserId: String,
+    showAds: Boolean = false,
     viewModel: FeedViewModel,
     onBack: () -> Unit,
     onOpenProfile: (String) -> Unit,
@@ -129,13 +131,26 @@ fun ShortsScreen(
                 )
             }
         } else {
-            val pagerState = rememberPagerState(pageCount = { uiState.shortVideos.size })
+            val adPageCount = if (showAds) uiState.shortVideos.size / 8 else 0
+            val pagerPageCount = uiState.shortVideos.size + adPageCount
+            val pagerState = rememberPagerState(pageCount = { pagerPageCount })
             VerticalPager(
                 state = pagerState,
                 modifier = Modifier.fillMaxSize(),
                 beyondViewportPageCount = 1,
             ) { page ->
-                val videoPost = uiState.shortVideos[page]
+                val isAdPage = showAds && (page + 1) % 9 == 0
+                if (isAdPage) {
+                    Box(
+                        modifier = Modifier.fillMaxSize().background(Color.Black).padding(20.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        SkillectNativeAd(modifier = Modifier.fillMaxWidth())
+                    }
+                } else {
+                val adsBeforePage = if (showAds) (page + 1) / 9 else 0
+                val videoIndex = page - adsBeforePage
+                val videoPost = uiState.shortVideos[videoIndex]
                 val isLiked = videoPost.id in uiState.likedPostIds
                 val mediaUrl = videoPost.mediaUrls.firstOrNull().orEmpty()
                 val watchTimeTracker = remember(currentUserId, videoPost.id) { PlaybackWatchTimeTracker() }
@@ -335,6 +350,7 @@ fun ShortsScreen(
                             )
                         }
                     }
+                }
                 }
             }
         }
