@@ -4,6 +4,10 @@ on:
   push:
     branches:
       - design/skillect-orange-studio-ui
+      - feature/stage-a-content-view-tracking
+  pull_request:
+    branches:
+      - design/skillect-orange-studio-ui
   workflow_dispatch:
 
 permissions:
@@ -68,6 +72,17 @@ jobs:
             fi
           done
           exit 1
+
+      - name: Upload unit test reports for diagnosis
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-unit-test-reports-${{ github.run_id }}
+          path: |
+            app/build/test-results/testDebugUnitTest/*.xml
+            app/build/reports/tests/testDebugUnitTest/**
+          if-no-files-found: warn
+          retention-days: 7
 
   signed-release:
     needs: build-and-test

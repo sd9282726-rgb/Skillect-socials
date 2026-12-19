@@ -39,10 +39,12 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -50,6 +52,9 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.core.config.AppConfig
@@ -58,6 +63,7 @@ import com.example.core.designsystem.SkillectAvatar
 import com.example.core.designsystem.SkillectCrimson
 import com.example.core.designsystem.SkillectPrimaryButton
 import com.example.core.media.VideoPlayerBox
+import com.example.core.analytics.content.PlaybackWatchTimeTracker
 import com.example.core.network.PostDto
 
 @Composable
@@ -70,9 +76,21 @@ fun ShortsScreen(
     onOpenComposer: () -> Unit,
     onRequireAuth: (createAccount: Boolean, reason: String) -> Unit = { _, _ -> },
     modifier: Modifier = Modifier,
+    onEligibleShortView: ((postId: String, watchTimeMs: Long) -> Unit)? = null,
 ) {
     val isGuest = currentUserId.isBlank()
     val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
+    var isAppInForeground by remember(lifecycleOwner) {
+        mutableStateOf(lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED))
+    }
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, _ ->
+            isAppInForeground = lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
     var reportTarget by remember { mutableStateOf<PostDto?>(null) }
     var quoteTarget by remember { mutableStateOf<PostDto?>(null) }
     var saveTarget by remember { mutableStateOf<PostDto?>(null) }
@@ -120,6 +138,20 @@ fun ShortsScreen(
                 val videoPost = uiState.shortVideos[page]
                 val isLiked = videoPost.id in uiState.likedPostIds
                 val mediaUrl = videoPost.mediaUrls.firstOrNull().orEmpty()
+                val watchTimeTracker = remember(videoPost.id) { PlaybackWatchTimeTracker() }
+                var eligibleViewReported by remember(videoPost.id) { mutableStateOf(false) }
+                val reportEligibleShortView by rememberUpdatedState(onEligibleShortView)
+
+                androidx.compose.runtime.DisposableEffect(videoPost.id) {
+                    onDispose {
+                        // Flush the final active playback interval when the pager page leaves composition.
+                        watchTimeTracker.onPlaybackChanged(false)
+                        if (!eligibleViewReported && reportEligibleShortView != null && watchTimeTracker.hasReachedThreshold()) {
+                            eligibleViewReported = true
+                            reportEligibleShortView?.invoke(videoPost.id, watchTimeTracker.totalPlaybackMs())
+                        }
+                    }
+                }
 
                 Box(modifier = Modifier.fillMaxSize()) {
                     // Only the visible page owns an ExoPlayer. Preloading players
@@ -127,8 +159,17 @@ fun ShortsScreen(
                     if (mediaUrl.isNotBlank() && pagerState.currentPage == page) {
                         VideoPlayerBox(
                             videoUrl = mediaUrl,
-                            isActive = true,
+                            isActive = isAppInForeground,
                             modifier = Modifier.fillMaxSize(),
+                            onPlaybackStateChanged = { isPlaying ->
+                                if (reportEligibleShortView != null) {
+                                    watchTimeTracker.onPlaybackChanged(isPlaying)
+                                    if (!isPlaying && !eligibleViewReported && watchTimeTracker.hasReachedThreshold()) {
+                                        eligibleViewReported = true
+                                        reportEligibleShortView?.invoke(videoPost.id, watchTimeTracker.totalPlaybackMs())
+                                    }
+                                }
+                            },
                         )
                     }
 

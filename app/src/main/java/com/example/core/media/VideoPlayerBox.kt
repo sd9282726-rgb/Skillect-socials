@@ -44,6 +44,7 @@ fun VideoPlayerBox(
     isActive: Boolean,
     modifier: Modifier = Modifier,
     showControlsOverlay: Boolean = true,
+    onPlaybackStateChanged: ((Boolean) -> Unit)? = null,
 ) {
     val context = LocalContext.current
     var isMuted by remember { mutableStateOf(false) }
@@ -72,10 +73,19 @@ fun VideoPlayerBox(
         }
     }
 
-    DisposableEffect(exoPlayer) {
-        onDispose {
-            exoPlayer.release()
+    DisposableEffect(exoPlayer, onPlaybackStateChanged) {
+        val listener = object : Player.Listener {
+            override fun onIsPlayingChanged(isPlaying: Boolean) {
+                onPlaybackStateChanged?.invoke(isPlaying)
+            }
         }
+        exoPlayer.addListener(listener)
+        onPlaybackStateChanged?.invoke(exoPlayer.isPlaying)
+        onDispose { exoPlayer.removeListener(listener) }
+    }
+
+    DisposableEffect(exoPlayer) {
+        onDispose { exoPlayer.release() }
     }
 
     Box(

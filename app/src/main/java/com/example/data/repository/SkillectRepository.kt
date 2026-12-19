@@ -797,7 +797,7 @@ class SkillectRepository(
         }
         val cleanLink = request.linkUrl?.trim()?.takeIf { it.isNotBlank() }
         if (cleanLink != null && !AppConfig.isValidHttpUrl(cleanLink)) {
-            return@guardConfigured Result.failure(IllegalArgumentException("Please enter a valid website link."))
+            return@guardConfigured Result.failure(IllegalArgumentException("Please enter a valid website link using http or https."))
         }
         val cleanPollOptions = pollOptionTexts.map { it.trim() }.filter { it.isNotBlank() }
         if (request.postType == "poll" && cleanPollOptions.size < 2) {
