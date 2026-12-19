@@ -198,7 +198,8 @@ class ProfileSettingsViewModel(
                     }
                 },
                 onFailure = { error ->
-                    val stillOwnProfile = repository.sessionStore.currentSession().userId == requestedUserId &&
+                    val stillOwnProfile = creatorAnalyticsRequestGeneration.get() == requestGeneration &&
+                        repository.sessionStore.currentSession().userId == requestedUserId &&
                         (_uiState.value.viewedProfile == null || _uiState.value.viewedProfile?.id == requestedUserId)
                     if (stillOwnProfile) {
                         _uiState.update { it.copy(isLoadingCreatorAnalytics = false, creatorAnalyticsError = error.message ?: "Creator analytics are temporarily unavailable.") }
