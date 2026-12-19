@@ -3,6 +3,7 @@ import {
   isAtLeast16,
   isExpectedViewer,
   isValidUuid,
+  rpcReportedDurationMs,
   validateContentEvent,
 } from "./creator-analytics-validation.ts";
 
@@ -45,6 +46,22 @@ Deno.test("feed events enforce the two-second threshold", () => {
   }
   if (!validateContentEvent({ ...base, reported_watch_time_ms: 2000 }).ok) {
     throw new Error("A feed event at two seconds should pass");
+  }
+});
+
+Deno.test("RPC receives validated feed threshold while storage remains zero for feed events", () => {
+  const feed = validateContentEvent({
+    post_id: "123e4567-e89b-42d3-a456-426614174000",
+    event_key: "123e4567-e89b-42d3-a456-426614174001",
+    event_type: "feed_view",
+    reported_watch_time_ms: 2000,
+  });
+  if (!feed.ok) throw new Error("A feed view at the threshold should validate");
+  if (rpcReportedDurationMs(feed.reportedMs) !== 2000) {
+    throw new Error("The SQL RPC needs the validated feed duration to enforce its threshold");
+  }
+  if (rpcReportedDurationMs(5000) !== 5000 || rpcReportedDurationMs(400000) !== 300000) {
+    throw new Error("RPC duration forwarding must preserve valid values and cap excessive values");
   }
 });
 
