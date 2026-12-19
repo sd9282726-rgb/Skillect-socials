@@ -289,7 +289,7 @@ class MediaUploadManager(
             ) ?: return null
 
             var result: ByteArray? = null
-            while (result == null && bitmap.width >= 720 && bitmap.height >= 720) {
+            while (result == null && maxOf(bitmap.width, bitmap.height) > 720) {
                 for (quality in intArrayOf(88, 82, 76, 70, 64, 58)) {
                     val output = ByteArrayOutputStream()
                     if (!bitmap.compress(Bitmap.CompressFormat.JPEG, quality, output)) continue
@@ -299,8 +299,8 @@ class MediaUploadManager(
                     }
                 }
                 if (result == null) {
-                    val nextWidth = (bitmap.width * 0.82f).toInt().coerceAtLeast(720)
-                    val nextHeight = (bitmap.height * 0.82f).toInt().coerceAtLeast(720)
+                    val nextWidth = (bitmap.width * 0.82f).toInt().coerceAtLeast(1)
+                    val nextHeight = (bitmap.height * 0.82f).toInt().coerceAtLeast(1)
                     if (nextWidth == bitmap.width && nextHeight == bitmap.height) break
                     val smaller = Bitmap.createScaledBitmap(bitmap, nextWidth, nextHeight, true)
                     bitmap.recycle()
