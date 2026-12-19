@@ -55,3 +55,9 @@ export function validateContentEvent(input: Record<string, unknown>):
 
   return { ok: true, postId, eventKey, eventType, reportedMs };
 }
+
+// Fail closed for unknown privacy values. Public communities allow eligible
+// viewers without membership; private communities require active membership.
+export function canViewCommunityPost(isPrivate: unknown, hasActiveMembership: boolean): boolean {
+  return isPrivate === false || (isPrivate === true && hasActiveMembership);
+}
