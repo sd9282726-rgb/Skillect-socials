@@ -241,7 +241,12 @@ Deno.serve(async (request: Request) => {
   const service = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
   if (!base || !anon || !service) return json(503, { error: "Creator analytics is not configured" });
 
-  const userId = await authenticate(request, base, anon);
+  let userId: string | null;
+  try {
+    userId = await authenticate(request, base, anon);
+  } catch {
+    return json(503, { error: "Authentication is temporarily unavailable" });
+  }
   if (!userId) return json(401, { error: "Sign in to access creator analytics" });
 
   let input: Record<string, unknown>;
