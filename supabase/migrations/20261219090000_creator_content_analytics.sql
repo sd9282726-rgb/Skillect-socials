@@ -58,6 +58,7 @@ begin
     if p_viewer_id is null
         or p_post_id is null
         or p_event_key is null
+        or p_event_type is null
         or p_event_type not in ('feed_view', 'short_playback')
         or p_reported_watch_time_ms is null
         or p_reported_watch_time_ms < 0
