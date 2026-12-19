@@ -136,7 +136,11 @@ fun FeedScreen(
                 if (postId !in trackedPostIds || item.size <= 0) return@mapNotNull null
                 val visiblePixels = (minOf(item.offset + item.size, layoutInfo.viewportEndOffset) -
                     maxOf(item.offset, layoutInfo.viewportStartOffset)).coerceAtLeast(0)
-                val visibleFraction = visiblePixels.toFloat() / item.size.toFloat()
+                val visibilityDenominator = minOf(
+                    item.size,
+                    (layoutInfo.viewportEndOffset - layoutInfo.viewportStartOffset).coerceAtLeast(1),
+                )
+                val visibleFraction = visiblePixels.toFloat() / visibilityDenominator.toFloat()
                 postId.takeIf { visibleFraction >= 0.5f }
             }.toSet()
             visiblePostIds.forEach { postId ->
