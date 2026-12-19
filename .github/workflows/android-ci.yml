@@ -4,6 +4,9 @@ on:
   push:
     branches:
       - design/skillect-orange-studio-ui
+  pull_request:
+    branches:
+      - design/skillect-orange-studio-ui
   workflow_dispatch:
 
 permissions:
