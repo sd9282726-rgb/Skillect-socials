@@ -72,7 +72,7 @@ fun ShortsScreen(
     onOpenComposer: () -> Unit,
     onRequireAuth: (createAccount: Boolean, reason: String) -> Unit = { _, _ -> },
     modifier: Modifier = Modifier,
-    onEligibleShortView: (postId: String, watchTimeMs: Long) -> Unit = { _, _ -> },
+    onEligibleShortView: ((postId: String, watchTimeMs: Long) -> Unit)? = null,
 ) {
     val isGuest = currentUserId.isBlank()
     val context = LocalContext.current
@@ -131,9 +131,9 @@ fun ShortsScreen(
                     onDispose {
                         // Flush the final active playback interval when the pager page leaves composition.
                         watchTimeTracker.onPlaybackChanged(false)
-                        if (!eligibleViewReported && watchTimeTracker.hasReachedThreshold()) {
+                        if (!eligibleViewReported && reportEligibleShortView != null && watchTimeTracker.hasReachedThreshold()) {
                             eligibleViewReported = true
-                            reportEligibleShortView(videoPost.id, watchTimeTracker.totalPlaybackMs())
+                            reportEligibleShortView?.invoke(videoPost.id, watchTimeTracker.totalPlaybackMs())
                         }
                     }
                 }
@@ -147,10 +147,12 @@ fun ShortsScreen(
                             isActive = true,
                             modifier = Modifier.fillMaxSize(),
                             onPlaybackStateChanged = { isPlaying ->
-                                watchTimeTracker.onPlaybackChanged(isPlaying)
-                                if (!isPlaying && !eligibleViewReported && watchTimeTracker.hasReachedThreshold()) {
-                                    eligibleViewReported = true
-                                    onEligibleShortView(videoPost.id, watchTimeTracker.totalPlaybackMs())
+                                if (reportEligibleShortView != null) {
+                                    watchTimeTracker.onPlaybackChanged(isPlaying)
+                                    if (!isPlaying && !eligibleViewReported && watchTimeTracker.hasReachedThreshold()) {
+                                        eligibleViewReported = true
+                                        reportEligibleShortView?.invoke(videoPost.id, watchTimeTracker.totalPlaybackMs())
+                                    }
                                 }
                             },
                         )
