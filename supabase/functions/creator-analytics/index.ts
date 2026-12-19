@@ -139,47 +139,22 @@ async function recordEvent(
     if (!Array.isArray(membership) || !membership.length) return json(403, { error: "Content is not eligible for analytics" });
   }
 
-  // Treat a repeated event key as an idempotent retry. The event-key unique
-  // constraint is independent of the daily post/type constraint, so checking it
-  // here avoids turning a harmless retry into a database conflict (including
-  // retries that arrive after UTC midnight).
-  const existingEventKey = await rest(base, serviceKey, "creator_content_events?" + query({
-    select: "id",
-    viewer_id: "eq." + viewerId,
-    event_key: "eq." + eventKey,
-    limit: "1",
-  }));
-  if (Array.isArray(existingEventKey) && existingEventKey.length) {
-    return json(200, { accepted: false });
-  }
-
-  // A server-side daily cap limits automated event floods. One event per viewer,
-  // post, event type and UTC day is enforced again by a database unique constraint.
-  const since = new Date();
-  since.setUTCHours(0, 0, 0, 0);
-  const daily = await rest(base, serviceKey, "creator_content_events?" + query({
-    select: "id",
-    viewer_id: "eq." + viewerId,
-    created_at: "gte." + since.toISOString(),
-    limit: "301",
-  }));
-  if (Array.isArray(daily) && daily.length >= 300) return json(429, { error: "Daily content-view limit reached" });
-
-  const inserted = await rest(
+  // The database function serializes writes per viewer, enforces the daily
+  // cap atomically, and treats either unique-key collision as a harmless replay.
+  const accepted = await rest(
     base,
     serviceKey,
-    "creator_content_events?on_conflict=viewer_id,post_id,event_type,event_day",
+    "rpc/record_creator_content_event",
     "POST",
     {
-      viewer_id: viewerId,
-      post_id: postId,
-      event_key: eventKey,
-      event_type: eventType,
-      reported_watch_time_ms: eventType === "short_playback" ? Math.min(reportedMs, 300000) : 0,
+      p_viewer_id: viewerId,
+      p_post_id: postId,
+      p_event_key: eventKey,
+      p_event_type: eventType,
+      p_reported_watch_time_ms: eventType === "short_playback" ? Math.min(reportedMs, 300000) : 0,
     },
-    "resolution=ignore-duplicates,return=representation",
   );
-  return json(200, { accepted: Array.isArray(inserted) && inserted.length > 0 });
+  return json(200, { accepted: accepted === true });
 }
 
 async function creatorSummary(base: string, serviceKey: string, userId: string) {
