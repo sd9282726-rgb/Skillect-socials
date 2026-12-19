@@ -43,6 +43,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -124,9 +125,17 @@ fun ShortsScreen(
                 val mediaUrl = videoPost.mediaUrls.firstOrNull().orEmpty()
                 val watchTimeTracker = remember(videoPost.id) { PlaybackWatchTimeTracker() }
                 var eligibleViewReported by remember(videoPost.id) { mutableStateOf(false) }
+                val reportEligibleShortView by rememberUpdatedState(onEligibleShortView)
 
                 androidx.compose.runtime.DisposableEffect(videoPost.id) {
-                    onDispose { watchTimeTracker.onPlaybackChanged(false) }
+                    onDispose {
+                        // Flush the final active playback interval when the pager page leaves composition.
+                        watchTimeTracker.onPlaybackChanged(false)
+                        if (!eligibleViewReported && watchTimeTracker.hasReachedThreshold()) {
+                            eligibleViewReported = true
+                            reportEligibleShortView(videoPost.id, watchTimeTracker.totalPlaybackMs())
+                        }
+                    }
                 }
 
                 Box(modifier = Modifier.fillMaxSize()) {
