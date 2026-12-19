@@ -1037,6 +1037,11 @@ class SkillectRepository(
                 "reported_watch_time_ms" to reportedWatchTimeMs.coerceIn(threshold, 300_000L).toInt(),
             ),
         )
+        // A session can change while Retrofit is awaiting the response. Never surface
+        // an old viewer's result to the newly signed-in account.
+        if (sessionStore.currentSession().userId != expectedViewerId) {
+            return@guardConfigured Result.success(false)
+        }
         if (!response.isSuccessful) return@guardConfigured Result.failure(IllegalStateException("Creator analytics event could not be recorded"))
         Result.success(response.body()?.accepted == true)
     }
