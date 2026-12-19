@@ -3,6 +3,10 @@ export function isValidUuid(value: unknown): value is string {
     /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value);
 }
 
+export function isExpectedViewer(authenticatedViewerId: string, expectedViewerId: unknown): boolean {
+  return isValidUuid(expectedViewerId) && expectedViewerId === authenticatedViewerId;
+}
+
 export function isAtLeast16(value: unknown, now: Date = new Date()): boolean {
   if (typeof value !== "string") return false;
   const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
