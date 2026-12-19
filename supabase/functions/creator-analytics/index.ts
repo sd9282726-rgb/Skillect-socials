@@ -134,6 +134,7 @@ async function recordEvent(
       select: "user_id",
       community_id: "eq." + post.community_id,
       user_id: "eq." + viewerId,
+      status: "eq.active",
       limit: "1",
     }));
     if (!Array.isArray(membership) || !membership.length) return json(403, { error: "Content is not eligible for analytics" });
@@ -235,6 +236,23 @@ Deno.serve(async (request: Request) => {
   try {
     if (input.action === "record") return await recordEvent(base, service, userId, input);
     if (input.action === "summary") {
+      const profiles = await rest(base, service, "profiles?" + query({
+        select: "id,date_of_birth,onboarded",
+        id: "eq." + userId,
+        limit: "1",
+      }));
+      const owner = Array.isArray(profiles) ? profiles[0] : null;
+      if (!owner?.onboarded || !isAtLeast16(owner.date_of_birth)) {
+        return json(403, { error: "Complete an eligible profile before viewing creator analytics" });
+      }
+      const restrictions = await rest(base, service, "account_enforcements?" + query({
+        select: "user_id",
+        user_id: "eq." + userId,
+        limit: "1",
+      }));
+      if (Array.isArray(restrictions) && restrictions.length) {
+        return json(403, { error: "Creator analytics are unavailable for restricted accounts" });
+      }
       const summary = await creatorSummary(base, service, userId);
       return json(200, summary);
     }
