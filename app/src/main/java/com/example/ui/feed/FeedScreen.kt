@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -56,9 +57,11 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -72,10 +75,12 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import android.os.SystemClock
 import androidx.compose.ui.window.Dialog
 import coil.compose.AsyncImage
 import com.example.R
 import com.example.core.config.AppConfig
+import com.example.core.analytics.content.VisibilityWatchTimeTracker
 import com.example.core.designsystem.BackendConfigBanner
 import com.example.core.designsystem.EmptyStateCard
 import com.example.core.designsystem.ErrorRetryCard
@@ -91,6 +96,7 @@ import com.example.core.media.UploadProgressState
 import com.example.core.media.VideoPlayerBox
 import com.example.core.network.PostDto
 import com.example.data.repository.FeedTab
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -111,8 +117,41 @@ fun FeedScreen(
     onSearchHashtag: (String) -> Unit,
     onRequireAuth: (createAccount: Boolean, reason: String) -> Unit = { _, _ -> },
     modifier: Modifier = Modifier,
+    onEligiblePostView: (postId: String, visibleTimeMs: Long) -> Unit = { _, _ -> },
 ) {
     val isGuest = currentUserId.isBlank()
+    val feedListState = rememberLazyListState()
+    val trackedPostIds = remember(uiState.posts) { uiState.posts.mapTo(hashSetOf()) { it.id } }
+    val reportEligiblePostView by rememberUpdatedState(onEligiblePostView)
+
+    // Sample actual LazyColumn visibility; a post qualifies only after 2 continuous seconds
+    // with at least half of its row inside the feed viewport. Guest views are excluded.
+    LaunchedEffect(feedListState, trackedPostIds, isGuest) {
+        if (isGuest) return@LaunchedEffect
+        val trackers = mutableMapOf<String, VisibilityWatchTimeTracker>()
+        while (true) {
+            val layoutInfo = feedListState.layoutInfo
+            val visiblePostIds = layoutInfo.visibleItemsInfo.mapNotNull { item ->
+                val postId = item.key as? String ?: return@mapNotNull null
+                if (postId !in trackedPostIds || item.size <= 0) return@mapNotNull null
+                val visiblePixels = (minOf(item.offset + item.size, layoutInfo.viewportEndOffset) -
+                    maxOf(item.offset, layoutInfo.viewportStartOffset)).coerceAtLeast(0)
+                val visibleFraction = visiblePixels.toFloat() / item.size.toFloat()
+                postId.takeIf { visibleFraction >= 0.5f }
+            }.toSet()
+            val nowMs = SystemClock.elapsedRealtime()
+            trackers.forEach { (postId, tracker) ->
+                val eligibleDuration = tracker.updateVisibility(postId in visiblePostIds, nowMs)
+                if (eligibleDuration != null) reportEligiblePostView(postId, eligibleDuration)
+            }
+            visiblePostIds.forEach { postId ->
+                val tracker = trackers.getOrPut(postId) { VisibilityWatchTimeTracker() }
+                val eligibleDuration = tracker.updateVisibility(true, nowMs)
+                if (eligibleDuration != null) reportEligiblePostView(postId, eligibleDuration)
+            }
+            delay(250L)
+        }
+    }
     var quoteTarget by remember { mutableStateOf<PostDto?>(null) }
     var saveTarget by remember { mutableStateOf<PostDto?>(null) }
     var showNewCollectionDialog by remember { mutableStateOf(false) }
@@ -320,6 +359,7 @@ fun FeedScreen(
                 modifier = Modifier.fillMaxSize(),
             ) {
             LazyColumn(
+                state = feedListState,
                 modifier = Modifier.fillMaxSize(),
                 contentPadding = PaddingValues(bottom = 24.dp),
             ) {
