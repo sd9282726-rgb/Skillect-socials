@@ -189,6 +189,7 @@ fun SkillectApp(
         if (previousUserId != currentUserId) {
             previousUserId = currentUserId
             feedVm.cancelCreatorAnalyticsForOtherViewers(currentUserId)
+            profileVm.clearCreatorAnalyticsForAccountChange()
             if (currentUserId.isNotBlank()) {
                 feedVm.refreshAll()
                 exploreVm.refreshExplore()
