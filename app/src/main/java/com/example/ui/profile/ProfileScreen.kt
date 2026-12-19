@@ -11,6 +11,10 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -524,7 +528,7 @@ fun ProfileScreen(
 
             item {
                 Spacer(modifier = Modifier.height(14.dp))
-                val tabs = if (isOwnProfile) listOf("Posts", "Quotes", "Projects", "Career", "Saved") else listOf("Posts", "Quotes", "Projects", "Career")
+                val tabs = if (isOwnProfile) listOf("Posts", "Quotes", "Projects", "Career", "Saved", "Insights") else listOf("Posts", "Quotes", "Projects", "Career")
                 // Intrinsic-width tabs prevent labels from wrapping into fragments on phones.
                 // The row scrolls horizontally on narrow screens instead of compressing text.
                 Row(
@@ -999,6 +1003,16 @@ fun ProfileScreen(
                                     }
                                 }
                             }
+                        }
+                    }
+                }
+                5 -> {
+                    if (isOwnProfile) {
+                        item {
+                            CreatorAnalyticsDashboard(
+                                postsCount = uiState.postsCount ?: profile?.postsCount ?: uiState.posts.size,
+                                followersCount = uiState.followersCount ?: profile?.followersCount ?: 0,
+                            )
                         }
                     }
                 }
@@ -1522,6 +1536,290 @@ fun ProfileScreen(
                 viewModel.reportProfile(profile.id, reason, details)
                 showReportDialog = false
             },
+        )
+    }
+}
+
+@Composable
+private fun CreatorAnalyticsDashboard(
+    postsCount: Int,
+    followersCount: Int,
+) {
+    val colorScheme = MaterialTheme.colorScheme
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(24.dp))
+                .background(
+                    Brush.linearGradient(
+                        colors = listOf(
+                            colorScheme.primary,
+                            colorScheme.primary.copy(alpha = 0.78f),
+                            colorScheme.tertiary,
+                        ),
+                    ),
+                )
+                .padding(20.dp),
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    text = "CREATOR STUDIO",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = Color.White.copy(alpha = 0.82f),
+                    fontWeight = FontWeight.Bold,
+                )
+                Text(
+                    text = "Your work,\nyour momentum.",
+                    style = MaterialTheme.typography.headlineMedium,
+                    color = Color.White,
+                    fontWeight = FontWeight.Bold,
+                )
+                Text(
+                    text = "A clear view of how your ideas reach the community.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = Color.White.copy(alpha = 0.9f),
+                )
+                Row(
+                    modifier = Modifier
+                        .clip(CircleShape)
+                        .background(Color.White.copy(alpha = 0.18f))
+                        .padding(horizontal = 11.dp, vertical = 7.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Lock,
+                        contentDescription = null,
+                        tint = Color.White,
+                        modifier = Modifier.width(14.dp).height(14.dp),
+                    )
+                    Text(
+                        text = "Only you can see these insights",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = Color.White,
+                    )
+                }
+            }
+        }
+
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text("Your overview", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+            Text(
+                "Your profile at a glance",
+                style = MaterialTheme.typography.bodySmall,
+                color = colorScheme.onSurfaceVariant,
+            )
+        }
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            AnalyticsMetricCard(
+                label = "Posts",
+                value = AppConfig.formatCompactCount(postsCount),
+                helper = "Published",
+                accent = colorScheme.primary,
+                modifier = Modifier.weight(1f),
+            )
+            AnalyticsMetricCard(
+                label = "Followers",
+                value = AppConfig.formatCompactCount(followersCount),
+                helper = "Your network",
+                accent = colorScheme.tertiary,
+                modifier = Modifier.weight(1f),
+            )
+        }
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            AnalyticsMetricCard(
+                label = "Content views",
+                value = "—",
+                helper = "Tracking connection next",
+                accent = colorScheme.secondary,
+                modifier = Modifier.weight(1f),
+            )
+            AnalyticsMetricCard(
+                label = "Watch time",
+                value = "—",
+                helper = "Playback insights next",
+                accent = colorScheme.primary,
+                modifier = Modifier.weight(1f),
+            )
+        }
+
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(22.dp),
+            colors = CardDefaults.cardColors(containerColor = colorScheme.surfaceContainer),
+        ) {
+            Column(
+                modifier = Modifier.padding(18.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                        Text("Performance", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                        Text("Your content over time", style = MaterialTheme.typography.bodySmall, color = colorScheme.onSurfaceVariant)
+                    }
+                    Text(
+                        text = "COMING SOON",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = colorScheme.primary,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier
+                            .clip(CircleShape)
+                            .background(colorScheme.primary.copy(alpha = 0.12f))
+                            .padding(horizontal = 9.dp, vertical = 6.dp),
+                    )
+                }
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(126.dp)
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(colorScheme.surfaceVariant.copy(alpha = 0.48f))
+                        .padding(14.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text(
+                            "Your growth story starts here",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            textAlign = TextAlign.Center,
+                        )
+                        Text(
+                            "Daily views and watch-time trends will appear when secure analytics reporting is connected.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = colorScheme.onSurfaceVariant,
+                            textAlign = TextAlign.Center,
+                        )
+                    }
+                }
+            }
+        }
+
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(22.dp),
+            colors = CardDefaults.cardColors(containerColor = colorScheme.surfaceContainer),
+        ) {
+            Column(
+                modifier = Modifier.padding(18.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Text("Content insights", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                AnalyticsComingSoonRow(
+                    title = "Top-performing posts",
+                    subtitle = "See which ideas connect with your audience",
+                    color = colorScheme.primary,
+                )
+                HorizontalDivider(color = colorScheme.outlineVariant)
+                AnalyticsComingSoonRow(
+                    title = "Shorts watch time",
+                    subtitle = "Understand how long people stay with your videos",
+                    color = colorScheme.tertiary,
+                )
+                HorizontalDivider(color = colorScheme.outlineVariant)
+                AnalyticsComingSoonRow(
+                    title = "Audience activity",
+                    subtitle = "Discover when your community is most active",
+                    color = colorScheme.secondary,
+                )
+            }
+        }
+
+        Text(
+            text = "Analytics are private to your account. Detailed performance numbers will appear only after server-side validation and secure reporting are in place.",
+            style = MaterialTheme.typography.bodySmall,
+            color = colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(horizontal = 2.dp, vertical = 2.dp),
+        )
+    }
+}
+
+@Composable
+private fun AnalyticsMetricCard(
+    label: String,
+    value: String,
+    helper: String,
+    accent: Color,
+    modifier: Modifier = Modifier,
+) {
+    Card(
+        modifier = modifier,
+        shape = RoundedCornerShape(20.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(7.dp),
+        ) {
+            Box(
+                modifier = Modifier
+                    .width(28.dp)
+                    .height(4.dp)
+                    .clip(CircleShape)
+                    .background(accent),
+            )
+            Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(value, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+            Text(helper, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+}
+
+@Composable
+private fun AnalyticsComingSoonRow(
+    title: String,
+    subtitle: String,
+    color: Color,
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Box(
+            modifier = Modifier
+                .width(38.dp)
+                .height(38.dp)
+                .clip(RoundedCornerShape(12.dp))
+                .background(color.copy(alpha = 0.13f)),
+            contentAlignment = Alignment.Center,
+        ) {
+            Box(
+                modifier = Modifier
+                    .width(9.dp)
+                    .height(9.dp)
+                    .clip(CircleShape)
+                    .background(color),
+            )
+        }
+        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+            Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        Text(
+            "Soon",
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.primary,
+            fontWeight = FontWeight.Bold,
         )
     }
 }
