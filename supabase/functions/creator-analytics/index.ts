@@ -109,8 +109,9 @@ async function recordEvent(
   }
 
   const accountRestrictions = await rest(base, serviceKey, "account_enforcements?" + query({
-    select: "user_id",
+    select: "user_id,status",
     user_id: "in.(" + [viewerId, post.author_id].join(",") + ")",
+    status: "in.(suspended,permanent)",
     limit: "1",
   }));
   if (Array.isArray(accountRestrictions) && accountRestrictions.length) {
@@ -284,8 +285,9 @@ Deno.serve(async (request: Request) => {
         return json(403, { error: "Complete an eligible profile before viewing creator analytics" });
       }
       const restrictions = await rest(base, service, "account_enforcements?" + query({
-        select: "user_id",
+        select: "user_id,status",
         user_id: "eq." + userId,
+        status: "in.(suspended,permanent)",
         limit: "1",
       }));
       if (Array.isArray(restrictions) && restrictions.length) {
