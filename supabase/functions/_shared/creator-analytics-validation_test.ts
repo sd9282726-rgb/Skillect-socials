@@ -13,7 +13,7 @@ Deno.test("UUID validation accepts canonical UUIDs and rejects malformed values"
 Deno.test("age eligibility requires a valid date and completed sixteenth birthday", () => {
   const now = new Date("2026-12-19T12:00:00.000Z");
   if (!isAtLeast16("2010-12-18", now)) throw new Error("Sixteenth birthday has passed");
-  if (isAtLeast16("2010-12-19", now)) throw new Error("Birthday today has not yet passed at UTC midnight policy boundary");
+  if (!isAtLeast16("2010-12-19", now)) throw new Error("A sixteenth birthday on the current UTC date should qualify");
   if (isAtLeast16("2010-12-20", now)) throw new Error("User is not yet 16");
   if (isAtLeast16("2010-02-30", now)) throw new Error("Impossible date must be rejected");
   if (isAtLeast16("not-a-date", now)) throw new Error("Malformed date must be rejected");
