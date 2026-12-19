@@ -98,7 +98,7 @@ import com.example.core.designsystem.SkillectCard
 import com.example.core.designsystem.SkillectCrimson
 import com.example.core.designsystem.SkillectOutlinedButton
 import com.example.core.designsystem.SkillectPrimaryButton
-import com.example.SkillectBannerAd
+import com.example.SkillectNativeAd
 import com.example.core.media.UploadProgressState
 import com.example.core.media.VideoPlayerBox
 import com.example.core.network.PostDto
@@ -552,7 +552,7 @@ fun FeedScreen(
                             },
                         )
                         if (showAds && index == 7) {
-                            SkillectBannerAd(
+                            SkillectNativeAd(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .padding(horizontal = 16.dp, vertical = 12.dp),
