@@ -36,10 +36,10 @@ TO authenticated
 WITH CHECK (
   user_id = (SELECT auth.uid())
   AND private.is_profile_onboarded()
-  AND role = 'member'
   AND (
     (
-      status = 'active'
+      role = 'member'
+      AND status = 'active'
       AND EXISTS (
         SELECT 1 FROM public.communities c
         WHERE c.id = community_members.community_id
@@ -48,7 +48,8 @@ WITH CHECK (
     )
     OR
     (
-      status = 'pending'
+      role = 'member'
+      AND status = 'pending'
       AND EXISTS (
         SELECT 1 FROM public.communities c
         WHERE c.id = community_members.community_id
@@ -57,8 +58,8 @@ WITH CHECK (
     )
     OR
     (
-      status = 'active'
-      AND role = 'owner'
+      role = 'owner'
+      AND status = 'active'
       AND EXISTS (
         SELECT 1 FROM public.communities c
         WHERE c.id = community_members.community_id
