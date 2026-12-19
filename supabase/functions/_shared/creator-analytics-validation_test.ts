@@ -1,3 +1,4 @@
+import { buildUtcDailyWindow } from "./creator-analytics-summary.ts";
 import {
   canViewCommunityPost,
   isAtLeast16,
@@ -123,5 +124,22 @@ Deno.test("private community posts require active membership", () => {
 Deno.test("unknown community privacy values fail closed", () => {
   if (canViewCommunityPost(null, true) || canViewCommunityPost("false", false)) {
     throw new Error("Unknown privacy values must not be treated as public");
+  }
+});
+
+
+Deno.test("creator analytics uses one complete UTC calendar window for totals and daily buckets", () => {
+  const window = buildUtcDailyWindow(new Date("2026-12-19T23:59:59.000Z"));
+  if (window.dates.length !== 30) throw new Error("The chart window must contain 30 calendar days");
+  if (window.dates[0] !== "2026-11-20" || window.dates[29] !== "2026-12-19") {
+    throw new Error("The window must start 29 days before today and include today in UTC");
+  }
+  if (window.since !== "2026-11-20T00:00:00.000Z") {
+    throw new Error("The database cutoff must match the first daily bucket at 00:00 UTC");
+  }
+
+  const acrossUtcBoundary = buildUtcDailyWindow(new Date("2026-12-20T00:00:01.000Z"));
+  if (acrossUtcBoundary.dates[29] !== "2026-12-20" || acrossUtcBoundary.dates[0] !== "2026-11-21") {
+    throw new Error("The window must advance at the UTC calendar boundary");
   }
 });
