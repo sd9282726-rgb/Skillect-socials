@@ -194,6 +194,9 @@ class ProfileSettingsViewModel(
         _uiState.update {
             it.copy(
                 myProfile = null,
+                creatorAnalytics = null,
+                isLoadingCreatorAnalytics = false,
+                creatorAnalyticsError = null,
                 savedCollections = emptyList(),
                 savedPosts = emptyList(),
                 blockedAccounts = emptyList(),
@@ -237,6 +240,9 @@ class ProfileSettingsViewModel(
             _uiState.update { state ->
                 state.copy(
                     isLoading = cachedProfile == null,
+                    creatorAnalytics = if (isOwnProfile) state.creatorAnalytics else null,
+                    isLoadingCreatorAnalytics = if (isOwnProfile) state.isLoadingCreatorAnalytics else false,
+                    creatorAnalyticsError = null,
                     isFollowActionPending = if (state.viewedProfile?.id == effectiveId) state.isFollowActionPending else false,
                     errorMessage = null,
                     viewedProfile = cachedProfile,
