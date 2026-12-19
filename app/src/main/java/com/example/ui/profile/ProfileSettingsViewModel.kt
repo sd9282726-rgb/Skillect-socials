@@ -13,6 +13,7 @@ import com.example.core.network.ModerationAppealDto
 import com.example.core.network.ModerationMediaDto
 import com.example.core.network.ModerationAuditLogDto
 import com.example.core.network.PostDto
+import com.example.core.network.CreatorAnalyticsSummaryDto
 import com.example.core.network.ProfileDto
 import com.example.core.network.ProfileCountsDto
 import com.example.core.network.ProjectDto
@@ -31,6 +32,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import java.time.LocalDate
+import java.util.concurrent.atomic.AtomicLong
 
 data class ProfileSettingsUiState(
     val viewedProfile: ProfileDto? = null,
@@ -40,6 +42,9 @@ data class ProfileSettingsUiState(
     val experiences: List<ExperienceDto> = emptyList(),
     val achievements: List<AchievementDto> = emptyList(),
     val savedCollections: List<SavedCollectionDto> = emptyList(),
+    val creatorAnalytics: CreatorAnalyticsSummaryDto? = null,
+    val isLoadingCreatorAnalytics: Boolean = false,
+    val creatorAnalyticsError: String? = null,
     val savedPosts: List<SavedPostDto> = emptyList(),
     val blockedAccounts: List<BlockRowDto> = emptyList(),
     val networkProfiles: List<ProfileDto> = emptyList(),
@@ -86,6 +91,8 @@ class ProfileSettingsViewModel(
 
     private val _uiState = MutableStateFlow(ProfileSettingsUiState())
     private var profileLoadJob: Job? = null
+    private var creatorAnalyticsJob: Job? = null
+    private val creatorAnalyticsRequestGeneration = AtomicLong(0L)
     private val profileCache = mutableMapOf<String, ProfileDto>()
     private val profileSectionsCache = mutableMapOf<String, CachedProfileSections>()
     private val networkListCache = mutableMapOf<Pair<String, Boolean>, List<ProfileDto>>()
@@ -149,6 +156,59 @@ class ProfileSettingsViewModel(
         }
     }
 
+    fun cancelCreatorAnalyticsRefresh() {
+        creatorAnalyticsRequestGeneration.incrementAndGet()
+        creatorAnalyticsJob?.cancel()
+        creatorAnalyticsJob = null
+        _uiState.update { state ->
+            if (state.isLoadingCreatorAnalytics) state.copy(isLoadingCreatorAnalytics = false) else state
+        }
+    }
+
+    fun clearCreatorAnalyticsForAccountChange() {
+        creatorAnalyticsRequestGeneration.incrementAndGet()
+        creatorAnalyticsJob?.cancel()
+        creatorAnalyticsJob = null
+        _uiState.update {
+            it.copy(
+                creatorAnalytics = null,
+                isLoadingCreatorAnalytics = false,
+                creatorAnalyticsError = null,
+            )
+        }
+    }
+
+    fun refreshCreatorAnalytics() {
+        creatorAnalyticsJob?.cancel()
+        val requestGeneration = creatorAnalyticsRequestGeneration.incrementAndGet()
+        val requestedUserId = repository.sessionStore.currentSession().userId
+        if (requestedUserId.isBlank()) {
+            _uiState.update { it.copy(creatorAnalytics = null, isLoadingCreatorAnalytics = false, creatorAnalyticsError = "Sign in to view creator insights.") }
+            return
+        }
+        creatorAnalyticsJob = viewModelScope.launch {
+            _uiState.update { it.copy(isLoadingCreatorAnalytics = true, creatorAnalyticsError = null) }
+            repository.fetchCreatorAnalytics(requestedUserId).fold(
+                onSuccess = { summary ->
+                    val stillOwnProfile = creatorAnalyticsRequestGeneration.get() == requestGeneration &&
+                        repository.sessionStore.currentSession().userId == requestedUserId &&
+                        (_uiState.value.viewedProfile == null || _uiState.value.viewedProfile?.id == requestedUserId)
+                    if (stillOwnProfile) {
+                        _uiState.update { it.copy(creatorAnalytics = summary, isLoadingCreatorAnalytics = false, creatorAnalyticsError = null) }
+                    }
+                },
+                onFailure = { error ->
+                    val stillOwnProfile = creatorAnalyticsRequestGeneration.get() == requestGeneration &&
+                        repository.sessionStore.currentSession().userId == requestedUserId &&
+                        (_uiState.value.viewedProfile == null || _uiState.value.viewedProfile?.id == requestedUserId)
+                    if (stillOwnProfile) {
+                        _uiState.update { it.copy(isLoadingCreatorAnalytics = false, creatorAnalyticsError = error.message ?: "Creator analytics are temporarily unavailable.") }
+                    }
+                },
+            )
+        }
+    }
+
     fun refreshSavedContent() {
         if (!AppConfig.isSupabaseConfigured) return
         viewModelScope.launch {
@@ -170,12 +230,17 @@ class ProfileSettingsViewModel(
     fun clearPrivateState() {
         profileLoadJob?.cancel()
         profileLoadJob = null
+        creatorAnalyticsJob?.cancel()
+        creatorAnalyticsJob = null
         profileCache.clear()
         profileSectionsCache.clear()
         networkListCache.clear()
         _uiState.update {
             it.copy(
                 myProfile = null,
+                creatorAnalytics = null,
+                isLoadingCreatorAnalytics = false,
+                creatorAnalyticsError = null,
                 savedCollections = emptyList(),
                 savedPosts = emptyList(),
                 blockedAccounts = emptyList(),
@@ -206,6 +271,17 @@ class ProfileSettingsViewModel(
             }
 
             val isOwnProfile = effectiveId == myId
+            if (!isOwnProfile) {
+                creatorAnalyticsJob?.cancel()
+                creatorAnalyticsJob = null
+                _uiState.update {
+                    it.copy(
+                        creatorAnalytics = null,
+                        isLoadingCreatorAnalytics = false,
+                        creatorAnalyticsError = null,
+                    )
+                }
+            }
             val current = _uiState.value
             val persistedProfile = if (isOwnProfile) {
                 repository.sessionStore.cachedProfile(effectiveId)
@@ -219,6 +295,9 @@ class ProfileSettingsViewModel(
             _uiState.update { state ->
                 state.copy(
                     isLoading = cachedProfile == null,
+                    creatorAnalytics = if (isOwnProfile) state.creatorAnalytics else null,
+                    isLoadingCreatorAnalytics = if (isOwnProfile) state.isLoadingCreatorAnalytics else false,
+                    creatorAnalyticsError = null,
                     isFollowActionPending = if (state.viewedProfile?.id == effectiveId) state.isFollowActionPending else false,
                     errorMessage = null,
                     viewedProfile = cachedProfile,

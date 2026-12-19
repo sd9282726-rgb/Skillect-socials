@@ -28,9 +28,12 @@ function b2Client() {
 }
 
 Deno.serve(async (request: Request) => {
+  let stage = "request_validation";
+  try {
   if (request.method === "OPTIONS") return new Response("ok", { headers: cors });
   if (request.method !== "POST") return json(405, { error: "Method not allowed" });
 
+  stage = "configuration";
   const base = Deno.env.get("SUPABASE_URL");
   const anon = Deno.env.get("SUPABASE_ANON_KEY");
   const service = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
@@ -40,20 +43,26 @@ Deno.serve(async (request: Request) => {
 
   const authorization = request.headers.get("Authorization");
   if (!authorization?.startsWith("Bearer ")) return json(401, { error: "Authentication required" });
+  stage = "auth_verification";
   const auth = await fetch(base + "/auth/v1/user", { headers: { apikey: anon, Authorization: authorization } });
   if (!auth.ok) return json(401, { error: "Invalid session" });
   const user = await auth.json();
   const userId = user?.id as string | undefined;
   if (!userId) return json(401, { error: "Invalid session" });
 
+  stage = "account_enforcement";
   const bansResponse = await fetch(
     base + "/rest/v1/account_enforcements?select=status&user_id=eq." + encodeURIComponent(userId) + "&limit=1",
     { headers: adminHeaders(service) },
   );
-  if (!bansResponse.ok) return json(503, { error: "Could not verify account status" });
+  if (!bansResponse.ok) {
+    console.error("moderate-media account check failed", { stage, upstream_status: bansResponse.status });
+    return json(503, { error: "Could not verify account status" });
+  }
   if ((await bansResponse.json()).length) return json(403, { error: "This account is restricted" });
 
   let form: FormData;
+  stage = "multipart_parse";
   try { form = await request.formData(); } catch { return json(400, { error: "Expected multipart form data" }); }
   const file = form.get("file");
   const caption = String(form.get("content") ?? "").trim();
@@ -66,11 +75,16 @@ Deno.serve(async (request: Request) => {
       return json(400, { error: "Invalid community" });
     }
     try {
+      stage = "community_access";
       const communityResponse = await fetch(
         base + "/rest/v1/communities?select=id,is_private&id=eq." + encodeURIComponent(communityId) + "&limit=1",
         { headers: adminHeaders(service) },
       );
-      const communities = communityResponse.ok ? await communityResponse.json() : [];
+      if (!communityResponse.ok) {
+        console.error("moderate-media community lookup failed", { stage, upstream_status: communityResponse.status });
+        return json(503, { error: "Could not verify community access" });
+      }
+      const communities = await communityResponse.json();
       if (!communities[0]) return json(404, { error: "Community not found" });
       privateCommunity = Boolean(communities[0].is_private);
       const membershipResponse = await fetch(
@@ -80,7 +94,11 @@ Deno.serve(async (request: Request) => {
       );
       const memberships = membershipResponse.ok ? await membershipResponse.json() : [];
       if (!memberships.length) return json(403, { error: "Join this community before sharing media" });
-    } catch {
+    } catch (error) {
+      console.error("moderate-media community check failed", {
+        stage,
+        error_name: error instanceof Error ? error.name : "UnknownError",
+      });
       return json(503, { error: "Could not verify community access" });
     }
   }
@@ -101,7 +119,17 @@ Deno.serve(async (request: Request) => {
   const extension = file.type === "image/jpeg" ? "jpg" : file.type.split("/")[1];
   const objectKey = userId + "/posts/" + crypto.randomUUID() + "." + extension;
   let storage;
-  try { storage = b2Client(); } catch { return json(503, { error: "Backblaze storage is not configured" }); }
+  stage = "b2_client_initialization";
+  try {
+    storage = b2Client();
+  } catch (error) {
+    console.error("moderate-media B2 client initialization failed", {
+      stage,
+      error_name: error instanceof Error ? error.name : "UnknownError",
+    });
+    return json(503, { error: "Backblaze storage is not configured" });
+  }
+  stage = "b2_put_object";
   try {
     await storage.client.send(new PutObjectCommand({
       Bucket: storage.bucket,
@@ -110,11 +138,16 @@ Deno.serve(async (request: Request) => {
       ContentType: file.type,
       ContentLength: file.size,
     }));
-  } catch {
+  } catch (error) {
+    console.error("moderate-media B2 object upload failed", {
+      stage,
+      error_name: error instanceof Error ? error.name : "UnknownError",
+    });
     return json(502, { error: "Could not save image to private media storage" });
   }
 
   const mediaRef = "b2://" + objectKey;
+  stage = "media_asset_create";
   const assetResponse = await fetch(base + "/rest/v1/media_assets", {
     method: "POST",
     headers: { ...adminHeaders(service), "Content-Type": "application/json", Prefer: "return=representation" },
@@ -124,7 +157,7 @@ Deno.serve(async (request: Request) => {
       storage_path: mediaRef,
       public_url: mediaRef,
       post_id: null,
-      status: "quarantined",
+      status: "pending",
       provider: "sightengine-optional-background",
       media_type: "image",
       mime_type: file.type,
@@ -135,10 +168,16 @@ Deno.serve(async (request: Request) => {
   });
   const assets = assetResponse.ok ? await assetResponse.json() : [];
   if (!assetResponse.ok || !assets[0]?.id) {
+    console.error("moderate-media asset record creation failed", {
+      stage,
+      upstream_status: assetResponse.status,
+      returned_record: Boolean(assets[0]?.id),
+    });
     await storage.client.send(new DeleteObjectCommand({ Bucket: storage.bucket, Key: objectKey })).catch(() => undefined);
     return json(503, { error: "Image uploaded but its moderation record could not be created" });
   }
 
+  stage = "post_create";
   const postResponse = await fetch(base + "/rest/v1/posts?select=id", {
     method: "POST",
     headers: { ...adminHeaders(service), "Content-Type": "application/json", Prefer: "return=representation" },
@@ -157,18 +196,25 @@ Deno.serve(async (request: Request) => {
   });
   const postRows = postResponse.ok ? await postResponse.json() : [];
   if (!postResponse.ok || !postRows[0]?.id) {
+    console.error("moderate-media post creation failed", {
+      stage,
+      upstream_status: postResponse.status,
+      returned_record: Boolean(postRows[0]?.id),
+    });
     await fetch(base + "/rest/v1/media_assets?id=eq." + assets[0].id, { method: "DELETE", headers: adminHeaders(service) });
     await storage.client.send(new DeleteObjectCommand({ Bucket: storage.bucket, Key: objectKey })).catch(() => undefined);
     return json(503, { error: "Image is safely held but the post could not be created" });
   }
 
   const postId = postRows[0].id;
+  stage = "media_asset_link";
   const linked = await fetch(base + "/rest/v1/media_assets?id=eq." + assets[0].id, {
     method: "PATCH",
     headers: { ...adminHeaders(service), "Content-Type": "application/json", Prefer: "return=minimal" },
     body: JSON.stringify({ post_id: postId }),
   });
   if (!linked.ok) {
+    console.error("moderate-media asset link failed", { stage, upstream_status: linked.status });
     await fetch(base + "/rest/v1/posts?id=eq." + postId, {
       method: "PATCH",
       headers: { ...adminHeaders(service), "Content-Type": "application/json" },
@@ -186,6 +232,13 @@ Deno.serve(async (request: Request) => {
     post_id: postId,
     message: "Your image is published. Background safety checks will continue.",
   });
+  } catch (error) {
+    console.error("moderate-media request failed", {
+      stage,
+      error_name: error instanceof Error ? error.name : "UnknownError",
+    });
+    return json(503, { error: "Media upload could not be completed" });
+  }
 });
 
 async function moderateImage(
@@ -203,16 +256,33 @@ async function moderateImage(
   initiallyPrivate: boolean,
 ) {
   const admin = adminHeaders(service);
+  let screeningStage = "configuration";
   try {
     const storage = b2Client();
-    if (!sightUser || !sightSecret) throw new Error("Optional image screening is unavailable; moderator review is required");
+    if (!sightUser || !sightSecret) {
+      console.error("moderate-media Sightengine configuration missing", {
+        stage: screeningStage,
+        api_user_present: Boolean(sightUser),
+        api_secret_present: Boolean(sightSecret),
+      });
+      throw new Error("Sightengine configuration missing");
+    }
     const scanForm = new FormData();
     scanForm.append("media", file, file.name || "upload");
     scanForm.append("models", "nudity-2.1");
     scanForm.append("api_user", sightUser);
     scanForm.append("api_secret", sightSecret);
+    screeningStage = "sightengine_request";
     const response = await fetch("https://api.sightengine.com/1.0/check.json", { method: "POST", body: scanForm });
+    screeningStage = "sightengine_response";
     const scan = await response.json();
+    console.info("moderate-media Sightengine response", {
+      stage: screeningStage,
+      http_status: response.status,
+      provider_status: typeof scan?.status === "string" ? scan.status : "missing",
+      provider_error_code: typeof scan?.error?.code === "string" ? scan.error.code : undefined,
+      nudity_result_present: Boolean(scan?.nudity),
+    });
     if (!response.ok || scan?.status !== "success" || !scan?.nudity) throw new Error("Screening provider returned no usable result");
     const n = scan.nudity;
     const violation = Number(n.sexual_activity ?? 0) >= 0.02 ||
@@ -254,6 +324,7 @@ async function moderateImage(
       if (!memberships.length) throw new Error("Uploader is no longer an active community member");
     }
 
+    screeningStage = "save_approval";
     const approved = await fetch(base + "/rest/v1/media_assets?id=eq." + assetId, {
       method: "PATCH",
       headers: { ...admin, "Content-Type": "application/json", Prefer: "return=minimal" },
@@ -266,6 +337,7 @@ async function moderateImage(
       }),
     });
     if (!approved.ok) throw new Error("Could not save image approval");
+    screeningStage = "publish_approved_post";
     const visible = await fetch(base + "/rest/v1/posts?id=eq." + postId, {
       method: "PATCH",
       headers: { ...admin, "Content-Type": "application/json", Prefer: "return=minimal" },
@@ -273,12 +345,16 @@ async function moderateImage(
     });
     if (!visible.ok) throw new Error("Could not publish approved image post");
     void keepPrivate;
-  } catch {
+  } catch (error) {
+    console.error("moderate-media Sightengine screening failed", {
+      stage: screeningStage,
+      error_name: error instanceof Error ? error.name : "UnknownError",
+    });
     await fetch(base + "/rest/v1/media_assets?id=eq." + assetId, {
       method: "PATCH",
       headers: { ...admin, "Content-Type": "application/json" },
       body: JSON.stringify({
-        status: "quarantined",
+        status: "pending",
         reviewed_at: null,
         decision_reason: "Background screening unavailable; moderator review required",
       }),

@@ -52,6 +52,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModel
@@ -65,6 +66,7 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.toRoute
 import com.example.AppContainer
+import com.example.SkillectAds
 import com.example.core.config.ThemeMode
 import com.example.core.designsystem.SkillectBrandBadge
 import com.example.core.designsystem.SkillectSnackbarPill
@@ -136,6 +138,9 @@ fun SkillectApp(
     val exploreState by exploreVm.uiState.collectAsStateWithLifecycle()
     val msgState by msgVm.uiState.collectAsStateWithLifecycle()
     val profileState by profileVm.uiState.collectAsStateWithLifecycle()
+    val adsCanRequest by SkillectAds.canRequestAds.collectAsStateWithLifecycle()
+    val adsSdkReady by SkillectAds.adsSdkReady.collectAsStateWithLifecycle()
+    val adsContext = LocalContext.current
 
     val navController = rememberNavController()
     val snackbarHostState = remember { SnackbarHostState() }
@@ -144,6 +149,15 @@ fun SkillectApp(
         authState.currentProfile?.id ?: profileState.myProfile?.id ?: ""
     } else {
         ""
+    }
+
+    val isAdultForAds = currentUserId.isNotBlank() &&
+        ((authState.currentProfile ?: profileState.myProfile)?.birthDate?.let { com.example.core.config.AppConfig.calculateAgeYears(it) } ?: 0) >= 18
+    val showFeedAds = isAdultForAds && adsCanRequest && adsSdkReady
+
+    LaunchedEffect(isAdultForAds) {
+        if (isAdultForAds) SkillectAds.requestConsent(adsContext)
+        else SkillectAds.clearAdEligibility()
     }
 
     // Re-register the current device after a persisted session is restored.
@@ -188,6 +202,8 @@ fun SkillectApp(
         }
         if (previousUserId != currentUserId) {
             previousUserId = currentUserId
+            feedVm.cancelCreatorAnalyticsForOtherViewers(currentUserId)
+            profileVm.clearCreatorAnalyticsForAccountChange()
             if (currentUserId.isNotBlank()) {
                 feedVm.refreshAll()
                 exploreVm.refreshExplore()
@@ -198,7 +214,7 @@ fun SkillectApp(
                 msgVm.clearPrivateState()
                 profileVm.clearPrivateState()
                 exploreVm.clearPrivateState()
-                feedVm.clearUserSpecificState()
+                feedVm.clearUserSpecificState(currentUserId)
             }
         }
     }
@@ -437,6 +453,7 @@ fun SkillectApp(
                                 FeedScreen(
                                     uiState = feedState,
                                     currentUserId = currentUserId,
+                                    showAds = showFeedAds,
                                     unreadNotificationCount = msgState.unreadNotificationsCount,
                                     viewModel = feedVm,
                                     isDarkMode = isDarkActive,
@@ -459,6 +476,9 @@ fun SkillectApp(
                                         navController.navigate(SkillectRoute.Explore)
                                     },
                                     onRequireAuth = requireAuth,
+                                    onEligiblePostView = { postId, visibleTimeMs ->
+                                        feedVm.recordEligiblePostView(currentUserId, postId, visibleTimeMs)
+                                    },
                                 )
                             }
 
@@ -466,6 +486,7 @@ fun SkillectApp(
                                 ShortsScreen(
                                     uiState = feedState,
                                     currentUserId = currentUserId,
+                                    showAds = showFeedAds,
                                     viewModel = feedVm,
                                     onBack = { navController.popBackStack() },
                                     onOpenProfile = { uid -> navController.navigate(SkillectRoute.Profile(uid)) },
@@ -477,6 +498,9 @@ fun SkillectApp(
                                         }
                                     },
                                     onRequireAuth = requireAuth,
+                                    onEligibleShortView = { viewerId, postId, watchTimeMs ->
+                                        feedVm.recordEligibleShortView(viewerId, postId, watchTimeMs)
+                                    },
                                 )
                             }
 

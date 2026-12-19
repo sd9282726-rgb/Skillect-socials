@@ -4,6 +4,25 @@ Project: `chohswyxsckpwyzlbzav`
 
 Live database inventory updated on 2026-11-16 after applying profile follow counts and tightening follow-request RPC permissions.
 
+## Current live recheck (2026-12-19)
+
+A read-only Supabase catalog check was performed while reviewing Stage B. This section supersedes the historical migration-count statement above for current status; the detailed table below remains the 2026-11-16 snapshot and is not a complete current migration listing.
+
+- The live `supabase_migrations.schema_migrations` table currently contains **91 recorded migrations**, from `20261106114348` through `20261219121530`.
+- The latest recorded migration is `20261219121530_creator_content_analytics_stage_b`.
+- The Stage B migration `20261219121530_creator_content_analytics_stage_b.sql` is **recorded as applied**.
+- The migration grants the Edge Function's `service_role` direct **SELECT only** on the event table; event insertion is restricted to the `SECURITY DEFINER` RPC. These privileges are installed and were verified against the live catalog.
+- Live catalog checks confirm that `public.creator_content_events` and `public.record_creator_content_event(uuid,uuid,uuid,text,integer)` exist. RLS is enabled; `anon` and `authenticated` cannot read the table or execute the RPC; `service_role` can SELECT and execute the RPC.
+- The migration was applied through Supabase migration deployment. No existing post, profile, or user rows were rewritten.
+
+### Stage B preflight notes
+
+- The migration depends on the live `public.posts` table and the `auth.users` identity table; both were verified before application.
+- Live schema checks confirmed the fields used by the Edge Function for posts, profiles, blocks, follows, community privacy, active community membership, and account enforcement.
+- The live `community_members.status` column exists; the production community visibility policy also uses active membership.
+- The migration history contains later entries than the 2026-11-16 snapshot above. The detailed inventory table below remains a historical snapshot, not a complete current migration listing.
+
+
 ## Migration history
 
 The live `supabase_migrations.schema_migrations` table contains **72 recorded application migrations**, from `20261106114348` through `20261116110209`.
@@ -129,3 +148,28 @@ The following production functions were deployed from the matching source files 
 - Security Advisor still reports leaked-password protection disabled. Supabase documents this as a Pro-plan-and-above Auth setting; if this project is on Free, the setting cannot be enabled without upgrading. On an eligible plan, enable it under Authentication → Sign In / Providers → Email. See https://supabase.com/docs/guides/auth/password-security.
 - Two signed-in SECURITY DEFINER RPCs remain flagged: `reject_follow_request` and `resolve_moderation_appeal`. They retain authenticated access for their respective signed-in workflows and perform authorization checks in their function bodies. Do not revoke authenticated execution or convert them to SECURITY INVOKER without a reviewed replacement.
 - Android lint, unit tests, Gradle compilation, and device tests have not been run for the current branch head. Do not treat source inspection or successful Edge Function deployment as Android build verification.
+
+
+## Stage B production deployment (2026-12-19)
+
+- Migration `20261219121530_creator_content_analytics_stage_b` is applied and recorded.
+- `creator-analytics` is ACTIVE at version 1 with JWT verification enabled.
+- `moderator-media-queue` is ACTIVE at version 12 and includes both pending and quarantined media for human review.
+- `submit-video-post` is ACTIVE at version 33 and creates video posts hidden until moderation approval.
+- `review-video-post` is ACTIVE at version 24. Moderator approval saves the media approval before making the post visible and updates both `image_url` and `media_urls` for quarantine-backed media.
+- `media-moderation-callback` is ACTIVE at version 24. Automated approval updates both media URL fields and fails closed if publication cannot be saved.
+- Production logs show Sightengine's current account returns HTTP 400 because Video Analysis is not included in its free plan. Video uploads therefore remain hidden for manual moderator review; automated screening has not been bypassed.
+- Eight pending video assets were present at the latest database check. They remain hidden until an authorized moderator reviews them.
+- Android AdMob source integration uses GMA Next-Gen SDK 1.7.0 and UMP 4.0.0. Test app/ad IDs are defaults; release builds require real AdMob IDs and `ADMOB_TEST_MODE=false`. Ads are gated to authenticated users whose stored date of birth confirms age 18 or older, after UMP permits requests. Guests and users aged 16–17 do not receive ads.
+- Android Gradle compilation and device tests have not been run. No APK has been built.
+
+
+## Private community join requests (Stage B branch work)
+
+- Migration `20261219180000_private_community_join_requests.sql` adds pending membership requests using `community_members.status = 'pending'`.
+- Public community joins remain active immediately. Signed-in users can discover private community listings, but private posts and member lists remain restricted. Private community requests remain pending until an active owner or moderator approves them.
+- Approval changes the membership status to active, which uses the existing member-count trigger. Declining deletes the pending request.
+- Row-level security allows requesters to read their own membership row and community managers to review requests. Approval is guarded so a manager cannot change the requester, community, or role while approving.
+- Android UI and repository code now expose request, pending, approve, and decline actions. Only active members see the group-post action.
+- This migration is committed to the Stage B branch only. It has **not** been applied to Supabase production. The workflow is not usable in the live app until the migration is reviewed/applied and an Android build is tested.
+- Gradle compilation and device testing remain outstanding. No APK has been built.

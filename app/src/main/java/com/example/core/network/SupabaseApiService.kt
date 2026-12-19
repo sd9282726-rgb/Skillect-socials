@@ -185,6 +185,16 @@ interface SupabasePostgrestApi {
         @Body request: Map<String, @JvmSuppressWildcards Any?>,
     ): Response<ModerationGatewayResponse>
 
+    @POST("functions/v1/creator-analytics")
+    suspend fun recordCreatorAnalytics(
+        @Body request: Map<String, @JvmSuppressWildcards Any?>,
+    ): Response<CreatorAnalyticsRecordResponseDto>
+
+    @POST("functions/v1/creator-analytics")
+    suspend fun getCreatorAnalytics(
+        @Body request: Map<String, @JvmSuppressWildcards Any?>,
+    ): Response<CreatorAnalyticsSummaryDto>
+
     @Headers("Prefer: return=representation")
     @PATCH("rest/v1/profiles")
     suspend fun updateProfile(
@@ -278,6 +288,22 @@ interface SupabasePostgrestApi {
     @Headers("Prefer: resolution=ignore-duplicates")
     @POST("rest/v1/community_members")
     suspend fun joinCommunity(@Body body: Map<String, String>): Response<ResponseBody>
+
+    @Headers("Prefer: return=representation")
+    @PATCH("rest/v1/community_members")
+    suspend fun approveCommunityJoinRequest(
+        @Query("community_id") communityIdEq: String,
+        @Query("user_id") userIdEq: String,
+        @Query("status") statusEq: String = "eq.pending",
+        @Body updates: Map<String, String>,
+    ): Response<List<CommunityMemberDto>>
+
+    @DELETE("rest/v1/community_members")
+    suspend fun rejectCommunityJoinRequest(
+        @Query("community_id") communityIdEq: String,
+        @Query("user_id") userIdEq: String,
+        @Query("status") statusEq: String = "eq.pending",
+    ): Response<ResponseBody>
 
     @DELETE("rest/v1/community_members")
     suspend fun leaveCommunity(

@@ -73,10 +73,12 @@ Deno.serve(async (request: Request) => {
   try { body = await request.json(); } catch { return json(400, { error: "Expected JSON body" }); }
   const action = String(body.action ?? "");
 
+  let stage = "b2_client_initialization";
   try {
     const { bucket, client } = b2();
 
     if (action === "create_upload_url") {
+      stage = "create_upload_url";
       if (!auth.userId) return json(401, { error: "Sign in before uploading media" });
       const service = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
       if (!service) return json(503, { error: "Upload authorization is not configured" });
@@ -146,6 +148,7 @@ Deno.serve(async (request: Request) => {
     }
 
     if (action === "delete_unattached_upload") {
+      stage = "delete_unattached_upload";
       if (!auth.userId) return json(401, { error: "Sign in before removing uploads" });
       const ref = String(body.object_key ?? "");
       const key = ref.startsWith("b2://") ? ref.slice(5) : "";
@@ -168,6 +171,7 @@ Deno.serve(async (request: Request) => {
     }
 
     if (action === "resolve_post_media") {
+      stage = "resolve_post_media";
       const postId = String(body.post_id ?? "");
       const key = String(body.object_key ?? "");
       if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(postId)) {
@@ -219,7 +223,12 @@ Deno.serve(async (request: Request) => {
     }
 
     return json(400, { error: "Unknown action" });
-  } catch {
+  } catch (error) {
+    console.error("b2-media request failed", {
+      action,
+      stage,
+      error_name: error instanceof Error ? error.name : "UnknownError",
+    });
     return json(503, { error: "Media storage is temporarily unavailable" });
   }
 });

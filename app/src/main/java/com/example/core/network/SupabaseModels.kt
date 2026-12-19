@@ -191,11 +191,34 @@ data class PostDto(
     @Json(name = "comments_count") val commentsCount: Int = 0,
     @Json(name = "reposts_count") val repostsCount: Int = 0,
     @Json(name = "moderation_status") val moderationStatus: String = "approved",
+    @Json(name = "moderation_hidden") val moderationHidden: Boolean = false,
     @Json(name = "is_edited") val isEdited: Boolean = false,
     @Json(name = "created_at") val createdAt: String = "",
     val author: ProfileDto? = null,
     @Json(name = "poll_options") val pollOptions: List<PollOptionDto> = emptyList(),
 )
+
+@JsonClass(generateAdapter = true)
+data class CreatorAnalyticsDailyDto(val date: String = "", val views: Int = 0)
+
+@JsonClass(generateAdapter = true)
+data class CreatorAnalyticsTopPostDto(
+    @Json(name = "postId") val postId: String = "",
+    val title: String = "",
+    val views: Int = 0,
+    @Json(name = "watchTimeMs") val watchTimeMs: Long = 0L,
+)
+
+@JsonClass(generateAdapter = true)
+data class CreatorAnalyticsSummaryDto(
+    @Json(name = "totalViews") val totalViews: Int = 0,
+    @Json(name = "totalWatchTimeMs") val totalWatchTimeMs: Long = 0L,
+    val daily: List<CreatorAnalyticsDailyDto> = emptyList(),
+    val topPosts: List<CreatorAnalyticsTopPostDto> = emptyList(),
+)
+
+@JsonClass(generateAdapter = true)
+data class CreatorAnalyticsRecordResponseDto(val accepted: Boolean = false)
 
 @JsonClass(generateAdapter = true)
 data class CreatePostRequest(

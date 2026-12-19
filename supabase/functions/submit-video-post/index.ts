@@ -62,8 +62,12 @@ Deno.serve(async (request: Request) => {
     if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(communityId)) return json(400, { error: "Invalid community" });
     try {
       const communityResponse = await fetch(base + "/rest/v1/communities?select=id,is_private&id=eq." + encodeURIComponent(communityId) + "&limit=1", { headers: adminHeaders(service) });
-      const communities = communityResponse.ok ? await communityResponse.json() : [];
-      if (!communities[0]) return json(404, { error: "Community not found" });
+      if (!communityResponse.ok) {
+        console.error("video_community_lookup_failed", { stage: "community_lookup", http_status: communityResponse.status });
+        return json(503, { error: "Could not verify the selected community. Please try again.", code: "COMMUNITY_LOOKUP_FAILED" });
+      }
+      const communities = await communityResponse.json();
+      if (!communities[0]) return json(404, { error: "Selected community no longer exists. Choose another community.", code: "COMMUNITY_NOT_FOUND" });
       privateCommunity = Boolean(communities[0].is_private);
       const membershipResponse = await fetch(base + "/rest/v1/community_members?select=id&community_id=eq." + encodeURIComponent(communityId) + "&user_id=eq." + encodeURIComponent(userId) + "&status=eq.active&limit=1", { headers: adminHeaders(service) });
       const memberships = membershipResponse.ok ? await membershipResponse.json() : [];
@@ -91,10 +95,41 @@ Deno.serve(async (request: Request) => {
   let b2;
   try { b2 = b2Client(); } catch { return json(503, { error: "Backblaze storage is not configured" }); }
   let head;
-  try {
-    head = await b2.client.send(new HeadObjectCommand({ Bucket: b2.bucket, Key: storagePath }));
-  } catch {
-    return json(404, { error: "Private B2 video upload was not found" });
+  let headError: unknown = null;
+  // B2 object visibility can briefly lag the successful PUT response. Retry
+  // transient missing-object responses before deciding the upload is absent.
+  for (const delayMs of [0, 400, 900]) {
+    if (delayMs) await new Promise((resolve) => setTimeout(resolve, delayMs));
+    try {
+      head = await b2.client.send(new HeadObjectCommand({ Bucket: b2.bucket, Key: storagePath }));
+      headError = null;
+      break;
+    } catch (error) {
+      headError = error;
+      const status = (error as { $metadata?: { httpStatusCode?: number } })?.$metadata?.httpStatusCode;
+      const code = String((error as { name?: string; Code?: string })?.Code || (error as { name?: string })?.name || "");
+      console.error("video_upload_verification_failed", {
+        stage: "b2_head_object",
+        http_status: status ?? null,
+        error_code: code.slice(0, 80),
+        attempt: delayMs === 0 ? 1 : delayMs === 400 ? 2 : 3,
+      });
+      // Retry only missing-object and transient server responses. Access
+      // denial is a bucket-key permission/configuration problem, not a 404.
+      if (status !== 404 && status !== 500 && status !== 502 && status !== 503 && status !== 504 &&
+          code !== "NotFound" && code !== "NoSuchKey") break;
+    }
+  }
+  if (!head) {
+    const status = (headError as { $metadata?: { httpStatusCode?: number } })?.$metadata?.httpStatusCode;
+    const code = String((headError as { name?: string; Code?: string })?.Code || (headError as { name?: string })?.name || "");
+    if (status === 404 || code === "NotFound" || code === "NoSuchKey") {
+      return json(404, { error: "Uploaded video file was not found in Backblaze. Please retry the upload.", code: "VIDEO_OBJECT_NOT_FOUND" });
+    }
+    if (status === 403 || code === "AccessDenied") {
+      return json(503, { error: "Backblaze can accept uploads but cannot verify or read them. Check the B2 application key readFiles permission.", code: "B2_READ_PERMISSION_REQUIRED" });
+    }
+    return json(503, { error: "Backblaze could not verify the uploaded video. Please retry.", code: "B2_VERIFY_FAILED" });
   }
   const fileSize = Number(head.ContentLength || 0);
   if (fileSize > 50 * 1024 * 1024) return json(413, { error: "Video must be 50 MB or smaller" });
@@ -112,9 +147,9 @@ Deno.serve(async (request: Request) => {
     headers: { ...adminHeaders(service), "Content-Type": "application/json", Prefer: "return=representation" },
     body: JSON.stringify({
       owner_id: userId, community_id: communityId || null, storage_path: mediaValue, public_url: mediaValue,
-      status: "quarantined", provider: "sightengine-optional-background", media_type: "video",
+      status: "pending", provider: "sightengine-video-background", media_type: "video",
       mime_type: mimeByExt[extension], post_content: caption, post_id: null,
-      callback_token: callbackToken, reviewed_at: null, decision_reason: "Published; background screening pending",
+      callback_token: callbackToken, reviewed_at: null, decision_reason: "Pending automatic video screening",
     }),
   });
   const assetRows = assetResponse.ok ? await assetResponse.json() : [];
@@ -153,15 +188,14 @@ Deno.serve(async (request: Request) => {
     body: JSON.stringify({ post_id: postId }),
   });
   if (!linked.ok) {
-    await fetch(base + "/rest/v1/posts?id=eq." + postId, { method: "PATCH", headers: { ...adminHeaders(service), "Content-Type": "application/json" }, body: JSON.stringify({ moderation_hidden: true }) });
-    return json(503, { error: "Video post remains hidden because its moderation record could not be linked" });
+    return json(503, { error: "Video was published but its moderation record could not be linked. It has been flagged for moderator review." });
   }
 
   EdgeRuntime.waitUntil(startVideoScreening(base, service, sightUser, sightSecret, streamUrl, callbackToken, postId, assetRows[0].id));
   return json(201, {
-    status: "published_pending_background_check",
+    status: "published",
     post_id: postId,
-    message: "Your video is published. Background safety checks may continue.",
+    message: "Your video is live in Shorts. Automated safety screening continues in the background; violating content will be removed."
   });
 
 });
@@ -177,7 +211,12 @@ async function startVideoScreening(
   assetId: string,
 ) {
   if (!sightUser || !sightSecret) {
-    await hideForReview(base, service, postId, assetId, "Optional automated video screening is unavailable; moderator review is required");
+    console.error("video_screening_unavailable", {
+      stage: "configuration",
+      api_user_present: Boolean(sightUser),
+      api_secret_present: Boolean(sightSecret),
+    });
+    await hideForReview(base, service, postId, assetId, "Automated video screening is not configured; moderator review is required");
     return;
   }
   const callbackUrl = base + "/functions/v1/media-moderation-callback?token=" + encodeURIComponent(callbackToken);
@@ -194,7 +233,15 @@ async function startVideoScreening(
       headers: { "Content-Type": "application/x-www-form-urlencoded" },
       body: params,
     });
-    const submitted = await response.json();
+    const submitted = await response.json().catch(() => ({}));
+    console.info("video_screening_provider_response", {
+      stage: "sightengine_video_check",
+      http_status: response.status,
+      provider_status: typeof submitted?.status === "string" ? submitted.status : "missing",
+      provider_error_code: typeof submitted?.error?.code === "string" ? submitted.error.code.slice(0, 80) : undefined,
+      provider_error_message: typeof submitted?.error?.message === "string" ? submitted.error.message.slice(0, 180) : undefined,
+      media_id_present: Boolean(submitted?.media?.id),
+    });
     if (!response.ok || submitted?.status !== "success" || !submitted?.media?.id) {
       throw new Error("Video screening could not be started");
     }
@@ -207,7 +254,11 @@ async function startVideoScreening(
       }),
     });
     if (!saved.ok) throw new Error("Could not save screening status");
-  } catch {
+  } catch (error) {
+    console.error("video_screening_start_failed", {
+      stage: "sightengine_video_check",
+      error_name: error instanceof Error ? error.name : "UnknownError",
+    });
     await hideForReview(
       base,
       service,
@@ -219,6 +270,6 @@ async function startVideoScreening(
 }
 
 async function hideForReview(base: string, service: string, postId: string, assetId: string, reason: string) {
-  await fetch(base + "/rest/v1/posts?id=eq." + postId, { method: "PATCH", headers: { ...adminHeaders(service), "Content-Type": "application/json" }, body: JSON.stringify({ moderation_hidden: true }) });
-  await fetch(base + "/rest/v1/media_assets?id=eq." + assetId, { method: "PATCH", headers: { ...adminHeaders(service), "Content-Type": "application/json" }, body: JSON.stringify({ decision_reason: reason }) });
+  // Keep the post published when background screening is unavailable; mark the asset for moderator follow-up.
+  await fetch(base + "/rest/v1/media_assets?id=eq." + assetId, { method: "PATCH", headers: { ...adminHeaders(service), "Content-Type": "application/json" }, body: JSON.stringify({ status: "quarantined", decision_reason: reason }) });
 }

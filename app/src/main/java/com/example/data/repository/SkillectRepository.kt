@@ -5,6 +5,7 @@ import com.example.core.config.AppConfig
 import com.example.core.network.AchievementDto
 import com.example.core.network.BlockRowDto
 import com.example.core.network.CommentDto
+import com.example.core.network.CreatorAnalyticsSummaryDto
 import com.example.core.network.CommunityDto
 import com.example.core.network.CommunityMemberDto
 import com.example.core.network.ConversationDto
@@ -601,6 +602,16 @@ class SkillectRepository(
         updateProfileFields(uid, mapOf("skills" to cleanSkills)).map { Unit }
     }
 
+    private fun PostDto.isShortVideo(): Boolean {
+        if (postType.equals("video", ignoreCase = true)) return true
+        if (mediaTypes.any { it.equals("video", ignoreCase = true) }) return true
+        return (mediaUrls + listOfNotNull(imageUrl)).any { url ->
+            val path = url.substringBefore('?').lowercase()
+            path.endsWith(".mp4") || path.endsWith(".mov") ||
+                path.endsWith(".m4v") || path.endsWith(".webm")
+        }
+    }
+
     private fun PostDto.normalizedForUi(): PostDto {
         val resolvedMediaUrls = mediaUrls.ifEmpty {
             listOfNotNull(imageUrl?.takeIf { it.isNotBlank() })
@@ -703,8 +714,11 @@ class SkillectRepository(
                 offset = offset,
             )
             if (!resp.isSuccessful) return@guardConfigured Result.failure(IllegalStateException(resp.parseError()))
+            // Shorts are intentionally kept out of the regular feed. Hidden
+            // moderation-pending media must not leave a caption-only feed card.
             val posts = resp.body().orEmpty()
                 .map { it.normalizedForUi() }
+                .filterNot { it.moderationHidden || it.isShortVideo() }
                 .sortedByDescending { it.createdAt }
             val resolvedPosts = resolveB2PostMedia(posts)
             resolvedPosts.mapNotNull { it.author }.forEach { author -> profileByIdCache[author.id] = author }
@@ -752,15 +766,7 @@ class SkillectRepository(
         if (!resp.isSuccessful) return@guardConfigured Result.failure(IllegalStateException(resp.parseError()))
         val videos = resp.body().orEmpty()
             .map { it.normalizedForUi() }
-            .filter { post ->
-                post.postType.equals("video", ignoreCase = true) ||
-                    post.mediaTypes.any { it.equals("video", ignoreCase = true) } ||
-                    post.mediaUrls.any { url ->
-                        val path = url.substringBefore('?').lowercase()
-                        path.endsWith(".mp4") || path.endsWith(".mov") ||
-                            path.endsWith(".m4v") || path.endsWith(".webm")
-                    }
-            }
+            .filter { post -> !post.moderationHidden && post.isShortVideo() }
         Result.success(resolveB2PostMedia(videos.sortedByDescending { it.createdAt }))
     }
 
@@ -1004,6 +1010,69 @@ class SkillectRepository(
         )
     }
 
+    suspend fun recordCreatorContentEvent(
+        expectedViewerId: String,
+        postId: String,
+        eventType: String,
+        reportedWatchTimeMs: Long,
+    ): Result<Boolean> = guardConfigured {
+        if (expectedViewerId.isBlank()) {
+            return@guardConfigured Result.failure(AuthenticationRequiredException("record creator analytics"))
+        }
+        val activeViewerId = sessionStore.currentSession().userId
+        if (activeViewerId != expectedViewerId) {
+            return@guardConfigured Result.success(false)
+        }
+        if (requireUserId("record creator analytics").isNullOrBlank()) {
+            return@guardConfigured Result.failure(AuthenticationRequiredException("record creator analytics"))
+        }
+        if (postId.isBlank() || eventType !in setOf("feed_view", "short_playback")) {
+            return@guardConfigured Result.failure(IllegalArgumentException("Invalid creator analytics event"))
+        }
+        val threshold = if (eventType == "feed_view") 2_000L else 5_000L
+        if (reportedWatchTimeMs < threshold) return@guardConfigured Result.failure(IllegalArgumentException("Creator analytics threshold not reached"))
+        val response = postgrestApi.recordCreatorAnalytics(
+            mapOf(
+                "action" to "record",
+                // The server compares this captured identity with the JWT identity,
+                // closing the race where the active token changes before dispatch.
+                "viewer_id" to expectedViewerId,
+                "post_id" to postId,
+                "event_type" to eventType,
+                "event_key" to java.util.UUID.randomUUID().toString(),
+                // Keep every event inside the server's accepted range. Feed events
+                // only need the 2s eligibility threshold; long visibility is capped.
+                "reported_watch_time_ms" to reportedWatchTimeMs.coerceIn(threshold, 300_000L).toInt(),
+            ),
+        )
+        // A session can change while Retrofit is awaiting the response. Never surface
+        // an old viewer's result to the newly signed-in account.
+        if (sessionStore.currentSession().userId != expectedViewerId) {
+            return@guardConfigured Result.success(false)
+        }
+        if (!response.isSuccessful) return@guardConfigured Result.failure(IllegalStateException("Creator analytics event could not be recorded"))
+        Result.success(response.body()?.accepted == true)
+    }
+
+    suspend fun fetchCreatorAnalytics(expectedViewerId: String): Result<CreatorAnalyticsSummaryDto> = guardConfigured {
+        if (expectedViewerId.isBlank()) {
+            return@guardConfigured Result.failure(AuthenticationRequiredException("view creator analytics"))
+        }
+        if (sessionStore.currentSession().userId != expectedViewerId ||
+            requireUserId("view creator analytics").isNullOrBlank()
+        ) {
+            return@guardConfigured Result.failure(AuthenticationRequiredException("view creator analytics"))
+        }
+        val response = postgrestApi.getCreatorAnalytics(
+            mapOf("action" to "summary", "viewer_id" to expectedViewerId),
+        )
+        if (sessionStore.currentSession().userId != expectedViewerId) {
+            return@guardConfigured Result.failure(AuthenticationRequiredException("view creator analytics"))
+        }
+        if (!response.isSuccessful) return@guardConfigured Result.failure(IllegalStateException("Creator analytics are temporarily unavailable"))
+        Result.success(response.body() ?: return@guardConfigured Result.failure(IllegalStateException("Creator analytics are temporarily unavailable")))
+    }
+
     suspend fun fetchPostCount(userId: String): Result<Int> = guardConfigured {
         val response = postgrestApi.countPostsByAuthor(authorIdEq = "eq.$userId")
         if (!response.isSuccessful) return@guardConfigured Result.failure(IllegalStateException(response.parseError()))
@@ -1163,9 +1232,17 @@ class SkillectRepository(
     suspend fun fetchMyJoinedCommunityIds(): Result<Set<String>> = guardConfigured {
         val uid = sessionStore.currentSession().userId
         if (uid.isBlank()) return@guardConfigured Result.success(emptySet())
-        val resp = postgrestApi.getCommunityMembers(userIdEq = "eq.$uid", select = "community_id,user_id,role,created_at")
+        val resp = postgrestApi.getCommunityMembers(userIdEq = "eq.$uid", select = "community_id,user_id,role,status,created_at")
         if (!resp.isSuccessful) return@guardConfigured Result.failure(IllegalStateException(resp.parseError()))
-        Result.success(resp.body().orEmpty().map { it.communityId }.toSet())
+        Result.success(resp.body().orEmpty().filter { it.status == "active" }.map { it.communityId }.toSet())
+    }
+
+    suspend fun fetchMyPendingCommunityIds(): Result<Set<String>> = guardConfigured {
+        val uid = sessionStore.currentSession().userId
+        if (uid.isBlank()) return@guardConfigured Result.success(emptySet())
+        val resp = postgrestApi.getCommunityMembers(userIdEq = "eq.$uid", select = "community_id,user_id,role,status,created_at")
+        if (!resp.isSuccessful) return@guardConfigured Result.failure(IllegalStateException(resp.parseError()))
+        Result.success(resp.body().orEmpty().filter { it.status == "pending" }.map { it.communityId }.toSet())
     }
 
     suspend fun createCommunity(
@@ -1209,7 +1286,34 @@ class SkillectRepository(
 
     suspend fun joinCommunity(communityId: String): Result<Unit> = guardConfigured {
         val uid = requireUserId("join communities") ?: return@guardConfigured Result.failure(AuthenticationRequiredException("join communities"))
-        val resp = postgrestApi.joinCommunity(mapOf("community_id" to communityId, "user_id" to uid, "role" to "member"))
+        val resp = postgrestApi.joinCommunity(mapOf("community_id" to communityId, "user_id" to uid, "role" to "member", "status" to "active"))
+        if (resp.isSuccessful) Result.success(Unit) else Result.failure(IllegalStateException(resp.parseError()))
+    }
+
+    suspend fun requestCommunityJoin(communityId: String): Result<Unit> = guardConfigured {
+        val uid = requireUserId("request access to a private community")
+            ?: return@guardConfigured Result.failure(AuthenticationRequiredException("request access to a private community"))
+        val resp = postgrestApi.joinCommunity(
+            mapOf("community_id" to communityId, "user_id" to uid, "role" to "member", "status" to "pending"),
+        )
+        if (resp.isSuccessful) Result.success(Unit) else Result.failure(IllegalStateException(resp.parseError()))
+    }
+
+    suspend fun approveCommunityJoinRequest(communityId: String, userId: String): Result<Unit> = guardConfigured {
+        val resp = postgrestApi.approveCommunityJoinRequest(
+            communityIdEq = "eq.$communityId",
+            userIdEq = "eq.$userId",
+            updates = mapOf("status" to "active"),
+        )
+        if (resp.isSuccessful && !resp.body().isNullOrEmpty()) Result.success(Unit)
+        else Result.failure(IllegalStateException(if (resp.isSuccessful) "The request is no longer pending." else resp.parseError()))
+    }
+
+    suspend fun rejectCommunityJoinRequest(communityId: String, userId: String): Result<Unit> = guardConfigured {
+        val resp = postgrestApi.rejectCommunityJoinRequest(
+            communityIdEq = "eq.$communityId",
+            userIdEq = "eq.$userId",
+        )
         if (resp.isSuccessful) Result.success(Unit) else Result.failure(IllegalStateException(resp.parseError()))
     }
 
