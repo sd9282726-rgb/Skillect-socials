@@ -113,12 +113,8 @@ Deno.serve(async (request: Request) => {
           return json(200, { status: "rejected", reason: "Uploader is no longer an active community member" });
         }
       }
-      const postUpdated = await fetch(base + "/rest/v1/posts?id=eq." + asset.post_id, {
-        method: "PATCH",
-        headers: { ...headers(service), "Content-Type": "application/json", Prefer: "return=minimal" },
-        body: JSON.stringify({ image_url: storedPath, moderation_hidden: false }),
-      });
-      if (!postUpdated.ok) return json(503, { error: "Video remains hidden because its post could not be approved" });
+      // Mark the asset approved before making the post visible. If either
+      // write fails, the post stays hidden (fail closed).
       const approved = await fetch(base + "/rest/v1/media_assets?id=eq." + asset.id, {
         method: "PATCH",
         headers: { ...headers(service), "Content-Type": "application/json", Prefer: "return=minimal" },
@@ -132,12 +128,19 @@ Deno.serve(async (request: Request) => {
           callback_token: null,
         }),
       });
-      if (!approved.ok) {
-        await fetch(base + "/rest/v1/posts?id=eq." + asset.post_id, {
-          method: "PATCH", headers: { ...headers(service), "Content-Type": "application/json" },
-          body: JSON.stringify({ moderation_hidden: true }),
+      if (!approved.ok) return json(503, { error: "Could not save the video approval; post remains hidden" });
+      const postUpdated = await fetch(base + "/rest/v1/posts?id=eq." + asset.post_id, {
+        method: "PATCH",
+        headers: { ...headers(service), "Content-Type": "application/json", Prefer: "return=minimal" },
+        body: JSON.stringify({ image_url: storedPath, media_urls: [storedPath], moderation_hidden: false }),
+      });
+      if (!postUpdated.ok) {
+        await fetch(base + "/rest/v1/media_assets?id=eq." + asset.id, {
+          method: "PATCH",
+          headers: { ...headers(service), "Content-Type": "application/json", Prefer: "return=minimal" },
+          body: JSON.stringify({ status: "quarantined", decision_reason: "Video passed screening but could not be made visible; moderator review required" }),
         });
-        return json(503, { error: "Could not save the video approval; post remains hidden" });
+        return json(503, { error: "Video remains hidden because its post could not be approved" });
       }
       return json(200, { received: true, status: "approved" });
     }
@@ -173,7 +176,7 @@ Deno.serve(async (request: Request) => {
     });
     if (!published.ok) return json(503, { error: "Video passed screening but could not be published" });
 
-    const postUpdated = await fetch(base + "/rest/v1/posts?id=eq." + asset.post_id, { method: "PATCH", headers: { ...headers(service), "Content-Type": "application/json", Prefer: "return=minimal" }, body: JSON.stringify({ image_url: postMediaValue }) });
+    const postUpdated = await fetch(base + "/rest/v1/posts?id=eq." + asset.post_id, { method: "PATCH", headers: { ...headers(service), "Content-Type": "application/json", Prefer: "return=minimal" }, body: JSON.stringify({ image_url: postMediaValue, media_urls: [postMediaValue] }) });
     if (!postUpdated.ok) {
       await fetch(base + "/storage/v1/object/" + destinationBucket + "/" + destinationObject.split("/").map(encodeURIComponent).join("/"), { method: "DELETE", headers: headers(service) });
       return json(503, { error: "Video remains hidden because its privacy-safe media path could not be saved" });
