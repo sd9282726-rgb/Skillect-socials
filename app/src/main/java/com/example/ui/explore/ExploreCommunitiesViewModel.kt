@@ -136,8 +136,10 @@ class ExploreCommunitiesViewModel(
                         communities = communitiesRes?.getOrDefault(emptyList()).orEmpty(),
                         projects = projectsRes?.getOrDefault(emptyList()).orEmpty(),
                         skills = skillsRes?.getOrDefault(emptyList()).orEmpty(),
-                        joinedCommunityIds = joinedRes?.getOrNull().orEmpty(),
-                        pendingCommunityIds = pendingRes?.getOrNull().orEmpty(),
+                        // Preserve membership state when the active Explore filter does not fetch communities.
+                        // Also retain the last known state on transient fetch errors instead of hiding member actions.
+                        joinedCommunityIds = joinedRes?.getOrNull() ?: it.joinedCommunityIds,
+                        pendingCommunityIds = pendingRes?.getOrNull() ?: it.pendingCommunityIds,
                         isLoading = false,
                         errorMessage = listOfNotNull(
                             peopleRes?.exceptionOrNull()?.message,
