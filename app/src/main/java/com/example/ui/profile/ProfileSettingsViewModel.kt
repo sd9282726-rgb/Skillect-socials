@@ -32,6 +32,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import java.time.LocalDate
+import java.util.concurrent.atomic.AtomicLong
 
 data class ProfileSettingsUiState(
     val viewedProfile: ProfileDto? = null,
@@ -91,6 +92,7 @@ class ProfileSettingsViewModel(
     private val _uiState = MutableStateFlow(ProfileSettingsUiState())
     private var profileLoadJob: Job? = null
     private var creatorAnalyticsJob: Job? = null
+    private val creatorAnalyticsRequestGeneration = AtomicLong(0L)
     private val profileCache = mutableMapOf<String, ProfileDto>()
     private val profileSectionsCache = mutableMapOf<String, CachedProfileSections>()
     private val networkListCache = mutableMapOf<Pair<String, Boolean>, List<ProfileDto>>()
@@ -155,6 +157,7 @@ class ProfileSettingsViewModel(
     }
 
     fun cancelCreatorAnalyticsRefresh() {
+        creatorAnalyticsRequestGeneration.incrementAndGet()
         creatorAnalyticsJob?.cancel()
         creatorAnalyticsJob = null
         _uiState.update { state ->
@@ -163,6 +166,7 @@ class ProfileSettingsViewModel(
     }
 
     fun clearCreatorAnalyticsForAccountChange() {
+        creatorAnalyticsRequestGeneration.incrementAndGet()
         creatorAnalyticsJob?.cancel()
         creatorAnalyticsJob = null
         _uiState.update {
@@ -176,6 +180,7 @@ class ProfileSettingsViewModel(
 
     fun refreshCreatorAnalytics() {
         creatorAnalyticsJob?.cancel()
+        val requestGeneration = creatorAnalyticsRequestGeneration.incrementAndGet()
         val requestedUserId = repository.sessionStore.currentSession().userId
         if (requestedUserId.isBlank()) {
             _uiState.update { it.copy(creatorAnalytics = null, isLoadingCreatorAnalytics = false, creatorAnalyticsError = "Sign in to view creator insights.") }
@@ -185,7 +190,8 @@ class ProfileSettingsViewModel(
             _uiState.update { it.copy(isLoadingCreatorAnalytics = true, creatorAnalyticsError = null) }
             repository.fetchCreatorAnalytics(requestedUserId).fold(
                 onSuccess = { summary ->
-                    val stillOwnProfile = repository.sessionStore.currentSession().userId == requestedUserId &&
+                    val stillOwnProfile = creatorAnalyticsRequestGeneration.get() == requestGeneration &&
+                        repository.sessionStore.currentSession().userId == requestedUserId &&
                         (_uiState.value.viewedProfile == null || _uiState.value.viewedProfile?.id == requestedUserId)
                     if (stillOwnProfile) {
                         _uiState.update { it.copy(creatorAnalytics = summary, isLoadingCreatorAnalytics = false, creatorAnalyticsError = null) }
