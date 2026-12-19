@@ -1237,6 +1237,14 @@ class SkillectRepository(
         Result.success(resp.body().orEmpty().filter { it.status == "active" }.map { it.communityId }.toSet())
     }
 
+    suspend fun fetchMyPendingCommunityIds(): Result<Set<String>> = guardConfigured {
+        val uid = sessionStore.currentSession().userId
+        if (uid.isBlank()) return@guardConfigured Result.success(emptySet())
+        val resp = postgrestApi.getCommunityMembers(userIdEq = "eq.$uid", select = "community_id,user_id,role,status,created_at")
+        if (!resp.isSuccessful) return@guardConfigured Result.failure(IllegalStateException(resp.parseError()))
+        Result.success(resp.body().orEmpty().filter { it.status == "pending" }.map { it.communityId }.toSet())
+    }
+
     suspend fun createCommunity(
         name: String,
         description: String,
@@ -1278,7 +1286,34 @@ class SkillectRepository(
 
     suspend fun joinCommunity(communityId: String): Result<Unit> = guardConfigured {
         val uid = requireUserId("join communities") ?: return@guardConfigured Result.failure(AuthenticationRequiredException("join communities"))
-        val resp = postgrestApi.joinCommunity(mapOf("community_id" to communityId, "user_id" to uid, "role" to "member"))
+        val resp = postgrestApi.joinCommunity(mapOf("community_id" to communityId, "user_id" to uid, "role" to "member", "status" to "active"))
+        if (resp.isSuccessful) Result.success(Unit) else Result.failure(IllegalStateException(resp.parseError()))
+    }
+
+    suspend fun requestCommunityJoin(communityId: String): Result<Unit> = guardConfigured {
+        val uid = requireUserId("request access to a private community")
+            ?: return@guardConfigured Result.failure(AuthenticationRequiredException("request access to a private community"))
+        val resp = postgrestApi.joinCommunity(
+            mapOf("community_id" to communityId, "user_id" to uid, "role" to "member", "status" to "pending"),
+        )
+        if (resp.isSuccessful) Result.success(Unit) else Result.failure(IllegalStateException(resp.parseError()))
+    }
+
+    suspend fun approveCommunityJoinRequest(communityId: String, userId: String): Result<Unit> = guardConfigured {
+        val resp = postgrestApi.approveCommunityJoinRequest(
+            communityIdEq = "eq.$communityId",
+            userIdEq = "eq.$userId",
+            updates = mapOf("status" to "active"),
+        )
+        if (resp.isSuccessful && !resp.body().isNullOrEmpty()) Result.success(Unit)
+        else Result.failure(IllegalStateException(if (resp.isSuccessful) "The request is no longer pending." else resp.parseError()))
+    }
+
+    suspend fun rejectCommunityJoinRequest(communityId: String, userId: String): Result<Unit> = guardConfigured {
+        val resp = postgrestApi.rejectCommunityJoinRequest(
+            communityIdEq = "eq.$communityId",
+            userIdEq = "eq.$userId",
+        )
         if (resp.isSuccessful) Result.success(Unit) else Result.failure(IllegalStateException(resp.parseError()))
     }
 
