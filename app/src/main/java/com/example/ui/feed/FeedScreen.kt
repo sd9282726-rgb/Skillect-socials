@@ -131,35 +131,40 @@ fun FeedScreen(
     // with at least half of its row inside the feed viewport. Guest views are excluded.
     LaunchedEffect(feedListState, isGuest, currentUserId, onEligiblePostView != null) {
         if (isGuest || reportEligiblePostView == null) return@LaunchedEffect
-        while (true) {
-            val activePostIds = trackedPostIdsState.value
-            val layoutInfo = feedListState.layoutInfo
-            val visiblePostIds = layoutInfo.visibleItemsInfo.mapNotNull { item ->
-                val postId = item.key as? String ?: return@mapNotNull null
-                if (postId !in activePostIds || postId in reportedPostIds || item.size <= 0) {
-                    return@mapNotNull null
-                }
-                val visiblePixels = (minOf(item.offset + item.size, layoutInfo.viewportEndOffset) -
-                    maxOf(item.offset, layoutInfo.viewportStartOffset)).coerceAtLeast(0)
-                val visibleFraction = calculateVisibleFraction(visiblePixels, item.size)
-                postId.takeIf { visibleFraction >= 0.5f }
-            }.toSet()
-            val nowMs = SystemClock.elapsedRealtime()
+        try {
+            while (true) {
+                val activePostIds = trackedPostIdsState.value
+                val layoutInfo = feedListState.layoutInfo
+                val visiblePostIds = layoutInfo.visibleItemsInfo.mapNotNull { item ->
+                    val postId = item.key as? String ?: return@mapNotNull null
+                    if (postId !in activePostIds || postId in reportedPostIds || item.size <= 0) {
+                        return@mapNotNull null
+                    }
+                    val visiblePixels = (minOf(item.offset + item.size, layoutInfo.viewportEndOffset) -
+                        maxOf(item.offset, layoutInfo.viewportStartOffset)).coerceAtLeast(0)
+                    val visibleFraction = calculateVisibleFraction(visiblePixels, item.size)
+                    postId.takeIf { visibleFraction >= 0.5f }
+                }.toSet()
+                val nowMs = SystemClock.elapsedRealtime()
 
-            // Keep only currently visible timers in memory; leaving the viewport resets the timer.
-            (visibilityTrackers.keys - visiblePostIds).forEach { postId ->
-                visibilityTrackers.remove(postId)?.updateVisibility(false, nowMs)
-            }
-            visiblePostIds.forEach { postId ->
-                val tracker = visibilityTrackers.getOrPut(postId) { VisibilityWatchTimeTracker() }
-                val eligibleDuration = tracker.updateVisibility(true, nowMs)
-                if (eligibleDuration != null) {
-                    reportedPostIds.add(postId)
-                    visibilityTrackers.remove(postId)
-                    reportEligiblePostView?.invoke(postId, eligibleDuration)
+                // Keep only currently visible timers in memory; leaving the viewport resets the timer.
+                (visibilityTrackers.keys - visiblePostIds).forEach { postId ->
+                    visibilityTrackers.remove(postId)?.updateVisibility(false, nowMs)
                 }
+                visiblePostIds.forEach { postId ->
+                    val tracker = visibilityTrackers.getOrPut(postId) { VisibilityWatchTimeTracker() }
+                    val eligibleDuration = tracker.updateVisibility(true, nowMs)
+                    if (eligibleDuration != null) {
+                        reportedPostIds.add(postId)
+                        visibilityTrackers.remove(postId)
+                        reportEligiblePostView?.invoke(postId, eligibleDuration)
+                    }
+                }
+                delay(250L)
             }
-            delay(250L)
+        } finally {
+            // Disabling tracking or leaving the screen must not preserve partial visible time.
+            visibilityTrackers.clear()
         }
     }
     var quoteTarget by remember { mutableStateOf<PostDto?>(null) }
