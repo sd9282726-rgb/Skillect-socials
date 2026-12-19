@@ -5,6 +5,17 @@ import org.junit.Assert.assertNull
 import org.junit.Test
 
 class VisibilityWatchTimeTrackerTest {
+
+    @Test fun visibleFractionUsesWholePostHeight() {
+        assertEquals(0.5f, calculateVisibleFraction(500, 1_000), 0.0001f)
+        assertEquals(0.25f, calculateVisibleFraction(500, 2_000), 0.0001f)
+    }
+
+    @Test fun visibleFractionClampsInvalidPixelRanges() {
+        assertEquals(0f, calculateVisibleFraction(-10, 100), 0.0001f)
+        assertEquals(1f, calculateVisibleFraction(150, 100), 0.0001f)
+        assertEquals(0f, calculateVisibleFraction(10, 0), 0.0001f)
+    }
     @Test fun reportsAfterContinuousVisibleThreshold() {
         val tracker = VisibilityWatchTimeTracker(2_000L)
         assertNull(tracker.updateVisibility(true, 100L))
