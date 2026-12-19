@@ -57,6 +57,9 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -121,6 +124,17 @@ fun FeedScreen(
     onEligiblePostView: ((postId: String, visibleTimeMs: Long) -> Unit)? = null,
 ) {
     val isGuest = currentUserId.isBlank()
+    val lifecycleOwner = LocalLifecycleOwner.current
+    var isAppInForeground by remember(lifecycleOwner) {
+        mutableStateOf(lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED))
+    }
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, _ ->
+            isAppInForeground = lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
     val feedListState = rememberLazyListState()
     val trackedPostIds = remember(uiState.posts) { uiState.posts.mapTo(hashSetOf()) { it.id } }
     val trackedPostIdsState = rememberUpdatedState(trackedPostIds)
@@ -130,8 +144,8 @@ fun FeedScreen(
 
     // Sample actual LazyColumn visibility; a post qualifies only after 2 continuous seconds
     // with at least half of its row inside the feed viewport. Guest views are excluded.
-    LaunchedEffect(feedListState, isGuest, currentUserId, onEligiblePostView != null) {
-        if (isGuest || reportEligiblePostView == null) return@LaunchedEffect
+    LaunchedEffect(feedListState, isGuest, currentUserId, onEligiblePostView != null, isAppInForeground) {
+        if (isGuest || reportEligiblePostView == null || !isAppInForeground) return@LaunchedEffect
         try {
             while (true) {
                 val activePostIds = trackedPostIdsState.value
