@@ -260,7 +260,14 @@ Deno.serve(async (request: Request) => {
     return json(400, { error: "Expected a JSON object" });
   }
   try {
-    if (input.action === "record") return await recordEvent(base, service, userId, input);
+    if (input.action === "record") {
+      // The client captures the viewer identity when the engagement qualifies.
+      // Reject if the bearer token changed accounts before this request arrived.
+      if (input.viewer_id !== userId) {
+        return json(403, { error: "The active account changed before this event was submitted" });
+      }
+      return await recordEvent(base, service, userId, input);
+    }
     if (input.action === "summary") {
       const profiles = await rest(base, service, "profiles?" + query({
         select: "id,date_of_birth,onboarded",
