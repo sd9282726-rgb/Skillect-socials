@@ -1049,9 +1049,21 @@ class SkillectRepository(
         Result.success(response.body()?.accepted == true)
     }
 
-    suspend fun fetchCreatorAnalytics(): Result<CreatorAnalyticsSummaryDto> = guardConfigured {
-        if (requireUserId("view creator analytics").isNullOrBlank()) return@guardConfigured Result.failure(AuthenticationRequiredException("view creator analytics"))
-        val response = postgrestApi.getCreatorAnalytics(mapOf("action" to "summary"))
+    suspend fun fetchCreatorAnalytics(expectedViewerId: String): Result<CreatorAnalyticsSummaryDto> = guardConfigured {
+        if (expectedViewerId.isBlank()) {
+            return@guardConfigured Result.failure(AuthenticationRequiredException("view creator analytics"))
+        }
+        if (sessionStore.currentSession().userId != expectedViewerId ||
+            requireUserId("view creator analytics").isNullOrBlank()
+        ) {
+            return@guardConfigured Result.failure(AuthenticationRequiredException("view creator analytics"))
+        }
+        val response = postgrestApi.getCreatorAnalytics(
+            mapOf("action" to "summary", "viewer_id" to expectedViewerId),
+        )
+        if (sessionStore.currentSession().userId != expectedViewerId) {
+            return@guardConfigured Result.failure(AuthenticationRequiredException("view creator analytics"))
+        }
         if (!response.isSuccessful) return@guardConfigured Result.failure(IllegalStateException("Creator analytics are temporarily unavailable"))
         Result.success(response.body() ?: return@guardConfigured Result.failure(IllegalStateException("Creator analytics are temporarily unavailable")))
     }
