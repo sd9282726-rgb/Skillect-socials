@@ -69,6 +69,20 @@ WITH CHECK (
   )
 );
 
+-- Signed-in users can discover private community metadata and request access.
+-- Private community members and posts remain protected by their own RLS policies.
+DROP POLICY IF EXISTS "Public communities readable" ON public.communities;
+CREATE POLICY "Community directory readable"
+ON public.communities
+FOR SELECT
+TO anon, authenticated
+USING (
+  is_private = false
+  OR (SELECT auth.uid()) IS NOT NULL
+  OR created_by = (SELECT auth.uid())
+  OR private.is_active_community_member(id)
+);
+
 CREATE POLICY "Users can view their own community membership"
 ON public.community_members
 FOR SELECT
