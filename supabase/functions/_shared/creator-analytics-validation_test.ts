@@ -1,9 +1,23 @@
 import {
   canViewCommunityPost,
   isAtLeast16,
+  isExpectedViewer,
   isValidUuid,
   validateContentEvent,
 } from "./creator-analytics-validation.ts";
+
+Deno.test("analytics event identity must match the authenticated viewer", () => {
+  const authenticatedViewer = "123e4567-e89b-42d3-a456-426614174000";
+  if (!isExpectedViewer(authenticatedViewer, authenticatedViewer)) {
+    throw new Error("The matching authenticated viewer should pass");
+  }
+  if (isExpectedViewer(authenticatedViewer, "123e4567-e89b-42d3-a456-426614174001")) {
+    throw new Error("A different account must be rejected");
+  }
+  if (isExpectedViewer(authenticatedViewer, "not-a-uuid")) {
+    throw new Error("Malformed viewer identifiers must be rejected");
+  }
+});
 
 Deno.test("UUID validation accepts canonical UUIDs and rejects malformed values", () => {
   if (!isValidUuid("123e4567-e89b-42d3-a456-426614174000")) throw new Error("Expected UUID to be valid");
