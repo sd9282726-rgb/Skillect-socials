@@ -212,7 +212,12 @@ async function startVideoScreening(
   assetId: string,
 ) {
   if (!sightUser || !sightSecret) {
-    await hideForReview(base, service, postId, assetId, "Optional automated video screening is unavailable; moderator review is required");
+    console.error("video_screening_unavailable", {
+      stage: "configuration",
+      api_user_present: Boolean(sightUser),
+      api_secret_present: Boolean(sightSecret),
+    });
+    await hideForReview(base, service, postId, assetId, "Automated video screening is not configured; moderator review is required");
     return;
   }
   const callbackUrl = base + "/functions/v1/media-moderation-callback?token=" + encodeURIComponent(callbackToken);
@@ -229,7 +234,15 @@ async function startVideoScreening(
       headers: { "Content-Type": "application/x-www-form-urlencoded" },
       body: params,
     });
-    const submitted = await response.json();
+    const submitted = await response.json().catch(() => ({}));
+    console.info("video_screening_provider_response", {
+      stage: "sightengine_video_check",
+      http_status: response.status,
+      provider_status: typeof submitted?.status === "string" ? submitted.status : "missing",
+      provider_error_code: typeof submitted?.error?.code === "string" ? submitted.error.code.slice(0, 80) : undefined,
+      provider_error_message: typeof submitted?.error?.message === "string" ? submitted.error.message.slice(0, 180) : undefined,
+      media_id_present: Boolean(submitted?.media?.id),
+    });
     if (!response.ok || submitted?.status !== "success" || !submitted?.media?.id) {
       throw new Error("Video screening could not be started");
     }
@@ -242,7 +255,11 @@ async function startVideoScreening(
       }),
     });
     if (!saved.ok) throw new Error("Could not save screening status");
-  } catch {
+  } catch (error) {
+    console.error("video_screening_start_failed", {
+      stage: "sightengine_video_check",
+      error_name: error instanceof Error ? error.name : "UnknownError",
+    });
     await hideForReview(
       base,
       service,
