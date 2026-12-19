@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -34,6 +35,7 @@ import com.google.android.libraries.ads.mobile.sdk.nativead.NativeAdLoaderCallba
 import com.google.android.libraries.ads.mobile.sdk.nativead.NativeAdRequest
 import com.google.android.libraries.ads.mobile.sdk.nativead.NativeAdView
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicReference
 
 private const val TEST_NATIVE_AD_UNIT_ID = "ca-app-pub-3940256099942544/2247696110"
 
@@ -41,10 +43,11 @@ private const val TEST_NATIVE_AD_UNIT_ID = "ca-app-pub-3940256099942544/22476961
 fun SkillectNativeAd(modifier: Modifier = Modifier) {
     val context = LocalContext.current
     if (LocalInspectionMode.current) return
-    val adsAllowed by SkillectAds.canRequestAds.collectAsStateCompat()
-    val sdkReady by SkillectAds.adsSdkReady.collectAsStateCompat()
+    val adsAllowed by SkillectAds.canRequestAds.collectAsState()
+    val sdkReady by SkillectAds.adsSdkReady.collectAsState()
     val adUnitId = if (BuildConfig.ADMOB_TEST_MODE) TEST_NATIVE_AD_UNIT_ID else BuildConfig.ADMOB_NATIVE_AD_UNIT_ID
     var loadedAd by remember(adUnitId, adsAllowed, sdkReady) { mutableStateOf<NativeAd?>(null) }
+    val adReference = remember(adUnitId, adsAllowed, sdkReady) { AtomicReference<NativeAd?>(null) }
     var failed by remember(adUnitId, adsAllowed, sdkReady) { mutableStateOf(false) }
 
     DisposableEffect(adUnitId, adsAllowed, sdkReady) {
@@ -61,6 +64,7 @@ fun SkillectNativeAd(modifier: Modifier = Modifier) {
                         if (disposed.get()) {
                             nativeAd.destroy()
                         } else {
+                            adReference.set(nativeAd)
                             loadedAd = nativeAd
                         }
                     }
@@ -73,7 +77,7 @@ fun SkillectNativeAd(modifier: Modifier = Modifier) {
         }
         onDispose {
             disposed.set(true)
-            loadedAd?.destroy()
+            adReference.getAndSet(null)?.destroy()
             loadedAd = null
         }
     }
@@ -95,10 +99,6 @@ fun SkillectNativeAd(modifier: Modifier = Modifier) {
         }
     }
 }
-
-@Composable
-private fun SkillectAds.canRequestAds.collectAsStateCompat() =
-    androidx.compose.runtime.collectAsState(this)
 
 private fun createNativeAdView(context: Context, ad: NativeAd): NativeAdView {
     fun dp(value: Int): Int = (value * context.resources.displayMetrics.density).toInt()
