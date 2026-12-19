@@ -16,6 +16,7 @@ class VisibilityWatchTimeTrackerTest {
         assertEquals(1f, calculateVisibleFraction(150, 100), 0.0001f)
         assertEquals(0f, calculateVisibleFraction(10, 0), 0.0001f)
     }
+
     @Test fun reportsAfterContinuousVisibleThreshold() {
         val tracker = VisibilityWatchTimeTracker(2_000L)
         assertNull(tracker.updateVisibility(true, 100L))
@@ -34,6 +35,7 @@ class VisibilityWatchTimeTrackerTest {
 
     @Test fun reportsOnlyOnce() {
         val tracker = VisibilityWatchTimeTracker(1_000L)
+        assertNull(tracker.updateVisibility(true, 0L))
         assertEquals(1_000L, tracker.updateVisibility(true, 1_000L))
         assertNull(tracker.updateVisibility(false, 1_100L))
         assertNull(tracker.updateVisibility(true, 5_000L))
