@@ -186,14 +186,14 @@ class ProfileSettingsViewModel(
             repository.fetchCreatorAnalytics(requestedUserId).fold(
                 onSuccess = { summary ->
                     val stillOwnProfile = repository.sessionStore.currentSession().userId == requestedUserId &&
-                        _uiState.value.viewedProfile?.id == requestedUserId
+                        (_uiState.value.viewedProfile == null || _uiState.value.viewedProfile?.id == requestedUserId)
                     if (stillOwnProfile) {
                         _uiState.update { it.copy(creatorAnalytics = summary, isLoadingCreatorAnalytics = false, creatorAnalyticsError = null) }
                     }
                 },
                 onFailure = { error ->
                     val stillOwnProfile = repository.sessionStore.currentSession().userId == requestedUserId &&
-                        _uiState.value.viewedProfile?.id == requestedUserId
+                        (_uiState.value.viewedProfile == null || _uiState.value.viewedProfile?.id == requestedUserId)
                     if (stillOwnProfile) {
                         _uiState.update { it.copy(isLoadingCreatorAnalytics = false, creatorAnalyticsError = error.message ?: "Creator analytics are temporarily unavailable.") }
                     }
