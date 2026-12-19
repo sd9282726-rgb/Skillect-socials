@@ -71,6 +71,7 @@ fun ShortsScreen(
     onOpenComposer: () -> Unit,
     onRequireAuth: (createAccount: Boolean, reason: String) -> Unit = { _, _ -> },
     modifier: Modifier = Modifier,
+    onEligibleShortView: (postId: String, watchTimeMs: Long) -> Unit = { _, _ -> },
 ) {
     val isGuest = currentUserId.isBlank()
     val context = LocalContext.current
@@ -122,6 +123,7 @@ fun ShortsScreen(
                 val isLiked = videoPost.id in uiState.likedPostIds
                 val mediaUrl = videoPost.mediaUrls.firstOrNull().orEmpty()
                 val watchTimeTracker = remember(videoPost.id) { PlaybackWatchTimeTracker() }
+                var eligibleViewReported by remember(videoPost.id) { mutableStateOf(false) }
 
                 androidx.compose.runtime.DisposableEffect(videoPost.id) {
                     onDispose { watchTimeTracker.onPlaybackChanged(false) }
@@ -135,7 +137,13 @@ fun ShortsScreen(
                             videoUrl = mediaUrl,
                             isActive = true,
                             modifier = Modifier.fillMaxSize(),
-                            onPlaybackStateChanged = watchTimeTracker::onPlaybackChanged,
+                            onPlaybackStateChanged = { isPlaying ->
+                                watchTimeTracker.onPlaybackChanged(isPlaying)
+                                if (!isPlaying && !eligibleViewReported && watchTimeTracker.hasReachedThreshold()) {
+                                    eligibleViewReported = true
+                                    onEligibleShortView(videoPost.id, watchTimeTracker.totalPlaybackMs())
+                                }
+                            },
                         )
                     }
 
