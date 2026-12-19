@@ -154,6 +154,14 @@ class ProfileSettingsViewModel(
         }
     }
 
+    fun cancelCreatorAnalyticsRefresh() {
+        creatorAnalyticsJob?.cancel()
+        creatorAnalyticsJob = null
+        _uiState.update { state ->
+            if (state.isLoadingCreatorAnalytics) state.copy(isLoadingCreatorAnalytics = false) else state
+        }
+    }
+
     fun refreshCreatorAnalytics() {
         creatorAnalyticsJob?.cancel()
         val requestedUserId = repository.sessionStore.currentSession().userId
