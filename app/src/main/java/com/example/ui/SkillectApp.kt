@@ -198,7 +198,7 @@ fun SkillectApp(
                 msgVm.clearPrivateState()
                 profileVm.clearPrivateState()
                 exploreVm.clearPrivateState()
-                feedVm.clearUserSpecificState()
+                feedVm.clearUserSpecificState(currentUserId)
             }
         }
     }
