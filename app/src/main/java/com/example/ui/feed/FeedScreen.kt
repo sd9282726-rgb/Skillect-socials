@@ -141,11 +141,7 @@ fun FeedScreen(
                 }
                 val visiblePixels = (minOf(item.offset + item.size, layoutInfo.viewportEndOffset) -
                     maxOf(item.offset, layoutInfo.viewportStartOffset)).coerceAtLeast(0)
-                val visibilityDenominator = minOf(
-                    item.size,
-                    (layoutInfo.viewportEndOffset - layoutInfo.viewportStartOffset).coerceAtLeast(1),
-                )
-                val visibleFraction = visiblePixels.toFloat() / visibilityDenominator.toFloat()
+                val visibleFraction = calculateVisibleFraction(visiblePixels, item.size)
                 postId.takeIf { visibleFraction >= 0.5f }
             }.toSet()
             val nowMs = SystemClock.elapsedRealtime()
