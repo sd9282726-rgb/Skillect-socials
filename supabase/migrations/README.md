@@ -155,11 +155,11 @@ The following production functions were deployed from the matching source files 
 - Migration `20261219121530_creator_content_analytics_stage_b` is applied and recorded.
 - `creator-analytics` is ACTIVE at version 1 with JWT verification enabled.
 - `moderator-media-queue` is ACTIVE at version 12 and includes both pending and quarantined media for human review.
-- `submit-video-post` is ACTIVE at version 33 and creates video posts hidden until moderation approval.
+- `submit-video-post` is ACTIVE at version 34. The currently deployed version creates video posts with `moderation_hidden = false` and starts background screening.
 - `review-video-post` is ACTIVE at version 24. Moderator approval saves the media approval before making the post visible and updates both `image_url` and `media_urls` for quarantine-backed media.
-- `media-moderation-callback` is ACTIVE at version 24. Automated approval updates both media URL fields and fails closed if publication cannot be saved.
-- Production logs show Sightengine's current account returns HTTP 400 because Video Analysis is not included in its free plan. Video uploads therefore remain hidden for manual moderator review; automated screening has not been bypassed.
-- Eight pending video assets were present at the latest database check. They remain hidden until an authorized moderator reviews them.
+- `media-moderation-callback` is ACTIVE at version 25. The currently deployed callback hides a post on an explicit detected violation, but a provider failure only quarantines the media asset and does not reliably hide the already-published post.
+- Production logs show Sightengine's current account returns HTTP 400 because Video Analysis is not included in its free plan. Therefore, do not treat production frame-level video screening as reliable.
+- The Stage B branch contains a fail-closed change: new video posts start hidden, remain hidden if screening cannot start, and are only made visible after a passing callback or moderator approval. Those latest branch changes have **not** been deployed.
 - Android AdMob source integration uses GMA Next-Gen SDK 1.7.0 and UMP 4.0.0. Test app/ad IDs are defaults; release builds require real AdMob IDs and `ADMOB_TEST_MODE=false`. Ads are gated to authenticated users whose stored date of birth confirms age 18 or older, after UMP permits requests. Guests and users aged 16–17 do not receive ads.
 - Android Gradle compilation and device tests have not been run. No APK has been built.
 
