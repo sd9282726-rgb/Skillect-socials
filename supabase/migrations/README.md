@@ -167,7 +167,7 @@ The following production functions were deployed from the matching source files 
 ## Private community join requests (Stage B branch work)
 
 - Migration `20261219180000_private_community_join_requests.sql` adds pending membership requests using `community_members.status = 'pending'`.
-- Public community joins remain active immediately. Private community requests remain pending until an active owner or moderator approves them.
+- Public community joins remain active immediately. Signed-in users can discover private community listings, but private posts and member lists remain restricted. Private community requests remain pending until an active owner or moderator approves them.
 - Approval changes the membership status to active, which uses the existing member-count trigger. Declining deletes the pending request.
 - Row-level security allows requesters to read their own membership row and community managers to review requests. Approval is guarded so a manager cannot change the requester, community, or role while approving.
 - Android UI and repository code now expose request, pending, approve, and decline actions. Only active members see the group-post action.
