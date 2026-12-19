@@ -70,7 +70,6 @@ async function restAll(base: string, serviceKey: string, path: string, pageSize 
     }
     // Fail closed if a proxy or PostgREST deployment does not honor Range.
     // This prevents silently truncated summaries and repeated-page loops.
-    if (!rangeMatch) throw new Error("Analytics pagination metadata is unavailable");
     if (returnedStart !== offset || returnedEnd - returnedStart + 1 !== page.length) {
       throw new Error("Analytics pagination range is inconsistent");
     }
@@ -80,6 +79,8 @@ async function restAll(base: string, serviceKey: string, path: string, pageSize 
     // This remains complete when PostgREST max-rows is below pageSize.
     offset += page.length;
     if (total !== "*" && offset >= Number(total)) return rows;
+  }
+  return rows;
 }
 
 async function authenticate(request: Request, base: string, anonKey: string): Promise<string | null> {
