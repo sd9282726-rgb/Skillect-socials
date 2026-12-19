@@ -12,6 +12,13 @@ create table if not exists public.creator_content_events (
         check (reported_watch_time_ms >= 0 and reported_watch_time_ms <= 300000),
     event_day date not null default ((now() at time zone 'UTC')::date),
     created_at timestamptz not null default now(),
+    -- Keep stored values semantically consistent even if the write function
+    -- is changed later: feed interactions never carry playback duration.
+    constraint creator_content_events_duration_by_type_check check (
+        (event_type = 'feed_view' and reported_watch_time_ms = 0)
+        or
+        (event_type = 'short_playback' and reported_watch_time_ms between 5000 and 300000)
+    ),
     constraint creator_content_events_viewer_event_key_key unique (viewer_id, event_key),
     constraint creator_content_events_daily_unique_key unique (viewer_id, post_id, event_type, event_day)
 );
