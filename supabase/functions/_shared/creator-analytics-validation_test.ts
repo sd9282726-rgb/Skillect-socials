@@ -1,0 +1,65 @@
+import {
+  isAtLeast16,
+  isValidUuid,
+  validateContentEvent,
+} from "./creator-analytics-validation.ts";
+
+Deno.test("UUID validation accepts canonical UUIDs and rejects malformed values", () => {
+  if (!isValidUuid("123e4567-e89b-42d3-a456-426614174000")) throw new Error("Expected UUID to be valid");
+  if (isValidUuid("not-a-uuid")) throw new Error("Malformed UUID must be rejected");
+  if (isValidUuid(null)) throw new Error("Null must be rejected");
+});
+
+Deno.test("age eligibility requires a valid date and completed sixteenth birthday", () => {
+  const now = new Date("2026-12-19T12:00:00.000Z");
+  if (!isAtLeast16("2010-12-18", now)) throw new Error("Sixteenth birthday has passed");
+  if (isAtLeast16("2010-12-19", now)) throw new Error("Birthday today has not yet passed at UTC midnight policy boundary");
+  if (isAtLeast16("2010-12-20", now)) throw new Error("User is not yet 16");
+  if (isAtLeast16("2010-02-30", now)) throw new Error("Impossible date must be rejected");
+  if (isAtLeast16("not-a-date", now)) throw new Error("Malformed date must be rejected");
+});
+
+Deno.test("feed events enforce the two-second threshold", () => {
+  const base = {
+    post_id: "123e4567-e89b-42d3-a456-426614174000",
+    event_key: "123e4567-e89b-42d3-a456-426614174001",
+    event_type: "feed_view",
+  };
+  if (validateContentEvent({ ...base, reported_watch_time_ms: 1999 }).ok) {
+    throw new Error("A feed event below two seconds must fail");
+  }
+  if (!validateContentEvent({ ...base, reported_watch_time_ms: 2000 }).ok) {
+    throw new Error("A feed event at two seconds should pass");
+  }
+});
+
+Deno.test("short playback events enforce bounds and threshold", () => {
+  const base = {
+    post_id: "123e4567-e89b-42d3-a456-426614174000",
+    event_key: "123e4567-e89b-42d3-a456-426614174001",
+    event_type: "short_playback",
+  };
+  if (validateContentEvent({ ...base, reported_watch_time_ms: 4999 }).ok) {
+    throw new Error("Short playback below five seconds must fail");
+  }
+  if (!validateContentEvent({ ...base, reported_watch_time_ms: 5000 }).ok) {
+    throw new Error("Short playback at five seconds should pass");
+  }
+  if (validateContentEvent({ ...base, reported_watch_time_ms: 300001 }).ok) {
+    throw new Error("Playback above five minutes must fail");
+  }
+});
+
+Deno.test("unsupported event types and invalid identifiers are rejected", () => {
+  const base = {
+    post_id: "123e4567-e89b-42d3-a456-426614174000",
+    event_key: "123e4567-e89b-42d3-a456-426614174001",
+    reported_watch_time_ms: 5000,
+  };
+  if (validateContentEvent({ ...base, event_type: "like" }).ok) {
+    throw new Error("Unsupported event type must fail");
+  }
+  if (validateContentEvent({ ...base, post_id: "bad", event_type: "feed_view" }).ok) {
+    throw new Error("Invalid post id must fail");
+  }
+});
