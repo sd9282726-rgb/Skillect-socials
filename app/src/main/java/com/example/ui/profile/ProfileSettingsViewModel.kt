@@ -162,6 +162,18 @@ class ProfileSettingsViewModel(
         }
     }
 
+    fun clearCreatorAnalyticsForAccountChange() {
+        creatorAnalyticsJob?.cancel()
+        creatorAnalyticsJob = null
+        _uiState.update {
+            it.copy(
+                creatorAnalytics = null,
+                isLoadingCreatorAnalytics = false,
+                creatorAnalyticsError = null,
+            )
+        }
+    }
+
     fun refreshCreatorAnalytics() {
         creatorAnalyticsJob?.cancel()
         val requestedUserId = repository.sessionStore.currentSession().userId
