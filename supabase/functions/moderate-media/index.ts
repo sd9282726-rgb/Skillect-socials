@@ -157,7 +157,7 @@ Deno.serve(async (request: Request) => {
       storage_path: mediaRef,
       public_url: mediaRef,
       post_id: null,
-      status: "quarantined",
+      status: "pending",
       provider: "sightengine-optional-background",
       media_type: "image",
       mime_type: file.type,
@@ -256,16 +256,33 @@ async function moderateImage(
   initiallyPrivate: boolean,
 ) {
   const admin = adminHeaders(service);
+  let screeningStage = "configuration";
   try {
     const storage = b2Client();
-    if (!sightUser || !sightSecret) throw new Error("Optional image screening is unavailable; moderator review is required");
+    if (!sightUser || !sightSecret) {
+      console.error("moderate-media Sightengine configuration missing", {
+        stage: screeningStage,
+        api_user_present: Boolean(sightUser),
+        api_secret_present: Boolean(sightSecret),
+      });
+      throw new Error("Sightengine configuration missing");
+    }
     const scanForm = new FormData();
     scanForm.append("media", file, file.name || "upload");
     scanForm.append("models", "nudity-2.1");
     scanForm.append("api_user", sightUser);
     scanForm.append("api_secret", sightSecret);
+    screeningStage = "sightengine_request";
     const response = await fetch("https://api.sightengine.com/1.0/check.json", { method: "POST", body: scanForm });
+    screeningStage = "sightengine_response";
     const scan = await response.json();
+    console.info("moderate-media Sightengine response", {
+      stage: screeningStage,
+      http_status: response.status,
+      provider_status: typeof scan?.status === "string" ? scan.status : "missing",
+      provider_error_code: typeof scan?.error?.code === "string" ? scan.error.code : undefined,
+      nudity_result_present: Boolean(scan?.nudity),
+    });
     if (!response.ok || scan?.status !== "success" || !scan?.nudity) throw new Error("Screening provider returned no usable result");
     const n = scan.nudity;
     const violation = Number(n.sexual_activity ?? 0) >= 0.02 ||
@@ -307,6 +324,7 @@ async function moderateImage(
       if (!memberships.length) throw new Error("Uploader is no longer an active community member");
     }
 
+    screeningStage = "save_approval";
     const approved = await fetch(base + "/rest/v1/media_assets?id=eq." + assetId, {
       method: "PATCH",
       headers: { ...admin, "Content-Type": "application/json", Prefer: "return=minimal" },
@@ -319,6 +337,7 @@ async function moderateImage(
       }),
     });
     if (!approved.ok) throw new Error("Could not save image approval");
+    screeningStage = "publish_approved_post";
     const visible = await fetch(base + "/rest/v1/posts?id=eq." + postId, {
       method: "PATCH",
       headers: { ...admin, "Content-Type": "application/json", Prefer: "return=minimal" },
@@ -326,12 +345,16 @@ async function moderateImage(
     });
     if (!visible.ok) throw new Error("Could not publish approved image post");
     void keepPrivate;
-  } catch {
+  } catch (error) {
+    console.error("moderate-media Sightengine screening failed", {
+      stage: screeningStage,
+      error_name: error instanceof Error ? error.name : "UnknownError",
+    });
     await fetch(base + "/rest/v1/media_assets?id=eq." + assetId, {
       method: "PATCH",
       headers: { ...admin, "Content-Type": "application/json" },
       body: JSON.stringify({
-        status: "quarantined",
+        status: "pending",
         reviewed_at: null,
         decision_reason: "Background screening unavailable; moderator review required",
       }),
