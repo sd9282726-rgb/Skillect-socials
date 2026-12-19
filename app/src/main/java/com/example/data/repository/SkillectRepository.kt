@@ -1016,7 +1016,9 @@ class SkillectRepository(
                 "post_id" to postId,
                 "event_type" to eventType,
                 "event_key" to java.util.UUID.randomUUID().toString(),
-                "reported_watch_time_ms" to reportedWatchTimeMs.coerceAtMost(300_000L).toInt(),
+                // Keep every event inside the server's accepted range. Feed events
+                // only need the 2s eligibility threshold; long visibility is capped.
+                "reported_watch_time_ms" to reportedWatchTimeMs.coerceIn(threshold, 300_000L).toInt(),
             ),
         )
         if (!response.isSuccessful) return@guardConfigured Result.failure(IllegalStateException("Creator analytics event could not be recorded"))
