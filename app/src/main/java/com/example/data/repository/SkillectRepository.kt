@@ -1029,6 +1029,9 @@ class SkillectRepository(
         val response = postgrestApi.recordCreatorAnalytics(
             mapOf(
                 "action" to "record",
+                // The server compares this captured identity with the JWT identity,
+                // closing the race where the active token changes before dispatch.
+                "viewer_id" to expectedViewerId,
                 "post_id" to postId,
                 "event_type" to eventType,
                 "event_key" to java.util.UUID.randomUUID().toString(),
