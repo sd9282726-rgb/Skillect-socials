@@ -76,14 +76,14 @@ object SkillectAds {
         if (_adsSdkReady.value || !initializationStarted.compareAndSet(false, true)) return
         Thread {
             try {
-                MobileAds.setRequestConfiguration(
-                    RequestConfiguration.Builder()
-                        .setMaxAdContentRating(RequestConfiguration.MaxAdContentRating.MAX_AD_CONTENT_RATING_G)
-                        .build(),
-                )
+                val requestConfiguration = RequestConfiguration.Builder()
+                    .setMaxAdContentRating(RequestConfiguration.MaxAdContentRating.MAX_AD_CONTENT_RATING_G)
+                    .build()
                 MobileAds.initialize(
                     context.applicationContext,
-                    InitializationConfig.Builder(com.example.BuildConfig.ADMOB_APP_ID).build(),
+                    InitializationConfig.Builder(com.example.BuildConfig.ADMOB_APP_ID)
+                        .setRequestConfiguration(requestConfiguration)
+                        .build(),
                 ) {
                     _adsSdkReady.value = true
                 }
