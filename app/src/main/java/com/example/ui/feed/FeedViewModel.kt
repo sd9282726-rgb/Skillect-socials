@@ -82,14 +82,23 @@ class FeedViewModel(
         }
     }
 
-    fun recordEligiblePostView(postId: String, visibleTimeMs: Long) {
-        if (postId.isBlank() || visibleTimeMs < 2_000L) return
-        viewModelScope.launch { repository.recordCreatorContentEvent(postId, "feed_view", visibleTimeMs) }
+    fun recordEligiblePostView(viewerId: String, postId: String, visibleTimeMs: Long) {
+        if (viewerId.isBlank() || postId.isBlank() || visibleTimeMs < 2_000L) return
+        viewModelScope.launch {
+            repository.recordCreatorContentEvent(viewerId, postId, "feed_view", visibleTimeMs)
+        }
     }
 
-    fun recordEligibleShortView(postId: String, watchTimeMs: Long) {
-        if (postId.isBlank() || watchTimeMs < 5_000L) return
-        viewModelScope.launch { repository.recordCreatorContentEvent(postId, "short_playback", watchTimeMs.coerceAtMost(300_000L)) }
+    fun recordEligibleShortView(viewerId: String, postId: String, watchTimeMs: Long) {
+        if (viewerId.isBlank() || postId.isBlank() || watchTimeMs < 5_000L) return
+        viewModelScope.launch {
+            repository.recordCreatorContentEvent(
+                viewerId,
+                postId,
+                "short_playback",
+                watchTimeMs.coerceAtMost(300_000L),
+            )
+        }
     }
 
     fun selectTab(tab: FeedTab) {
