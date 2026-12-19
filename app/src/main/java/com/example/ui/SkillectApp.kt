@@ -66,7 +66,7 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.toRoute
 import com.example.AppContainer
-import com.example.core.ads.SkillectAds
+import com.example.SkillectAds
 import com.example.core.config.ThemeMode
 import com.example.core.designsystem.SkillectBrandBadge
 import com.example.core.designsystem.SkillectSnackbarPill
@@ -139,6 +139,7 @@ fun SkillectApp(
     val msgState by msgVm.uiState.collectAsStateWithLifecycle()
     val profileState by profileVm.uiState.collectAsStateWithLifecycle()
     val adsCanRequest by SkillectAds.canRequestAds.collectAsStateWithLifecycle()
+    val adsSdkReady by SkillectAds.adsSdkReady.collectAsStateWithLifecycle()
     val adsContext = LocalContext.current
 
     val navController = rememberNavController()
@@ -152,7 +153,7 @@ fun SkillectApp(
 
     val isAdultForAds = currentUserId.isNotBlank() &&
         ((authState.currentProfile ?: profileState.myProfile)?.birthDate?.let { com.example.core.config.AppConfig.calculateAgeYears(it) } ?: 0) >= 18
-    val showFeedAds = isAdultForAds && adsCanRequest
+    val showFeedAds = isAdultForAds && adsCanRequest && adsSdkReady
 
     LaunchedEffect(isAdultForAds) {
         if (isAdultForAds) SkillectAds.requestConsent(adsContext)
