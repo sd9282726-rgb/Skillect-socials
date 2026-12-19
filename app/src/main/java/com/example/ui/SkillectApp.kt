@@ -481,8 +481,8 @@ fun SkillectApp(
                                         }
                                     },
                                     onRequireAuth = requireAuth,
-                                    onEligibleShortView = { postId, watchTimeMs ->
-                                        feedVm.recordEligibleShortView(currentUserId, postId, watchTimeMs)
+                                    onEligibleShortView = { viewerId, postId, watchTimeMs ->
+                                        feedVm.recordEligibleShortView(viewerId, postId, watchTimeMs)
                                     },
                                 )
                             }
