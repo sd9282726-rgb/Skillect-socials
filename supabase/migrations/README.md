@@ -11,6 +11,7 @@ A read-only Supabase catalog check was performed while reviewing Stage B. This s
 - The live `supabase_migrations.schema_migrations` table currently contains **90 recorded migrations**, from `20261106114348` through `20261130095321`.
 - The latest recorded migration is `20261130095321_remove_legacy_comment_visibility_policy`.
 - The proposed Stage B migration `20261219090000_creator_content_analytics.sql` is **not recorded as applied**.
+- The proposed migration now grants the Edge Function's `service_role` direct **SELECT only** on the event table; event insertion is restricted to the `SECURITY DEFINER` RPC. The migration has not been applied, so these proposed privileges have not been installed.
 - Read-only catalog checks confirmed that `public.creator_content_events` and `public.record_creator_content_event(uuid,uuid,uuid,text,integer)` do **not** exist in the live database.
 - No production migration or write was performed during this recheck.
 
