@@ -183,7 +183,7 @@ class ProfileSettingsViewModel(
         }
         creatorAnalyticsJob = viewModelScope.launch {
             _uiState.update { it.copy(isLoadingCreatorAnalytics = true, creatorAnalyticsError = null) }
-            repository.fetchCreatorAnalytics().fold(
+            repository.fetchCreatorAnalytics(requestedUserId).fold(
                 onSuccess = { summary ->
                     val stillOwnProfile = repository.sessionStore.currentSession().userId == requestedUserId &&
                         _uiState.value.viewedProfile?.id == requestedUserId
