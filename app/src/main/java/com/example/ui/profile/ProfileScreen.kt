@@ -1592,7 +1592,7 @@ private fun CreatorAnalyticsDashboard(
                         Text("Performance", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                         Text("Daily eligible interactions", style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
                     }
-                    Text("30 DAYS", style = MaterialTheme.typography.labelSmall, color = colors.primary, fontWeight = FontWeight.Bold)
+                    Text("14 DAYS", style = MaterialTheme.typography.labelSmall, color = colors.primary, fontWeight = FontWeight.Bold)
                 }
                 when {
                     isLoading && analytics == null -> Text("Loading your performance…", style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
