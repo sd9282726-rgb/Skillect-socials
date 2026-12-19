@@ -85,6 +85,68 @@ begin
         return false;
     end if;
 
+    -- Re-check eligibility in the database immediately before insertion.
+    -- The Edge Function performs the same checks for clear API responses, but
+    -- moderation, privacy, blocks, enforcement, or membership can change while
+    -- its multiple REST reads are in flight. This final guard fails closed.
+    if not exists (
+        select 1
+          from public.posts p
+          join public.profiles viewer on viewer.id = p_viewer_id
+          join public.profiles creator on creator.id = p.author_id
+          left join public.communities community on community.id = p.community_id
+         where p.id = p_post_id
+           and p.author_id <> p_viewer_id
+           and p.moderation_hidden = false
+           and p.moderation_status = 'approved'
+           and viewer.onboarded = true
+           and viewer.date_of_birth is not null
+           and viewer.date_of_birth <= (v_today - interval '16 years')::date
+           and creator.onboarded = true
+           and creator.date_of_birth is not null
+           and creator.date_of_birth <= (v_today - interval '16 years')::date
+           and not exists (
+               select 1 from public.account_enforcements enforcement
+                where enforcement.user_id in (p_viewer_id, p.author_id)
+           )
+           and not exists (
+               select 1 from public.blocks block_row
+                where (block_row.blocker_id = p_viewer_id and block_row.blocked_id = p.author_id)
+                   or (block_row.blocker_id = p.author_id and block_row.blocked_id = p_viewer_id)
+           )
+           and (
+               creator.is_private = false
+               or exists (
+                   select 1 from public.follows follow_row
+                    where follow_row.follower_id = p_viewer_id
+                      and follow_row.following_id = p.author_id
+               )
+           )
+           and (
+               p.community_id is null
+               or (
+                   community.id is not null
+                   and (
+                       community.is_private = false
+                       or exists (
+                           select 1 from public.community_members member_row
+                            where member_row.community_id = p.community_id
+                              and member_row.user_id = p_viewer_id
+                              and member_row.status = 'active'
+                       )
+                   )
+               )
+           )
+           and (
+               p_event_type <> 'short_playback'
+               or p.post_type = 'video'
+               or p.media_type = 'video'
+               or 'video' = any(p.media_types)
+           )
+    ) then
+        return false;
+    end if;
+
     insert into public.creator_content_events (
         viewer_id,
         post_id,
