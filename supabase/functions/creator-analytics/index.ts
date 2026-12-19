@@ -57,12 +57,20 @@ async function restAll(base: string, serviceKey: string, path: string, pageSize 
     if (page.length === 0) return rows;
 
     const contentRange = response.headers.get("Content-Range");
-    const rangeMatch = contentRange?.match(/^(\\d+)-(\\d+)\\/(\\d+|\\*)$/);
+    const [bounds, total = ""] = contentRange?.split("/") ?? [];
+    const [startValue = "", endValue = ""] = bounds.split("-");
+    const returnedStart = Number(startValue);
+    const returnedEnd = Number(endValue);
+    if (
+      !startValue || !endValue || !total ||
+      !Number.isSafeInteger(returnedStart) || !Number.isSafeInteger(returnedEnd) ||
+      (total !== "*" && !Number.isSafeInteger(Number(total)))
+    ) {
+      throw new Error("Analytics pagination metadata is unavailable");
+    }
     // Fail closed if a proxy or PostgREST deployment does not honor Range.
     // This prevents silently truncated summaries and repeated-page loops.
     if (!rangeMatch) throw new Error("Analytics pagination metadata is unavailable");
-    const returnedStart = Number(rangeMatch[1]);
-    const returnedEnd = Number(rangeMatch[2]);
     if (returnedStart !== offset || returnedEnd - returnedStart + 1 !== page.length) {
       throw new Error("Analytics pagination range is inconsistent");
     }
@@ -71,7 +79,6 @@ async function restAll(base: string, serviceKey: string, path: string, pageSize 
     // Advance by the number actually returned, not the requested range size.
     // This remains complete when PostgREST max-rows is below pageSize.
     offset += page.length;
-    const total = rangeMatch[3];
     if (total !== "*" && offset >= Number(total)) return rows;
 }
 
