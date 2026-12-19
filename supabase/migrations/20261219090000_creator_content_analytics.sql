@@ -26,8 +26,10 @@ alter table public.creator_content_events enable row level security;
 
 -- The Android client must never write or read raw analytics events directly.
 -- Only the authenticated Edge Function uses the service role after validating the caller.
-revoke all on table public.creator_content_events from anon, authenticated;
-grant all on table public.creator_content_events to service_role;
+revoke all on table public.creator_content_events from public, anon, authenticated;
+-- The Edge Function only reads event rows directly. Inserts happen inside the
+-- SECURITY DEFINER RPC, so the service role needs no direct write privileges.
+grant select on table public.creator_content_events to service_role;
 
 comment on table public.creator_content_events is
     'Private, deduplicated creator analytics events. Client-reported watch time is not suitable for monetization or payout calculations.';
