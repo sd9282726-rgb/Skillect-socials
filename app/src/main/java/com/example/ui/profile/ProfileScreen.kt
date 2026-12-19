@@ -207,7 +207,7 @@ fun ProfileScreen(
     var showPrivateMessageDialog by remember { mutableStateOf(false) }
     var pendingProfileDelete by remember { mutableStateOf<Pair<String, String>?>(null) }
 
-    LaunchedEffect(selectedTab, isOwnProfile) {
+    LaunchedEffect(selectedTab, isOwnProfile, effectiveCurrentUserId, profile?.id) {
         if (selectedTab == 4 && isOwnProfile) viewModel.refreshSavedContent()
         if (selectedTab == 5 && isOwnProfile) viewModel.refreshCreatorAnalytics()
     }
