@@ -10,7 +10,7 @@ const json = (status: number, body: Record<string, unknown>) =>
     headers: { ...cors, "Content-Type": "application/json", "Cache-Control": "no-store" },
   });
 
-import { isAtLeast16, isValidUuid, validateContentEvent } from "../_shared/creator-analytics-validation.ts";
+import { canViewCommunityPost, isAtLeast16, isValidUuid, validateContentEvent } from "../_shared/creator-analytics-validation.ts";
 
 function query(values: Record<string, string>): string {
   return new URLSearchParams(values).toString();
@@ -140,6 +140,7 @@ async function recordEvent(
 
     // Public community posts are viewable without joining. Private community
     // posts require an active membership at the time the event is recorded.
+    let hasActiveMembership = false;
     if (community.is_private === true) {
       const membership = await rest(base, serviceKey, "community_members?" + query({
         select: "user_id",
@@ -148,9 +149,10 @@ async function recordEvent(
         status: "eq.active",
         limit: "1",
       }));
-      if (!Array.isArray(membership) || !membership.length) {
-        return json(403, { error: "Content is not eligible for analytics" });
-      }
+      hasActiveMembership = Array.isArray(membership) && membership.length > 0;
+    }
+    if (!canViewCommunityPost(community.is_private, hasActiveMembership)) {
+      return json(403, { error: "Content is not eligible for analytics" });
     }
   }
 
