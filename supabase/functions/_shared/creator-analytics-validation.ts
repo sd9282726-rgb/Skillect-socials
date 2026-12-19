@@ -33,6 +33,12 @@ export function isAtLeast16(value: unknown, now: Date = new Date()): boolean {
   return age >= 16 && birth.getTime() <= now.getTime();
 }
 
+// Preserve the validated threshold value when calling the SQL RPC. The RPC
+// uses it to enforce event thresholds, then stores zero for feed-view duration.
+export function rpcReportedDurationMs(reportedMs: number): number {
+  return Math.min(reportedMs, 300000);
+}
+
 export function validateContentEvent(input: Record<string, unknown>):
   { ok: true; postId: string; eventKey: string; eventType: "feed_view" | "short_playback"; reportedMs: number } |
   { ok: false; status: number; error: string } {
