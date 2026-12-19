@@ -220,6 +220,14 @@ class ExploreCommunitiesViewModel(
         val initial = _uiState.value
         if (communityId in initial.communityActionsInProgress) return
         val joined = communityId in initial.joinedCommunityIds
+        val community = initial.selectedCommunity?.takeIf { it.id == communityId }
+            ?: initial.communities.firstOrNull { it.id == communityId }
+        if (!joined && community?.isPrivate == true) {
+            _uiState.update {
+                it.copy(statusMessage = "This is a private community. Ask an owner or moderator for access.")
+            }
+            return
+        }
         _uiState.update {
             it.copy(communityActionsInProgress = it.communityActionsInProgress + communityId)
         }
