@@ -139,15 +139,14 @@ Deno.serve(async (request: Request) => {
     new GetObjectCommand({ Bucket: b2.bucket, Key: storagePath }),
     { expiresIn: 3600 },
   );
-  const callbackToken = crypto.randomUUID() + crypto.randomUUID();
   const assetResponse = await fetch(base + "/rest/v1/media_assets", {
     method: "POST",
     headers: { ...adminHeaders(service), "Content-Type": "application/json", Prefer: "return=representation" },
     body: JSON.stringify({
       owner_id: userId, community_id: communityId || null, storage_path: mediaValue, public_url: mediaValue,
-      status: "pending", provider: "sightengine-video-background", media_type: "video",
+      status: "pending", provider: "gemini-video-auto", media_type: "video",
       mime_type: mimeByExt[extension], post_content: caption, post_id: null,
-      callback_token: callbackToken, reviewed_at: null, decision_reason: "Pending automatic video screening",
+      reviewed_at: null, decision_reason: "Published; automatic Gemini video review queued",
     }),
   });
   const assetRows = assetResponse.ok ? await assetResponse.json() : [];
