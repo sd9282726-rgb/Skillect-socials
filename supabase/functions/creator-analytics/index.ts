@@ -269,6 +269,11 @@ Deno.serve(async (request: Request) => {
       return await recordEvent(base, service, userId, input);
     }
     if (input.action === "summary") {
+      // Prevent a summary request queued for one account from returning another
+      // account's private analytics after the bearer token changes.
+      if (!isExpectedViewer(userId, input.viewer_id)) {
+        return json(403, { error: "The active account changed before this summary was requested" });
+      }
       const profiles = await rest(base, service, "profiles?" + query({
         select: "id,date_of_birth,onboarded",
         id: "eq." + userId,
