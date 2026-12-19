@@ -210,6 +210,10 @@ fun ProfileScreen(
         if (selectedTab == 4 && isOwnProfile) viewModel.refreshSavedContent()
     }
 
+    LaunchedEffect(isOwnProfile) {
+        if (!isOwnProfile && selectedTab > 3) selectedTab = 0
+    }
+
     Box(
         modifier = modifier.fillMaxSize(),
         contentAlignment = Alignment.TopCenter,
