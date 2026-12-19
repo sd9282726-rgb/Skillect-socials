@@ -55,7 +55,10 @@ Deno.serve(async (request: Request) => {
     base + "/rest/v1/account_enforcements?select=status&user_id=eq." + encodeURIComponent(userId) + "&limit=1",
     { headers: adminHeaders(service) },
   );
-  if (!bansResponse.ok) return json(503, { error: "Could not verify account status" });
+  if (!bansResponse.ok) {
+    console.error("moderate-media account check failed", { stage, upstream_status: bansResponse.status });
+    return json(503, { error: "Could not verify account status" });
+  }
   if ((await bansResponse.json()).length) return json(403, { error: "This account is restricted" });
 
   let form: FormData;
@@ -77,7 +80,11 @@ Deno.serve(async (request: Request) => {
         base + "/rest/v1/communities?select=id,is_private&id=eq." + encodeURIComponent(communityId) + "&limit=1",
         { headers: adminHeaders(service) },
       );
-      const communities = communityResponse.ok ? await communityResponse.json() : [];
+      if (!communityResponse.ok) {
+        console.error("moderate-media community lookup failed", { stage, upstream_status: communityResponse.status });
+        return json(503, { error: "Could not verify community access" });
+      }
+      const communities = await communityResponse.json();
       if (!communities[0]) return json(404, { error: "Community not found" });
       privateCommunity = Boolean(communities[0].is_private);
       const membershipResponse = await fetch(
@@ -161,6 +168,11 @@ Deno.serve(async (request: Request) => {
   });
   const assets = assetResponse.ok ? await assetResponse.json() : [];
   if (!assetResponse.ok || !assets[0]?.id) {
+    console.error("moderate-media asset record creation failed", {
+      stage,
+      upstream_status: assetResponse.status,
+      returned_record: Boolean(assets[0]?.id),
+    });
     await storage.client.send(new DeleteObjectCommand({ Bucket: storage.bucket, Key: objectKey })).catch(() => undefined);
     return json(503, { error: "Image uploaded but its moderation record could not be created" });
   }
@@ -184,6 +196,11 @@ Deno.serve(async (request: Request) => {
   });
   const postRows = postResponse.ok ? await postResponse.json() : [];
   if (!postResponse.ok || !postRows[0]?.id) {
+    console.error("moderate-media post creation failed", {
+      stage,
+      upstream_status: postResponse.status,
+      returned_record: Boolean(postRows[0]?.id),
+    });
     await fetch(base + "/rest/v1/media_assets?id=eq." + assets[0].id, { method: "DELETE", headers: adminHeaders(service) });
     await storage.client.send(new DeleteObjectCommand({ Bucket: storage.bucket, Key: objectKey })).catch(() => undefined);
     return json(503, { error: "Image is safely held but the post could not be created" });
@@ -197,6 +214,7 @@ Deno.serve(async (request: Request) => {
     body: JSON.stringify({ post_id: postId }),
   });
   if (!linked.ok) {
+    console.error("moderate-media asset link failed", { stage, upstream_status: linked.status });
     await fetch(base + "/rest/v1/posts?id=eq." + postId, {
       method: "PATCH",
       headers: { ...adminHeaders(service), "Content-Type": "application/json" },
