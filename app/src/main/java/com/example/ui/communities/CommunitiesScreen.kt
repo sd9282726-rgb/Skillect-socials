@@ -208,6 +208,13 @@ fun CommunitiesScreen(
                                             else viewModel.toggleJoinCommunity(comm.id)
                                         },
                                     )
+                                } else if (comm.isPrivate) {
+                                    SkillectOutlinedButton(
+                                        text = "Private",
+                                        enabled = false,
+                                        shape = RoundedCornerShape(50),
+                                        onClick = {},
+                                    )
                                 } else {
                                     SkillectPrimaryButton(
                                         text = if (comm.id in uiState.communityActionsInProgress) "Joining..." else "Join",
@@ -403,23 +410,31 @@ fun CommunityDetailScreen(
 
             item {
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    SkillectPrimaryButton(
-                        text = if (communityId in uiState.communityActionsInProgress) "Please wait..." else if (isMember) "Leave Group" else "Join Group",
-                        enabled = communityId !in uiState.communityActionsInProgress,
-                        shape = RoundedCornerShape(50),
-                        onClick = {
-                            if (isGuest) onRequireAuth(false, "Sign in to join communities.")
-                            else viewModel.toggleJoinCommunity(communityId)
-                        },
-                    )
-                    SkillectOutlinedButton(
-                        text = "Post in Group",
-                        shape = RoundedCornerShape(50),
-                        onClick = {
-                            if (isGuest) onRequireAuth(true, "Create an account or sign in to post in communities.")
-                            else onCreateCommunityPost(communityId)
-                        },
-                    )
+                    if (comm?.isPrivate == true && !isMember) {
+                        SkillectOutlinedButton(
+                            text = "Private Group",
+                            enabled = false,
+                            shape = RoundedCornerShape(50),
+                            onClick = {},
+                        )
+                    } else {
+                        SkillectPrimaryButton(
+                            text = if (communityId in uiState.communityActionsInProgress) "Please wait..." else if (isMember) "Leave Group" else "Join Group",
+                            enabled = communityId !in uiState.communityActionsInProgress,
+                            shape = RoundedCornerShape(50),
+                            onClick = {
+                                if (isGuest) onRequireAuth(false, "Sign in to join communities.")
+                                else viewModel.toggleJoinCommunity(communityId)
+                            },
+                        )
+                    }
+                    if (isMember) {
+                        SkillectOutlinedButton(
+                            text = "Post in Group",
+                            shape = RoundedCornerShape(50),
+                            onClick = { onCreateCommunityPost(communityId) },
+                        )
+                    }
                 }
             }
 
