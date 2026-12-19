@@ -122,18 +122,23 @@ fun FeedScreen(
     val isGuest = currentUserId.isBlank()
     val feedListState = rememberLazyListState()
     val trackedPostIds = remember(uiState.posts) { uiState.posts.mapTo(hashSetOf()) { it.id } }
+    val trackedPostIdsState = rememberUpdatedState(trackedPostIds)
     val reportEligiblePostView by rememberUpdatedState(onEligiblePostView)
+    val visibilityTrackers = remember(currentUserId) { mutableMapOf<String, VisibilityWatchTimeTracker>() }
+    val reportedPostIds = remember(currentUserId) { mutableSetOf<String>() }
 
     // Sample actual LazyColumn visibility; a post qualifies only after 2 continuous seconds
     // with at least half of its row inside the feed viewport. Guest views are excluded.
-    LaunchedEffect(feedListState, trackedPostIds, isGuest) {
+    LaunchedEffect(feedListState, isGuest, currentUserId) {
         if (isGuest) return@LaunchedEffect
-        val trackers = mutableMapOf<String, VisibilityWatchTimeTracker>()
         while (true) {
+            val activePostIds = trackedPostIdsState.value
             val layoutInfo = feedListState.layoutInfo
             val visiblePostIds = layoutInfo.visibleItemsInfo.mapNotNull { item ->
                 val postId = item.key as? String ?: return@mapNotNull null
-                if (postId !in trackedPostIds || item.size <= 0) return@mapNotNull null
+                if (postId !in activePostIds || postId in reportedPostIds || item.size <= 0) {
+                    return@mapNotNull null
+                }
                 val visiblePixels = (minOf(item.offset + item.size, layoutInfo.viewportEndOffset) -
                     maxOf(item.offset, layoutInfo.viewportStartOffset)).coerceAtLeast(0)
                 val visibilityDenominator = minOf(
@@ -143,13 +148,20 @@ fun FeedScreen(
                 val visibleFraction = visiblePixels.toFloat() / visibilityDenominator.toFloat()
                 postId.takeIf { visibleFraction >= 0.5f }
             }.toSet()
-            visiblePostIds.forEach { postId ->
-                trackers.getOrPut(postId) { VisibilityWatchTimeTracker() }
-            }
             val nowMs = SystemClock.elapsedRealtime()
-            trackers.forEach { (postId, tracker) ->
-                val eligibleDuration = tracker.updateVisibility(postId in visiblePostIds, nowMs)
-                if (eligibleDuration != null) reportEligiblePostView(postId, eligibleDuration)
+
+            // Keep only currently visible timers in memory; leaving the viewport resets the timer.
+            (visibilityTrackers.keys - visiblePostIds).forEach { postId ->
+                visibilityTrackers.remove(postId)?.updateVisibility(false, nowMs)
+            }
+            visiblePostIds.forEach { postId ->
+                val tracker = visibilityTrackers.getOrPut(postId) { VisibilityWatchTimeTracker() }
+                val eligibleDuration = tracker.updateVisibility(true, nowMs)
+                if (eligibleDuration != null) {
+                    reportedPostIds.add(postId)
+                    visibilityTrackers.remove(postId)
+                    reportEligiblePostView(postId, eligibleDuration)
+                }
             }
             delay(250L)
         }
