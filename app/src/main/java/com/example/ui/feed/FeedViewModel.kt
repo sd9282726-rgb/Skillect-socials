@@ -11,6 +11,7 @@ import com.example.core.network.SavedCollectionDto
 import com.example.data.repository.BackendNotConfiguredException
 import com.example.data.repository.FeedTab
 import com.example.data.repository.SkillectRepository
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
@@ -86,16 +87,17 @@ class FeedViewModel(
 
     fun recordEligiblePostView(viewerId: String, postId: String, visibleTimeMs: Long) {
         if (viewerId.isBlank() || postId.isBlank() || visibleTimeMs < 2_000L) return
-        val job = viewModelScope.launch {
+        val job = viewModelScope.launch(start = CoroutineStart.LAZY) {
             repository.recordCreatorContentEvent(viewerId, postId, "feed_view", visibleTimeMs)
         }
         creatorAnalyticsJobs[job] = viewerId
         job.invokeOnCompletion { creatorAnalyticsJobs.remove(job) }
+        job.start()
     }
 
     fun recordEligibleShortView(viewerId: String, postId: String, watchTimeMs: Long) {
         if (viewerId.isBlank() || postId.isBlank() || watchTimeMs < 5_000L) return
-        val job = viewModelScope.launch {
+        val job = viewModelScope.launch(start = CoroutineStart.LAZY) {
             repository.recordCreatorContentEvent(
                 viewerId,
                 postId,
@@ -105,6 +107,7 @@ class FeedViewModel(
         }
         creatorAnalyticsJobs[job] = viewerId
         job.invokeOnCompletion { creatorAnalyticsJobs.remove(job) }
+        job.start()
     }
 
     fun selectTab(tab: FeedTab) {
