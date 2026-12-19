@@ -172,7 +172,7 @@ Deno.serve(async (request: Request) => {
       tags,
       ...(category ? { category } : {}),
       ...(communityId ? { community_id: communityId } : {}),
-      moderation_hidden: false,
+      moderation_hidden: true,
     }),
   });
   const postRows = postResponse.ok ? await postResponse.json() : [];
@@ -196,7 +196,7 @@ Deno.serve(async (request: Request) => {
   return json(201, {
     status: "published_pending_background_check",
     post_id: postId,
-    message: "Your video is published. Background safety checks may continue.",
+    message: "Your video was uploaded and is awaiting safety review. It will appear in Shorts after approval.",
   });
 
 });
