@@ -197,7 +197,7 @@ tasks.configureEach {
       val admobNativeUnitId = config.getProperty("ADMOB_NATIVE_AD_UNIT_ID", "ca-app-pub-9242121456218968/2945107277").trim()
       val admobTestMode = config.getProperty("ADMOB_TEST_MODE", "true").toBoolean()
       check(!admobTestMode &&
-        admobAppId != "ca-app-pub-9242121456218968~2628220532" &&
+        admobAppId != "ca-app-pub-3940256099942544~3347511713" &&
         admobNativeUnitId != "ca-app-pub-3940256099942544/2247696110"
       ) {
         "Release build requires your real AdMob App ID and native ad unit ID, with ADMOB_TEST_MODE=false."
