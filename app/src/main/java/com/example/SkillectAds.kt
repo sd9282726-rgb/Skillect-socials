@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.ContextWrapper
 import com.google.android.libraries.ads.mobile.sdk.MobileAds
 import com.google.android.libraries.ads.mobile.sdk.initialization.InitializationConfig
+import com.google.android.libraries.ads.mobile.sdk.common.RequestConfiguration
 import com.google.android.ump.ConsentInformation
 import com.google.android.ump.ConsentRequestParameters
 import com.google.android.ump.UserMessagingPlatform
@@ -75,6 +76,11 @@ object SkillectAds {
         if (_adsSdkReady.value || !initializationStarted.compareAndSet(false, true)) return
         Thread {
             try {
+                MobileAds.setRequestConfiguration(
+                    RequestConfiguration.Builder()
+                        .setMaxAdContentRating(RequestConfiguration.MaxAdContentRating.MAX_AD_CONTENT_RATING_G)
+                        .build(),
+                )
                 MobileAds.initialize(
                     context.applicationContext,
                     InitializationConfig.Builder(com.example.BuildConfig.ADMOB_APP_ID).build(),
