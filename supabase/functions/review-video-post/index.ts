@@ -43,41 +43,65 @@ Deno.serve(async (request: Request) => {
     }
     let storage;
     try { storage = b2Client(); } catch { return json(503, { error: "B2 storage is not configured" }); }
+    if (decision === "approve") {
+      const approved = await fetch(base + "/rest/v1/media_assets?id=eq." + id + "&status=in.(pending,quarantined)", {
+        method: "PATCH",
+        headers: { ...h(service), "Content-Type": "application/json", Prefer: "return=minimal" },
+        body: JSON.stringify({
+          status: "approved",
+          reviewed_at: new Date().toISOString(),
+          decision_reason: "Approved by a Skillect moderator",
+          callback_token: null,
+        }),
+      });
+      if (!approved.ok) return json(503, { error: "Could not save moderator approval" });
+      if (asset.post_id) {
+        const postPatch = await fetch(base + "/rest/v1/posts?id=eq." + asset.post_id, {
+          method: "PATCH",
+          headers: { ...h(service), "Content-Type": "application/json", Prefer: "return=minimal" },
+          body: JSON.stringify({ moderation_hidden: false }),
+        });
+        if (!postPatch.ok) {
+          await fetch(base + "/rest/v1/media_assets?id=eq." + id, {
+            method: "PATCH",
+            headers: { ...h(service), "Content-Type": "application/json", Prefer: "return=minimal" },
+            body: JSON.stringify({
+              status: "quarantined",
+              reviewed_at: null,
+              decision_reason: "Moderator approved video but post visibility update failed; review required",
+            }),
+          });
+          return json(503, { error: "Video remains hidden because its post could not be approved" });
+        }
+      }
+      return json(200, { status: "approved", post_id: asset.post_id });
+    }
+
     if (asset.post_id) {
       const postPatch = await fetch(base + "/rest/v1/posts?id=eq." + asset.post_id, {
         method: "PATCH",
         headers: { ...h(service), "Content-Type": "application/json", Prefer: "return=minimal" },
-        body: JSON.stringify({ moderation_hidden: decision !== "approve" }),
+        body: JSON.stringify({ moderation_hidden: true }),
       });
-      if (!postPatch.ok) return json(503, { error: "Could not update post visibility; review remains pending" });
+      if (!postPatch.ok) return json(503, { error: "Could not hide rejected post; review remains pending" });
     }
-    if (decision === "reject") {
-      try {
-        await storage.client.send(new DeleteObjectCommand({ Bucket: storage.bucket, Key: objectKey }));
-      } catch {
-        return json(503, { error: "The post is hidden, but rejected B2 media could not be removed yet" });
-      }
+    try {
+      await storage.client.send(new DeleteObjectCommand({ Bucket: storage.bucket, Key: objectKey }));
+    } catch {
+      return json(503, { error: "The post is hidden, but rejected B2 media could not be removed yet" });
     }
-    const patch = await fetch(base + "/rest/v1/media_assets?id=eq." + id + "&status=in.(pending,quarantined)", {
+    const rejected = await fetch(base + "/rest/v1/media_assets?id=eq." + id + "&status=in.(pending,quarantined)", {
       method: "PATCH",
       headers: { ...h(service), "Content-Type": "application/json", Prefer: "return=minimal" },
       body: JSON.stringify({
-        status: decision === "approve" ? "approved" : "rejected",
+        status: "rejected",
         reviewed_at: new Date().toISOString(),
-        decision_reason: decision === "approve" ? "Approved by a Skillect moderator" : "Rejected by a Skillect moderator",
+        decision_reason: "Rejected by a Skillect moderator",
         callback_token: null,
       }),
     });
-    if (!patch.ok) {
-      if (asset.post_id && decision === "approve") {
-        await fetch(base + "/rest/v1/posts?id=eq." + asset.post_id, {
-          method: "PATCH", headers: { ...h(service), "Content-Type": "application/json" },
-          body: JSON.stringify({ moderation_hidden: true }),
-        });
-      }
-      return json(503, { error: "Could not save moderation decision" });
-    }
-    return json(200, { status: decision === "approve" ? "approved" : "rejected", post_id: asset.post_id });
+    if (!rejected.ok) return json(503, { error: "Video was removed but the moderation decision could not be saved" });
+
   }
 
   const prefix = "media-quarantine/";
