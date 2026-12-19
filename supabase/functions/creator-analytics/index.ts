@@ -207,12 +207,19 @@ async function creatorSummary(base: string, serviceKey: string, userId: string) 
   const since = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString();
   if (!postIds.length) return { totalViews: 0, totalWatchTimeMs: 0, daily: [], topPosts: [], likes: 0, comments: 0 };
 
-  const rows = await restAll(base, serviceKey, "creator_content_events?" + query({
-    select: "post_id,event_type,reported_watch_time_ms,created_at",
-    post_id: "in.(" + postIds.join(",") + ")",
-    created_at: "gte." + since,
-    order: "created_at.desc,id.asc",
-  }));
+  // Keep each PostgREST IN filter bounded; a creator may have thousands
+  // of posts, and one enormous URL can exceed proxy/request-line limits.
+  const rows: any[] = [];
+  for (let index = 0; index < postIds.length; index += 100) {
+    const batch = postIds.slice(index, index + 100);
+    const batchRows = await restAll(base, serviceKey, "creator_content_events?" + query({
+      select: "post_id,event_type,reported_watch_time_ms,created_at",
+      post_id: "in.(" + batch.join(",") + ")",
+      created_at: "gte." + since,
+      order: "created_at.desc,id.asc",
+    }));
+    rows.push(...batchRows);
+  }
   const dailyMap = new Map<string, number>();
   const postMap = new Map<string, { views: number; watchTimeMs: number }>();
   let totalWatchTimeMs = 0;
