@@ -191,6 +191,7 @@ data class PostDto(
     @Json(name = "comments_count") val commentsCount: Int = 0,
     @Json(name = "reposts_count") val repostsCount: Int = 0,
     @Json(name = "moderation_status") val moderationStatus: String = "approved",
+    @Json(name = "moderation_hidden") val moderationHidden: Boolean = false,
     @Json(name = "is_edited") val isEdited: Boolean = false,
     @Json(name = "created_at") val createdAt: String = "",
     val author: ProfileDto? = null,
