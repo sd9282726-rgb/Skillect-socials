@@ -209,7 +209,11 @@ fun ProfileScreen(
 
     LaunchedEffect(selectedTab, isOwnProfile, effectiveCurrentUserId, profile?.id) {
         if (selectedTab == 4 && isOwnProfile) viewModel.refreshSavedContent()
-        if (selectedTab == 5 && isOwnProfile) viewModel.refreshCreatorAnalytics()
+        if (selectedTab == 5 && isOwnProfile) {
+            viewModel.refreshCreatorAnalytics()
+        } else {
+            viewModel.cancelCreatorAnalyticsRefresh()
+        }
     }
 
     LaunchedEffect(isOwnProfile) {
