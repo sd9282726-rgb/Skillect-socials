@@ -117,7 +117,7 @@ fun FeedScreen(
     onSearchHashtag: (String) -> Unit,
     onRequireAuth: (createAccount: Boolean, reason: String) -> Unit = { _, _ -> },
     modifier: Modifier = Modifier,
-    onEligiblePostView: (postId: String, visibleTimeMs: Long) -> Unit = { _, _ -> },
+    onEligiblePostView: ((postId: String, visibleTimeMs: Long) -> Unit)? = null,
 ) {
     val isGuest = currentUserId.isBlank()
     val feedListState = rememberLazyListState()
@@ -129,8 +129,8 @@ fun FeedScreen(
 
     // Sample actual LazyColumn visibility; a post qualifies only after 2 continuous seconds
     // with at least half of its row inside the feed viewport. Guest views are excluded.
-    LaunchedEffect(feedListState, isGuest, currentUserId) {
-        if (isGuest) return@LaunchedEffect
+    LaunchedEffect(feedListState, isGuest, currentUserId, onEligiblePostView != null) {
+        if (isGuest || reportEligiblePostView == null) return@LaunchedEffect
         while (true) {
             val activePostIds = trackedPostIdsState.value
             val layoutInfo = feedListState.layoutInfo
@@ -160,7 +160,7 @@ fun FeedScreen(
                 if (eligibleDuration != null) {
                     reportedPostIds.add(postId)
                     visibilityTrackers.remove(postId)
-                    reportEligiblePostView(postId, eligibleDuration)
+                    reportEligiblePostView?.invoke(postId, eligibleDuration)
                 }
             }
             delay(250L)
