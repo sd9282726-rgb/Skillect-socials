@@ -76,7 +76,7 @@ fun ShortsScreen(
     onOpenComposer: () -> Unit,
     onRequireAuth: (createAccount: Boolean, reason: String) -> Unit = { _, _ -> },
     modifier: Modifier = Modifier,
-    onEligibleShortView: ((postId: String, watchTimeMs: Long) -> Unit)? = null,
+    onEligibleShortView: ((viewerId: String, postId: String, watchTimeMs: Long) -> Unit)? = null,
 ) {
     val isGuest = currentUserId.isBlank()
     val context = LocalContext.current
@@ -138,17 +138,17 @@ fun ShortsScreen(
                 val videoPost = uiState.shortVideos[page]
                 val isLiked = videoPost.id in uiState.likedPostIds
                 val mediaUrl = videoPost.mediaUrls.firstOrNull().orEmpty()
-                val watchTimeTracker = remember(videoPost.id) { PlaybackWatchTimeTracker() }
-                var eligibleViewReported by remember(videoPost.id) { mutableStateOf(false) }
+                val watchTimeTracker = remember(currentUserId, videoPost.id) { PlaybackWatchTimeTracker() }
+                var eligibleViewReported by remember(currentUserId, videoPost.id) { mutableStateOf(false) }
                 val reportEligibleShortView by rememberUpdatedState(onEligibleShortView)
 
-                androidx.compose.runtime.DisposableEffect(videoPost.id) {
+                androidx.compose.runtime.DisposableEffect(currentUserId, videoPost.id) {
                     onDispose {
                         // Flush the final active playback interval when the pager page leaves composition.
                         watchTimeTracker.onPlaybackChanged(false)
                         if (!isGuest && !eligibleViewReported && reportEligibleShortView != null && watchTimeTracker.hasReachedThreshold()) {
                             eligibleViewReported = true
-                            reportEligibleShortView?.invoke(videoPost.id, watchTimeTracker.totalPlaybackMs())
+                            reportEligibleShortView?.invoke(currentUserId, videoPost.id, watchTimeTracker.totalPlaybackMs())
                         }
                     }
                 }
@@ -166,7 +166,7 @@ fun ShortsScreen(
                                     watchTimeTracker.onPlaybackChanged(isPlaying)
                                     if (!isPlaying && !eligibleViewReported && watchTimeTracker.hasReachedThreshold()) {
                                         eligibleViewReported = true
-                                        reportEligibleShortView?.invoke(videoPost.id, watchTimeTracker.totalPlaybackMs())
+                                        reportEligibleShortView?.invoke(currentUserId, videoPost.id, watchTimeTracker.totalPlaybackMs())
                                     }
                                 }
                             },
