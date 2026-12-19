@@ -19,6 +19,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import java.util.concurrent.ConcurrentHashMap
 
 data class FeedUiState(
     val selectedTab: FeedTab = FeedTab.RECOMMENDED,
@@ -64,6 +65,7 @@ class FeedViewModel(
     private var feedLoadJob: Job? = null
     private var feedRequestGeneration: Long = 0L
     private var shortVideosLoadJob: Job? = null
+    private val creatorAnalyticsJobs = ConcurrentHashMap.newKeySet<Job>()
     private var shortVideosLoaded = false
     private val feedCache = mutableMapOf<FeedTab, List<PostDto>>()
     private val commentsCache = mutableMapOf<String, List<CommentDto>>()
@@ -84,14 +86,16 @@ class FeedViewModel(
 
     fun recordEligiblePostView(viewerId: String, postId: String, visibleTimeMs: Long) {
         if (viewerId.isBlank() || postId.isBlank() || visibleTimeMs < 2_000L) return
-        viewModelScope.launch {
+        val job = viewModelScope.launch {
             repository.recordCreatorContentEvent(viewerId, postId, "feed_view", visibleTimeMs)
         }
+        creatorAnalyticsJobs.add(job)
+        job.invokeOnCompletion { creatorAnalyticsJobs.remove(job) }
     }
 
     fun recordEligibleShortView(viewerId: String, postId: String, watchTimeMs: Long) {
         if (viewerId.isBlank() || postId.isBlank() || watchTimeMs < 5_000L) return
-        viewModelScope.launch {
+        val job = viewModelScope.launch {
             repository.recordCreatorContentEvent(
                 viewerId,
                 postId,
@@ -99,6 +103,8 @@ class FeedViewModel(
                 watchTimeMs.coerceAtMost(300_000L),
             )
         }
+        creatorAnalyticsJobs.add(job)
+        job.invokeOnCompletion { creatorAnalyticsJobs.remove(job) }
     }
 
     fun selectTab(tab: FeedTab) {
@@ -124,6 +130,8 @@ class FeedViewModel(
     }
 
     fun clearUserSpecificState() {
+        creatorAnalyticsJobs.toList().forEach { it.cancel() }
+        creatorAnalyticsJobs.clear()
         commentsLoadJob?.cancel()
         commentsLoadJob = null
         _uiState.update {
