@@ -486,6 +486,7 @@ fun SkillectApp(
                                 ShortsScreen(
                                     uiState = feedState,
                                     currentUserId = currentUserId,
+                                    showAds = showFeedAds,
                                     viewModel = feedVm,
                                     onBack = { navController.popBackStack() },
                                     onOpenProfile = { uid -> navController.navigate(SkillectRoute.Profile(uid)) },
