@@ -10,6 +10,7 @@ const json = (status: number, body: Record<string, unknown>) =>
     headers: { ...cors, "Content-Type": "application/json", "Cache-Control": "no-store" },
   });
 
+import { buildUtcDailyWindow } from "../_shared/creator-analytics-summary.ts";
 import { canViewCommunityPost, isAtLeast16, isExpectedViewer, isValidUuid, rpcReportedDurationMs, validateContentEvent } from "../_shared/creator-analytics-validation.ts";
 
 function query(values: Record<string, string>): string {
@@ -189,8 +190,17 @@ async function creatorSummary(base: string, serviceKey: string, userId: string) 
     order: "created_at.desc,id.asc",
   }));
   const postIds = ownPosts.map((post: any) => post.id).filter(isValidUuid);
-  const since = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString();
-  if (!postIds.length) return { totalViews: 0, totalWatchTimeMs: 0, daily: [], topPosts: [], likes: 0, comments: 0 };
+  const dailyWindow = buildUtcDailyWindow();
+  if (!postIds.length) {
+    return {
+      totalViews: 0,
+      totalWatchTimeMs: 0,
+      daily: dailyWindow.dates.map((date) => ({ date, views: 0 })),
+      topPosts: [],
+      likes: 0,
+      comments: 0,
+    };
+  }
 
   // Keep each PostgREST IN filter bounded; a creator may have thousands
   // of posts, and one enormous URL can exceed proxy/request-line limits.
@@ -200,7 +210,7 @@ async function creatorSummary(base: string, serviceKey: string, userId: string) 
     const batchRows = await restAll(base, serviceKey, "creator_content_events?" + query({
       select: "post_id,event_type,reported_watch_time_ms,created_at",
       post_id: "in.(" + batch.join(",") + ")",
-      created_at: "gte." + since,
+      created_at: "gte." + dailyWindow.since,
       order: "created_at.desc,id.asc",
     }));
     rows.push(...batchRows);
@@ -217,10 +227,10 @@ async function creatorSummary(base: string, serviceKey: string, userId: string) 
     postMap.set(event.post_id, current);
     if (event.event_type === "short_playback") totalWatchTimeMs += Number(event.reported_watch_time_ms) || 0;
   }
-  const daily = Array.from({ length: 30 }, (_, index) => {
-    const date = new Date(Date.now() - (29 - index) * 86400000).toISOString().slice(0, 10);
-    return { date, views: dailyMap.get(date) || 0 };
-  });
+  const daily = dailyWindow.dates.map((date) => ({
+    date,
+    views: dailyMap.get(date) || 0,
+  }));
   const postById = new Map(ownPosts.map((post: any) => [post.id, post]));
   const topPosts = Array.from(postMap.entries())
     .map(([id, stats]) => {
