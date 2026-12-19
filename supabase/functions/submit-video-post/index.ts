@@ -32,8 +32,6 @@ Deno.serve(async (request: Request) => {
   const base = Deno.env.get("SUPABASE_URL");
   const anon = Deno.env.get("SUPABASE_ANON_KEY");
   const service = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
-  const sightUser = Deno.env.get("SIGHTENGINE_API_USER") || "";
-  const sightSecret = Deno.env.get("SIGHTENGINE_API_SECRET") || "";
   if (!base || !anon || !service) return json(503, { error: "Video upload service is not configured" });
   const authorization = request.headers.get("Authorization");
   if (!authorization?.startsWith("Bearer ")) return json(401, { error: "Sign in to publish a video" });
@@ -192,100 +190,13 @@ Deno.serve(async (request: Request) => {
     return json(503, { error: "Video was published but its moderation record could not be linked. It has been flagged for moderator review." });
   }
 
-  EdgeRuntime.waitUntil(startVideoScreening(base, service, sightUser, sightSecret, streamUrl, callbackToken, postId, assetRows[0].id));
-  return json(201, {
-    status: "published",
-    post_id: postId,
-    message: "Your video is live in Shorts. Automated safety screening continues in the background; violating content will be removed."
-  });
+  EdgeRuntime.waitUntil(fetch(base + "/functions/v1/auto-moderate-video", {
+    method: "POST", headers: { ...adminHeaders(service), "Content-Type": "application/json" },
+    body: JSON.stringify({ post_id: postId, asset_id: assetRows[0].id, video_url: streamUrl, mime_type: mimeByExt[extension] }),
+  }).then(async (response) => {
+    if (!response.ok) console.error("automatic_video_moderation_failed", { http_status: response.status, post_id: postId });
+  }).catch((error) => console.error("automatic_video_moderation_failed", { error_name: error instanceof Error ? error.name : "UnknownError", post_id: postId })));
+  return json(201, { status: "published", post_id: postId, message: "Your video is published. Automatic safety review is running in the background." });
 
 });
 
-async function startVideoScreening(
-  base: string,
-  service: string,
-  sightUser: string,
-  sightSecret: string,
-  streamUrl: string,
-  callbackToken: string,
-  postId: string,
-  assetId: string,
-) {
-  if (!sightUser || !sightSecret) {
-    console.error("video_screening_unavailable", {
-      stage: "configuration",
-      api_user_present: Boolean(sightUser),
-      api_secret_present: Boolean(sightSecret),
-    });
-    await hideForReview(base, service, postId, assetId, "Automated video screening is not configured; moderator review is required");
-    return;
-  }
-  const callbackUrl = base + "/functions/v1/media-moderation-callback?token=" + encodeURIComponent(callbackToken);
-  const params = new URLSearchParams({
-    stream_url: streamUrl,
-    models: "nudity-2.1",
-    callback_url: callbackUrl,
-    api_user: sightUser,
-    api_secret: sightSecret,
-  });
-  try {
-    const response = await fetch("https://api.sightengine.com/1.0/video/check.json", {
-      method: "POST",
-      headers: { "Content-Type": "application/x-www-form-urlencoded" },
-      body: params,
-    });
-    const submitted = await response.json().catch(() => ({}));
-    console.info("video_screening_provider_response", {
-      stage: "sightengine_video_check",
-      http_status: response.status,
-      provider_status: typeof submitted?.status === "string" ? submitted.status : "missing",
-      provider_error_code: typeof submitted?.error?.code === "string" ? submitted.error.code.slice(0, 80) : undefined,
-      provider_error_message: typeof submitted?.error?.message === "string" ? submitted.error.message.slice(0, 180) : undefined,
-      media_id_present: Boolean(submitted?.media?.id),
-    });
-    if (!response.ok || submitted?.status !== "success" || !submitted?.media?.id) {
-      throw new Error("Video screening could not be started");
-    }
-    const saved = await fetch(base + "/rest/v1/media_assets?id=eq." + assetId, {
-      method: "PATCH",
-      headers: { ...adminHeaders(service), "Content-Type": "application/json", Prefer: "return=minimal" },
-      body: JSON.stringify({
-        provider_reference: submitted.media.id,
-        decision_reason: "Video received; automated screening is running",
-      }),
-    });
-    if (!saved.ok) throw new Error("Could not save screening status");
-  } catch (error) {
-    console.error("video_screening_start_failed", {
-      stage: "sightengine_video_check",
-      error_name: error instanceof Error ? error.name : "UnknownError",
-    });
-    await hideForReview(
-      base,
-      service,
-      postId,
-      assetId,
-      "Automated video screening could not start; moderator review is required",
-    );
-  }
-}
-
-async function hideForReview(base: string, service: string, postId: string, assetId: string, reason: string) {
-  // Fail closed: a video whose automated screening cannot start stays hidden for moderator review.
-  const postHidden = await fetch(base + "/rest/v1/posts?id=eq." + postId, {
-    method: "PATCH",
-    headers: { ...adminHeaders(service), "Content-Type": "application/json", Prefer: "return=minimal" },
-    body: JSON.stringify({ moderation_hidden: true }),
-  });
-  const assetQuarantined = await fetch(base + "/rest/v1/media_assets?id=eq." + assetId, {
-    method: "PATCH",
-    headers: { ...adminHeaders(service), "Content-Type": "application/json", Prefer: "return=minimal" },
-    body: JSON.stringify({ status: "quarantined", decision_reason: reason }),
-  });
-  if (!postHidden.ok || !assetQuarantined.ok) {
-    console.error("video_fail_closed_review_update_failed", {
-      post_hidden: postHidden.ok,
-      asset_quarantined: assetQuarantined.ok,
-    });
-  }
-}
