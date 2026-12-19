@@ -146,7 +146,7 @@ fun ShortsScreen(
                     onDispose {
                         // Flush the final active playback interval when the pager page leaves composition.
                         watchTimeTracker.onPlaybackChanged(false)
-                        if (!eligibleViewReported && reportEligibleShortView != null && watchTimeTracker.hasReachedThreshold()) {
+                        if (!isGuest && !eligibleViewReported && reportEligibleShortView != null && watchTimeTracker.hasReachedThreshold()) {
                             eligibleViewReported = true
                             reportEligibleShortView?.invoke(videoPost.id, watchTimeTracker.totalPlaybackMs())
                         }
@@ -162,7 +162,7 @@ fun ShortsScreen(
                             isActive = isAppInForeground,
                             modifier = Modifier.fillMaxSize(),
                             onPlaybackStateChanged = { isPlaying ->
-                                if (reportEligibleShortView != null) {
+                                if (!isGuest && reportEligibleShortView != null) {
                                     watchTimeTracker.onPlaybackChanged(isPlaying)
                                     if (!isPlaying && !eligibleViewReported && watchTimeTracker.hasReachedThreshold()) {
                                         eligibleViewReported = true
