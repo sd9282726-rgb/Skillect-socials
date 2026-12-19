@@ -10,23 +10,7 @@ const json = (status: number, body: Record<string, unknown>) =>
     headers: { ...cors, "Content-Type": "application/json", "Cache-Control": "no-store" },
   });
 
-function uuid(value: unknown): value is string {
-  return typeof value === "string" &&
-    /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value);
-}
-
-function isAtLeast16(value: unknown): boolean {
-  if (typeof value !== "string") return false;
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
-  if (!match) return false;
-  const year = Number(match[1]), month = Number(match[2]), day = Number(match[3]);
-  const birth = new Date(Date.UTC(year, month - 1, day));
-  if (birth.getUTCFullYear() !== year || birth.getUTCMonth() !== month - 1 || birth.getUTCDate() !== day) return false;
-  const now = new Date();
-  let age = now.getUTCFullYear() - year;
-  if (now.getUTCMonth() < month - 1 || (now.getUTCMonth() === month - 1 && now.getUTCDate() < day)) age--;
-  return age >= 16 && birth.getTime() <= now.getTime();
-}
+import { isAtLeast16, isValidUuid, validateContentEvent } from "../_shared/creator-analytics-validation.ts";
 
 function query(values: Record<string, string>): string {
   return new URLSearchParams(values).toString();
@@ -71,7 +55,7 @@ async function authenticate(request: Request, base: string, anonKey: string): Pr
   });
   if (!response.ok) return null;
   const user = await response.json();
-  return uuid(user?.id) ? user.id : null;
+  return isValidUuid(user?.id) ? user.id : null;
 }
 
 async function recordEvent(
@@ -80,20 +64,9 @@ async function recordEvent(
   viewerId: string,
   input: Record<string, unknown>,
 ) {
-  const postId = input.post_id;
-  const eventKey = input.event_key;
-  const eventType = input.event_type;
-  const reportedMs = Number(input.reported_watch_time_ms ?? 0);
-
-  if (!uuid(postId) || !uuid(eventKey)) return json(400, { error: "Invalid content event" });
-  if (eventType !== "feed_view" && eventType !== "short_playback") {
-    return json(400, { error: "Unsupported content event" });
-  }
-  if (!Number.isFinite(reportedMs) || !Number.isInteger(reportedMs) || reportedMs < 0 || reportedMs > 300000) {
-    return json(400, { error: "Invalid playback duration" });
-  }
-  if (eventType === "feed_view" && reportedMs < 2000) return json(400, { error: "Feed view threshold not reached" });
-  if (eventType === "short_playback" && reportedMs < 5000) return json(400, { error: "Short playback threshold not reached" });
+  const validated = validateContentEvent(input);
+  if (!validated.ok) return json(validated.status, { error: validated.error });
+  const { postId, eventKey, eventType, reportedMs } = validated;
 
   const profiles = await rest(base, serviceKey, "profiles?" + query({
     select: "id,date_of_birth,onboarded,is_private",
@@ -203,7 +176,7 @@ async function creatorSummary(base: string, serviceKey: string, userId: string) 
     moderation_status: "eq.approved",
     order: "created_at.desc,id.asc",
   }));
-  const postIds = ownPosts.map((post: any) => post.id).filter(uuid);
+  const postIds = ownPosts.map((post: any) => post.id).filter(isValidUuid);
   const since = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString();
   if (!postIds.length) return { totalViews: 0, totalWatchTimeMs: 0, daily: [], topPosts: [], likes: 0, comments: 0 };
 
