@@ -130,14 +130,28 @@ async function recordEvent(
   }
 
   if (post.community_id) {
-    const membership = await rest(base, serviceKey, "community_members?" + query({
-      select: "user_id",
-      community_id: "eq." + post.community_id,
-      user_id: "eq." + viewerId,
-      status: "eq.active",
+    const communities = await rest(base, serviceKey, "communities?" + query({
+      select: "id,is_private",
+      id: "eq." + post.community_id,
       limit: "1",
     }));
-    if (!Array.isArray(membership) || !membership.length) return json(403, { error: "Content is not eligible for analytics" });
+    const community = Array.isArray(communities) ? communities[0] : null;
+    if (!community) return json(404, { error: "Content is not eligible for analytics" });
+
+    // Public community posts are viewable without joining. Private community
+    // posts require an active membership at the time the event is recorded.
+    if (community.is_private === true) {
+      const membership = await rest(base, serviceKey, "community_members?" + query({
+        select: "user_id",
+        community_id: "eq." + post.community_id,
+        user_id: "eq." + viewerId,
+        status: "eq.active",
+        limit: "1",
+      }));
+      if (!Array.isArray(membership) || !membership.length) {
+        return json(403, { error: "Content is not eligible for analytics" });
+      }
+    }
   }
 
   // The database function serializes writes per viewer, enforces the daily
