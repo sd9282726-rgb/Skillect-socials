@@ -1005,9 +1005,25 @@ class SkillectRepository(
         )
     }
 
-    suspend fun recordCreatorContentEvent(postId: String, eventType: String, reportedWatchTimeMs: Long): Result<Boolean> = guardConfigured {
-        if (requireUserId("record creator analytics").isNullOrBlank()) return@guardConfigured Result.failure(AuthenticationRequiredException("record creator analytics"))
-        if (postId.isBlank() || eventType !in setOf("feed_view", "short_playback")) return@guardConfigured Result.failure(IllegalArgumentException("Invalid creator analytics event"))
+    suspend fun recordCreatorContentEvent(
+        expectedViewerId: String,
+        postId: String,
+        eventType: String,
+        reportedWatchTimeMs: Long,
+    ): Result<Boolean> = guardConfigured {
+        if (expectedViewerId.isBlank()) {
+            return@guardConfigured Result.failure(AuthenticationRequiredException("record creator analytics"))
+        }
+        val activeViewerId = sessionStore.currentSession().userId
+        if (activeViewerId != expectedViewerId) {
+            return@guardConfigured Result.success(false)
+        }
+        if (requireUserId("record creator analytics").isNullOrBlank()) {
+            return@guardConfigured Result.failure(AuthenticationRequiredException("record creator analytics"))
+        }
+        if (postId.isBlank() || eventType !in setOf("feed_view", "short_playback")) {
+            return@guardConfigured Result.failure(IllegalArgumentException("Invalid creator analytics event"))
+        }
         val threshold = if (eventType == "feed_view") 2_000L else 5_000L
         if (reportedWatchTimeMs < threshold) return@guardConfigured Result.failure(IllegalArgumentException("Creator analytics threshold not reached"))
         val response = postgrestApi.recordCreatorAnalytics(
