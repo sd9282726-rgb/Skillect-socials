@@ -172,7 +172,8 @@ Deno.serve(async (request: Request) => {
       tags,
       ...(category ? { category } : {}),
       ...(communityId ? { community_id: communityId } : {}),
-      moderation_hidden: false,
+      // Keep the video invisible until automated screening passes or a moderator approves it.
+      moderation_hidden: true,
     }),
   });
   const postRows = postResponse.ok ? await postResponse.json() : [];
@@ -270,6 +271,21 @@ async function startVideoScreening(
 }
 
 async function hideForReview(base: string, service: string, postId: string, assetId: string, reason: string) {
-  // Keep the post published when background screening is unavailable; mark the asset for moderator follow-up.
-  await fetch(base + "/rest/v1/media_assets?id=eq." + assetId, { method: "PATCH", headers: { ...adminHeaders(service), "Content-Type": "application/json" }, body: JSON.stringify({ status: "quarantined", decision_reason: reason }) });
+  // Fail closed: a video whose automated screening cannot start stays hidden for moderator review.
+  const postHidden = await fetch(base + "/rest/v1/posts?id=eq." + postId, {
+    method: "PATCH",
+    headers: { ...adminHeaders(service), "Content-Type": "application/json", Prefer: "return=minimal" },
+    body: JSON.stringify({ moderation_hidden: true }),
+  });
+  const assetQuarantined = await fetch(base + "/rest/v1/media_assets?id=eq." + assetId, {
+    method: "PATCH",
+    headers: { ...adminHeaders(service), "Content-Type": "application/json", Prefer: "return=minimal" },
+    body: JSON.stringify({ status: "quarantined", decision_reason: reason }),
+  });
+  if (!postHidden.ok || !assetQuarantined.ok) {
+    console.error("video_fail_closed_review_update_failed", {
+      post_hidden: postHidden.ok,
+      asset_quarantined: assetQuarantined.ok,
+    });
+  }
 }
