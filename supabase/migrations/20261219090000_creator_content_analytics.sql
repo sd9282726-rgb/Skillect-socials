@@ -112,6 +112,7 @@ begin
            and not exists (
                select 1 from public.account_enforcements enforcement
                 where enforcement.user_id in (p_viewer_id, p.author_id)
+                  and enforcement.status in ('suspended', 'permanent')
            )
            and not exists (
                select 1 from public.blocks block_row
