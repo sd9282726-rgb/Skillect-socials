@@ -1582,7 +1582,7 @@ private fun CreatorAnalyticsDashboard(
             AnalyticsMetricCard("Followers", AppConfig.formatCompactCount(followersCount), "Your network", colors.tertiary, Modifier.weight(1f))
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            AnalyticsMetricCard("Content views", analytics?.totalViews?.let { AppConfig.formatCompactCount(it) } ?: if (isLoading) "…" else "—", "Eligible views", colors.secondary, Modifier.weight(1f))
+            AnalyticsMetricCard("Engagement events", analytics?.totalViews?.let { AppConfig.formatCompactCount(it) } ?: if (isLoading) "…" else "—", "Eligible interactions", colors.secondary, Modifier.weight(1f))
             AnalyticsMetricCard("Watch time", analytics?.totalWatchTimeMs?.let(::formatAnalyticsWatchTime) ?: if (isLoading) "…" else "—", "Shorts playback", colors.primary, Modifier.weight(1f))
         }
         Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(22.dp), colors = CardDefaults.cardColors(containerColor = colors.surfaceContainer)) {
@@ -1590,7 +1590,7 @@ private fun CreatorAnalyticsDashboard(
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                     Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
                         Text("Performance", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                        Text("Daily eligible views", style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+                        Text("Daily eligible interactions", style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
                     }
                     Text("30 DAYS", style = MaterialTheme.typography.labelSmall, color = colors.primary, fontWeight = FontWeight.Bold)
                 }
@@ -1598,7 +1598,7 @@ private fun CreatorAnalyticsDashboard(
                     isLoading && analytics == null -> Text("Loading your performance…", style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
                     error != null && analytics == null -> Text("Analytics are not connected yet. Your profile and posts are safe.", style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
                     days.all { it.views == 0 } -> Box(Modifier.fillMaxWidth().height(116.dp), contentAlignment = Alignment.Center) {
-                        Text("Your first eligible views will appear here.", style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant, textAlign = TextAlign.Center)
+                        Text("Your first eligible interactions will appear here.", style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant, textAlign = TextAlign.Center)
                     }
                     else -> {
                         Row(Modifier.fillMaxWidth().height(112.dp), horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.Bottom) {
@@ -1619,14 +1619,14 @@ private fun CreatorAnalyticsDashboard(
             Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text("Top-performing content", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                 val top = analytics?.topPosts.orEmpty()
-                if (top.isEmpty()) Text("Your best-performing posts will show here after they receive eligible views.", style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+                if (top.isEmpty()) Text("Your top posts will appear here after eligible interactions are recorded.", style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
                 else top.forEachIndexed { index, post ->
                     if (index > 0) HorizontalDivider(color = colors.outlineVariant)
                     Row(Modifier.fillMaxWidth().padding(vertical = 5.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         Text("${index + 1}", style = MaterialTheme.typography.titleSmall, color = colors.primary, fontWeight = FontWeight.Bold)
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                             Text(post.title.ifBlank { "Untitled post" }, maxLines = 2, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
-                            Text("${AppConfig.formatCompactCount(post.views)} eligible views", style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
+                            Text("${AppConfig.formatCompactCount(post.views)} eligible interactions", style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
                         }
                         if (post.watchTimeMs > 0L) Text(formatAnalyticsWatchTime(post.watchTimeMs), style = MaterialTheme.typography.labelMedium, color = colors.primary, fontWeight = FontWeight.Bold)
                     }
