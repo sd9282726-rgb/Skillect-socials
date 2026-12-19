@@ -173,7 +173,7 @@ async function recordEvent(
       p_post_id: postId,
       p_event_key: eventKey,
       p_event_type: eventType,
-      p_reported_watch_time_ms: eventType === "short_playback" ? Math.min(reportedMs, 300000) : 0,
+      p_reported_watch_time_ms: Math.min(reportedMs, 300000),
     },
   );
   return json(200, { accepted: accepted === true });
