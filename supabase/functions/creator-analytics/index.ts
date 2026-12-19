@@ -240,6 +240,9 @@ Deno.serve(async (request: Request) => {
 
   let input: Record<string, unknown>;
   try { input = await request.json(); } catch { return json(400, { error: "Expected JSON body" }); }
+  if (!input || typeof input !== "object" || Array.isArray(input)) {
+    return json(400, { error: "Expected a JSON object" });
+  }
   try {
     if (input.action === "record") return await recordEvent(base, service, userId, input);
     if (input.action === "summary") {
