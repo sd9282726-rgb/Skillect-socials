@@ -10,7 +10,7 @@ const json = (status: number, body: Record<string, unknown>) =>
     headers: { ...cors, "Content-Type": "application/json", "Cache-Control": "no-store" },
   });
 
-import { canViewCommunityPost, isAtLeast16, isExpectedViewer, isValidUuid, validateContentEvent } from "../_shared/creator-analytics-validation.ts";
+import { canViewCommunityPost, isAtLeast16, isExpectedViewer, isValidUuid, rpcReportedDurationMs, validateContentEvent } from "../_shared/creator-analytics-validation.ts";
 
 function query(values: Record<string, string>): string {
   return new URLSearchParams(values).toString();
@@ -173,7 +173,7 @@ async function recordEvent(
       p_post_id: postId,
       p_event_key: eventKey,
       p_event_type: eventType,
-      p_reported_watch_time_ms: Math.min(reportedMs, 300000),
+      p_reported_watch_time_ms: rpcReportedDurationMs(reportedMs),
     },
   );
   return json(200, { accepted: accepted === true });
