@@ -147,7 +147,7 @@ The following production functions were deployed from the matching source files 
 
 - Security Advisor still reports leaked-password protection disabled. Supabase documents this as a Pro-plan-and-above Auth setting; if this project is on Free, the setting cannot be enabled without upgrading. On an eligible plan, enable it under Authentication → Sign In / Providers → Email. See https://supabase.com/docs/guides/auth/password-security.
 - Two signed-in SECURITY DEFINER RPCs remain flagged: `reject_follow_request` and `resolve_moderation_appeal`. They retain authenticated access for their respective signed-in workflows and perform authorization checks in their function bodies. Do not revoke authenticated execution or convert them to SECURITY INVOKER without a reviewed replacement.
-- GitHub Actions Android lint and unit tests passed for branch head `e2dbcc63818b74d19157d3e25928eb240685a495` on 2026-12-20. The signed-release job was skipped. No release APK was produced and no device tests were run.
+- GitHub Actions Android lint and unit tests passed for branch head `3b747095e8f168e0518007f167fc9906eed80c2b` on 2026-12-20. The signed-release job was skipped. No release APK was produced and no device tests were run.
 
 
 ## Stage B production deployment (2026-12-19)
