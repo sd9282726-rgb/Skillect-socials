@@ -33,7 +33,7 @@ Deno.serve(async(req:Request)=>{
   const raw=outputText(result),match=raw.match(/\{[\s\S]*\}/);if(!match)throw new Error("No moderation decision returned");
   const d=JSON.parse(match[0]),reason=String(d.reason||"Automatic moderation decision").slice(0,450);
   if(d.decision==="safe"){
-   const a=await fetch(base+"/rest/v1/media_assets?id=eq."+encodeURIComponent(asset),{method:"PATCH",headers:{...headers,"Content-Type":"application/json"},body:JSON.stringify({status:"approved",provider:"gemini-video-auto",reviewed_at:new Date().toISOString(),decision_reason:"Gemini automatic review: "+reason})});if(!a.ok)throw new Error("Could not save approval");return json(200,{status:"approved"});
+   const a=await fetch(base+"/rest/v1/media_assets?id=eq."+encodeURIComponent(asset),{method:"PATCH",headers:{...headers,"Content-Type":"application/json"},body:JSON.stringify({status:"approved",provider:"gemini-video-auto",reviewed_at:new Date().toISOString(),decision_reason:"Gemini automatic review: "+reason})});if(!a.ok)throw new Error("Could not save approval");const p=await fetch(base+"/rest/v1/posts?id=eq."+encodeURIComponent(post),{method:"PATCH",headers:{...headers,"Content-Type":"application/json"},body:JSON.stringify({moderation_hidden:false})});if(!p.ok)throw new Error("Could not publish approved video");return json(200,{status:"approved"});
   }
   if(d.decision==="unsafe"||d.decision==="review"){
    const p=await fetch(base+"/rest/v1/posts?id=eq."+encodeURIComponent(post),{method:"PATCH",headers:{...headers,"Content-Type":"application/json"},body:JSON.stringify({moderation_hidden:true})});if(!p.ok)throw new Error("Could not hide unsafe video");
