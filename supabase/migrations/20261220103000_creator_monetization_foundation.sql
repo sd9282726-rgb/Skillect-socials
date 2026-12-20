@@ -46,6 +46,7 @@ create index if not exists creator_content_assignments_creator_status_idx
 
 create table if not exists public.creator_earning_entries (
     id uuid primary key default gen_random_uuid(),
+    idempotency_key uuid not null unique default gen_random_uuid(),
     creator_id uuid not null references auth.users(id) on delete restrict,
     earning_source text not null
         check (earning_source in ('platform_reward', 'content_assignment', 'payout', 'manual_adjustment')),
