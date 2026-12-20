@@ -171,12 +171,12 @@ class ProfileSettingsViewModel(
     fun refreshCreatorWallet() {
         creatorWalletJob?.cancel()
         val generation = creatorWalletRequestGeneration.incrementAndGet()
-        val requestedUserId = repository.sessionStore.currentSession().userId
-        if (requestedUserId.isBlank()) {
-            _uiState.update { it.copy(creatorWallet = null, isLoadingCreatorWallet = false, creatorWalletError = "Sign in to view your creator wallet.") }
-            return
-        }
         creatorWalletJob = viewModelScope.launch {
+            val requestedUserId = repository.sessionStore.currentSession().userId
+            if (requestedUserId.isBlank()) {
+                _uiState.update { it.copy(creatorWallet = null, isLoadingCreatorWallet = false, creatorWalletError = "Sign in to view your creator wallet.") }
+                return@launch
+            }
             _uiState.update { it.copy(isLoadingCreatorWallet = true, creatorWalletError = null) }
             repository.fetchCreatorWallet(requestedUserId).fold(
                 onSuccess = { wallet ->
@@ -201,12 +201,12 @@ class ProfileSettingsViewModel(
     }
 
     fun requestCreatorWalletPayout(amountMinor: Long, method: String, currency: String) {
-        val requestedUserId = repository.sessionStore.currentSession().userId
-        if (requestedUserId.isBlank()) {
-            _uiState.update { it.copy(statusMessage = "Sign in to request a payout.") }
-            return
-        }
         viewModelScope.launch {
+            val requestedUserId = repository.sessionStore.currentSession().userId
+            if (requestedUserId.isBlank()) {
+                _uiState.update { it.copy(statusMessage = "Sign in to request a payout.") }
+                return@launch
+            }
             repository.requestCreatorPayout(requestedUserId, amountMinor, method, currency).fold(
                 onSuccess = {
                     _uiState.update { it.copy(statusMessage = "Payout request submitted.") }
@@ -255,12 +255,12 @@ class ProfileSettingsViewModel(
     fun refreshCreatorAnalytics() {
         creatorAnalyticsJob?.cancel()
         val requestGeneration = creatorAnalyticsRequestGeneration.incrementAndGet()
-        val requestedUserId = repository.sessionStore.currentSession().userId
-        if (requestedUserId.isBlank()) {
-            _uiState.update { it.copy(creatorAnalytics = null, isLoadingCreatorAnalytics = false, creatorAnalyticsError = "Sign in to view creator insights.") }
-            return
-        }
         creatorAnalyticsJob = viewModelScope.launch {
+            val requestedUserId = repository.sessionStore.currentSession().userId
+            if (requestedUserId.isBlank()) {
+                _uiState.update { it.copy(creatorAnalytics = null, isLoadingCreatorAnalytics = false, creatorAnalyticsError = "Sign in to view creator insights.") }
+                return@launch
+            }
             _uiState.update { it.copy(isLoadingCreatorAnalytics = true, creatorAnalyticsError = null) }
             repository.fetchCreatorAnalytics(requestedUserId).fold(
                 onSuccess = { summary ->
