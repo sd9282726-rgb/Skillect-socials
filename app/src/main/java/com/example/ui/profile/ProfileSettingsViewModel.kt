@@ -65,6 +65,7 @@ data class ProfileSettingsUiState(
     val moderationMedia: List<ModerationMediaDto> = emptyList(),
     val isModerator: Boolean = false,
     val preferences: UserPreferences = UserPreferences(),
+    val messagePrivacy: String = "everyone",
     val isFollowing: Boolean = false,
     val isFollowActionPending: Boolean = false,
     val postsCount: Int? = null,
@@ -131,12 +132,14 @@ class ProfileSettingsViewModel(
             val savedTask = async { repository.fetchSavedPosts().getOrDefault(emptyList()) }
             val blocksTask = async { repository.fetchBlockedAccounts().getOrDefault(emptyList()) }
             val notificationPreferencesTask = async { repository.fetchNotificationPreferences() }
+            val messagePrivacyTask = async { repository.fetchMessagePrivacy() }
             val my = myTask.await()
             if (my != null) repository.sessionStore.saveCachedProfile(my)
             val collections = collectionsTask.await()
             val saved = savedTask.await()
             val blocks = blocksTask.await()
             val notificationPreferencesResult = notificationPreferencesTask.await()
+            val messagePrivacyResult = messagePrivacyTask.await()
             if (notificationPreferencesResult.isSuccess) {
                 val serverPrefs = notificationPreferencesResult.getOrNull()
                 if (serverPrefs != null) {
@@ -159,6 +162,7 @@ class ProfileSettingsViewModel(
             _uiState.update {
                 it.copy(
                     myProfile = my,
+                    messagePrivacy = messagePrivacyResult.getOrDefault("everyone"),
                     savedCollections = collections,
                     savedPosts = saved,
                     blockedAccounts = blocks,
@@ -917,12 +921,16 @@ class ProfileSettingsViewModel(
         viewModelScope.launch {
             val uid = repository.sessionStore.currentSession().userId
             if (uid.isBlank()) return@launch
-            repository.updateProfileFields(
-                uid,
-                mapOf("is_private" to isPrivate),
-            ).fold(
+            repository.updateProfileFields(uid, mapOf("is_private" to isPrivate)).fold(
                 onSuccess = { updated ->
-                    _uiState.update { it.copy(myProfile = updated, statusMessage = "Privacy preferences saved.") }
+                    repository.updateMessagePrivacy(allowDmsFrom).fold(
+                        onSuccess = {
+                            _uiState.update { it.copy(myProfile = updated, messagePrivacy = allowDmsFrom, statusMessage = "Privacy preferences saved.") }
+                        },
+                        onFailure = { err ->
+                            _uiState.update { it.copy(myProfile = updated, statusMessage = err.message ?: "Message privacy could not be saved.") }
+                        },
+                    )
                 },
                 onFailure = { err -> _uiState.update { it.copy(statusMessage = err.message) } },
             )
