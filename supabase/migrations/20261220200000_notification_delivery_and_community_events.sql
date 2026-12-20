@@ -12,6 +12,14 @@ ALTER TABLE public.notifications
   ADD COLUMN IF NOT EXISTS entity_type text,
   ADD COLUMN IF NOT EXISTS event_key text;
 
+-- Reconcile legacy member counts now that pending requests are excluded.
+UPDATE public.communities c
+SET members_count = (
+  SELECT count(*)::integer
+  FROM public.community_members cm
+  WHERE cm.community_id = c.id AND cm.status = 'active'
+);
+
 CREATE UNIQUE INDEX IF NOT EXISTS idx_notifications_event_key
   ON public.notifications (event_key)
   WHERE event_key IS NOT NULL;
@@ -255,7 +263,7 @@ BEGIN
          'Community join request', 'A member requested to join ' || COALESCE(v_name, 'your community') || '.',
          'community_join_request:' || NEW.community_id::text || ':' || NEW.user_id::text || ':' || recipients.user_id::text
   FROM (
-    SELECT c.created_by AS user_id
+    SELECT c.creator_id AS user_id
     FROM public.communities c WHERE c.id = NEW.community_id
     UNION
     SELECT cm.user_id

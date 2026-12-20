@@ -1,6 +1,10 @@
 -- Private community membership requests.
 -- Requests use community_members.status='pending'; only active rows count as members.
 
+ALTER TABLE public.community_members
+  ADD COLUMN IF NOT EXISTS status text NOT NULL DEFAULT 'active'
+  CHECK (status IN ('active', 'pending'));
+
 CREATE OR REPLACE FUNCTION private.can_manage_community(target_community_id uuid)
 RETURNS boolean
 LANGUAGE sql
@@ -13,7 +17,7 @@ AS $$
       SELECT 1
       FROM public.communities c
       WHERE c.id = target_community_id
-        AND c.created_by = (SELECT auth.uid())
+        AND c.creator_id = (SELECT auth.uid())
     )
     OR EXISTS (
       SELECT 1
@@ -63,7 +67,7 @@ WITH CHECK (
       AND EXISTS (
         SELECT 1 FROM public.communities c
         WHERE c.id = community_members.community_id
-          AND c.created_by = (SELECT auth.uid())
+          AND c.creator_id = (SELECT auth.uid())
       )
     )
   )
@@ -79,7 +83,7 @@ TO anon, authenticated
 USING (
   is_private = false
   OR (SELECT auth.uid()) IS NOT NULL
-  OR created_by = (SELECT auth.uid())
+  OR creator_id = (SELECT auth.uid())
   OR private.is_active_community_member(id)
 );
 
