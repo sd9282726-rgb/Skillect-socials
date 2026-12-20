@@ -9,6 +9,7 @@ import com.example.core.network.CreatorAnalyticsSummaryDto
 import com.example.core.network.CreatorEarningEntryDto
 import com.example.core.network.CreatorMonetizationStatusDto
 import com.example.core.network.CreatorPayoutRequestDto
+import com.example.core.network.AdminCreatorPayoutRequestDto
 import com.example.core.network.CreateCreatorPayoutRequestDto
 import com.example.core.network.CommunityDto
 import com.example.core.network.CommunityMemberDto
@@ -1089,6 +1090,51 @@ class SkillectRepository(
      * Loads only the signed-in creator's wallet data. Ledger and payout rows are
      * filtered by RLS; the eligibility RPC exposes only the caller's own status.
      */
+    /** Admin-only payout queue. The database RPC independently checks active admin role. */
+    suspend fun fetchAdminCreatorPayouts(): Result<List<AdminCreatorPayoutRequestDto>> = guardConfigured {
+        val adminId = requireUserId("review creator payout requests")
+            ?: return@guardConfigured Result.failure(AuthenticationRequiredException("review creator payout requests"))
+        val response = postgrestApi.getAdminCreatorPayoutRequests(emptyMap())
+        if (sessionStore.currentSession().userId != adminId) {
+            return@guardConfigured Result.failure(AuthenticationRequiredException("review creator payout requests"))
+        }
+        if (!response.isSuccessful) {
+            return@guardConfigured Result.failure(IllegalStateException("You are not authorized to view the creator payout queue, or it is temporarily unavailable."))
+        }
+        Result.success(response.body().orEmpty())
+    }
+
+    /** Status changes are accepted only by the database's active-admin transition RPC. */
+    suspend fun transitionAdminCreatorPayout(
+        requestId: String,
+        nextStatus: String,
+        paymentReference: String? = null,
+    ): Result<Unit> = guardConfigured {
+        val adminId = requireUserId("process creator payout requests")
+            ?: return@guardConfigured Result.failure(AuthenticationRequiredException("process creator payout requests"))
+        if (requestId.isBlank() ||
+            nextStatus !in setOf("approved", "processing", "paid", "failed", "cancelled") ||
+            (nextStatus == "paid" && paymentReference.isNullOrBlank()) ||
+            (nextStatus != "paid" && paymentReference != null) ||
+            (paymentReference?.length ?: 0) > 200
+        ) {
+            return@guardConfigured Result.failure(IllegalArgumentException("Invalid payout status change"))
+        }
+        val params = mutableMapOf<String, Any>(
+            "p_request_id" to requestId,
+            "p_next_status" to nextStatus,
+        )
+        paymentReference?.let { params["p_payment_reference"] = it.trim() }
+        val response = postgrestApi.adminTransitionCreatorPayout(params)
+        if (sessionStore.currentSession().userId != adminId) {
+            return@guardConfigured Result.failure(AuthenticationRequiredException("process creator payout requests"))
+        }
+        if (!response.isSuccessful) {
+            return@guardConfigured Result.failure(IllegalStateException("The payout status could not be changed. Check the allowed status transition and try again."))
+        }
+        Result.success(Unit)
+    }
+
     suspend fun fetchCreatorWallet(expectedViewerId: String): Result<CreatorWalletData> = guardConfigured {
         if (expectedViewerId.isBlank() || sessionStore.currentSession().userId != expectedViewerId ||
             requireUserId("view creator wallet").isNullOrBlank()
