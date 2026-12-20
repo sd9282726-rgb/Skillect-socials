@@ -9,6 +9,12 @@ Creator payout routing is determined by the creator's verified country of reside
 
 This is a country-based payout policy, not a creator-selectable method. A creator must not be able to choose UPI for a non-India profile or Payoneer for an India profile.
 
+## Trusted payout-country rule
+
+The Android profile's `country_code` / `country` fields are editable profile information and must not be treated as verified country of residence for financial routing. The current profile-save flow accepts these values from the creator. Do not route payouts based on a self-reported profile field, device locale, IP address, phone prefix, or inferred location.
+
+Before enabling either route, establish a separate server-controlled payout-country record using the country information verified through the approved payout/KYC process (and any additional verification required for the India UPI route). Store a normalized ISO 3166-1 alpha-2 country code, verification status, verification source, and audit timestamps. The server must derive payout method and currency from that verified record; ignore client-supplied payout method/currency for authorization. A country change must trigger re-verification and must not silently reroute an existing payout destination or an in-flight payout.
+
 ## Eligibility
 
 - Skillect community access remains 16+.
