@@ -193,7 +193,7 @@ fun CreatorMonetizationAdminScreen(
                                 paymentReference = ""
                             }) { Text("Confirm paid") }
                         }
-                        Text("Confirm paid must be called only after a successful manual transfer and transaction reference are recorded.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+                        Text("Confirm paid must be called only after a successful external transfer and provider reference or UTR are recorded.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
                     }
                 }
             }
@@ -203,14 +203,14 @@ fun CreatorMonetizationAdminScreen(
     confirmingPaidRequestId?.let { requestId ->
         AlertDialog(
             onDismissRequest = { confirmingPaidRequestId = null },
-            title = { Text("Confirm manual transfer") },
+            title = { Text("Confirm successful transfer") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Only continue after the transfer has succeeded in your UPI app. This records the payment; it does not send money.")
+                    Text("Only continue after the external transfer has succeeded. This records the payment; it does not send money.")
                     OutlinedTextField(
                         value = paymentReference,
                         onValueChange = { paymentReference = it.take(200) },
-                        label = { Text("Transaction reference / UTR") },
+                        label = { Text("Transfer reference / UTR") },
                         singleLine = true,
                     )
                 }
@@ -387,7 +387,7 @@ fun CreatorPayoutAdminSection(
                             }
                         }
                         if (!payout.isTerminal) {
-                            Text("Confirm payment only after a successful manual transfer and a valid transaction reference.",
+                            Text("Confirm payment only after a successful external transfer and a valid transfer reference.",
                                 color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
                         }
                     }
@@ -406,7 +406,7 @@ fun CreatorPayoutAdminSection(
                     OutlinedTextField(
                         value = paymentReference,
                         onValueChange = { paymentReference = it.take(200) },
-                        label = { Text("Transaction reference / UTR") },
+                        label = { Text("Transfer reference / UTR") },
                         singleLine = true,
                     )
                 }
