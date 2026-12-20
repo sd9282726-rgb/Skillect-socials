@@ -1,3 +1,4 @@
+import { getSupabaseAdminKey } from "../_shared/supabase-admin-key.ts";
 import { S3Client, GetObjectCommand } from "npm:@aws-sdk/client-s3@3.750.0";
 import { getSignedUrl } from "npm:@aws-sdk/s3-request-presigner@3.750.0";
 
@@ -23,7 +24,7 @@ Deno.serve(async (request: Request) => {
   if (request.method !== "POST") return json(405, { error: "Method not allowed" });
   const base = Deno.env.get("SUPABASE_URL");
   const anon = Deno.env.get("SUPABASE_ANON_KEY");
-  const service = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
+  const service = getSupabaseAdminKey();
   if (!base || !anon || !service) return json(503, { error: "Moderation queue is unavailable" });
   const authorization = request.headers.get("Authorization");
   if (!authorization?.startsWith("Bearer ")) return json(401, { error: "Authentication required" });
