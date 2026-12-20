@@ -226,9 +226,14 @@ security definer
 set search_path = ''
 as $$
 begin
+    if old.status in ('paid', 'failed', 'cancelled') and new.status is distinct from old.status then
+        raise exception 'Completed payout requests cannot be reopened or changed';
+    end if;
+
     if new.status = 'paid' and old.status is distinct from 'paid' then
-        if new.payment_reference is null or length(btrim(new.payment_reference)) = 0 then
-            raise exception 'A confirmed transaction reference is required before marking a payout paid';
+        if new.payment_reference is null or length(btrim(new.payment_reference)) = 0
+            or new.processed_at is null or new.processed_by is null then
+            raise exception 'A confirmed transaction reference and processing audit are required before marking a payout paid';
         end if;
 
         insert into public.creator_earning_entries (
@@ -284,6 +289,26 @@ drop trigger if exists credit_approved_creator_assignment_after_update on public
 create trigger credit_approved_creator_assignment_after_update
     after update of status on public.creator_content_assignments
     for each row execute function private.credit_approved_creator_assignment();
+
+-- Ledger entries are immutable. Corrections use compensating entries rather than
+-- editing/deleting historical financial records.
+create or replace function private.prevent_creator_earning_entry_mutation()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $
+begin
+    raise exception 'Creator earning ledger entries are immutable';
+end;
+$;
+
+revoke all on function private.prevent_creator_earning_entry_mutation() from public, anon, authenticated;
+
+drop trigger if exists prevent_creator_earning_entry_mutation on public.creator_earning_entries;
+create trigger prevent_creator_earning_entry_mutation
+    before update or delete on public.creator_earning_entries
+    for each row execute function private.prevent_creator_earning_entry_mutation();
 
 comment on table public.creator_monetization_verifications is
     'Stores only an eligibility decision and audit metadata; never store PAN, Aadhaar, identity document images, or payment credentials here.';
