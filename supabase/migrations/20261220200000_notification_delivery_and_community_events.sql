@@ -17,7 +17,7 @@ ALTER TABLE public.notifications
 
 -- Reconcile legacy member counts now that pending requests are excluded.
 UPDATE public.communities c
-SET members_count = (
+SET member_count = (
   SELECT count(*)::integer
   FROM public.community_members cm
   WHERE cm.community_id = c.id AND cm.status = 'active'
@@ -111,7 +111,7 @@ AS $$
 DECLARE
   v_secret text;
 BEGIN
-  IF NEW.actor_id IS NOT NULL AND NEW.actor_id = NEW.recipient_id THEN
+  IF NEW.actor_id IS NOT NULL AND NEW.actor_id = NEW.user_id THEN
     RETURN NEW;
   END IF;
 
@@ -129,7 +129,7 @@ BEGIN
     url := 'https://chohswyxsckpwyzlbzav.supabase.co/functions/v1/send-push',
     body := jsonb_build_object(
       'notification_id', NEW.id,
-      'user_id', NEW.recipient_id
+      'user_id', NEW.user_id
     ),
     headers := jsonb_build_object(
       'Content-Type', 'application/json',
@@ -162,12 +162,12 @@ BEGIN
     UPDATE public.posts SET likes_count = likes_count + 1
     WHERE id = NEW.post_id RETURNING author_id INTO v_author_id;
     IF v_author_id IS NOT NULL AND v_author_id <> NEW.user_id
-       AND NOT public.is_blocked_between(v_author_id, NEW.user_id) THEN
+       AND NOT NOT EXISTS (SELECT 1 FROM public.blocks b WHERE (b.blocker_id = v_author_id AND b.blocked_id = NEW.user_id) OR (b.blocker_id = NEW.user_id AND b.blocked_id = v_author_id)) THEN
       INSERT INTO public.notifications
-        (recipient_id, actor_id, type, entity_id, entity_type, title, body, event_key)
+        (user_id, actor_id, type, entity_id, entity_type, message, event_key)
       VALUES
         (v_author_id, NEW.user_id, 'like', NEW.post_id, 'post',
-         'New like on your post', 'Someone liked your Skillect post.',
+         'Someone liked your Skillect post.',
          'post_like:' || NEW.post_id::text || ':' || NEW.user_id::text || ':' || txid_current()::text)
       ON CONFLICT (event_key) WHERE event_key IS NOT NULL DO NOTHING;
     END IF;
@@ -191,37 +191,35 @@ DECLARE
   v_post_author uuid;
   v_parent_author uuid;
   v_type text;
-  v_title text;
 BEGIN
   PERFORM set_config('app.internal_trigger', 'on', true);
   IF TG_OP = 'INSERT' THEN
     UPDATE public.posts SET comments_count = comments_count + 1
     WHERE id = NEW.post_id RETURNING author_id INTO v_post_author;
     IF v_post_author IS NOT NULL AND v_post_author <> NEW.author_id
-       AND NOT public.is_blocked_between(v_post_author, NEW.author_id) THEN
-      v_type := CASE WHEN NEW.parent_comment_id IS NOT NULL THEN 'reply' ELSE 'comment' END;
-      v_title := CASE WHEN NEW.parent_comment_id IS NOT NULL THEN 'New reply on your post' ELSE 'New comment on your post' END;
+       AND NOT NOT EXISTS (SELECT 1 FROM public.blocks b WHERE (b.blocker_id = v_post_author AND b.blocked_id = NEW.author_id) OR (b.blocker_id = NEW.author_id AND b.blocked_id = v_post_author)) THEN
+      v_type := CASE WHEN NEW.parent_id IS NOT NULL THEN 'reply' ELSE 'comment' END;
       INSERT INTO public.notifications
-        (recipient_id, actor_id, type, entity_id, entity_type, title, body, event_key)
+        (user_id, actor_id, type, entity_id, entity_type, message, event_key)
       VALUES
-        (v_post_author, NEW.author_id, v_type, NEW.post_id, 'post', v_title,
-         left(NEW.content, 120), 'post_comment:' || NEW.id::text || ':' || v_post_author::text)
+        (v_post_author, NEW.author_id, v_type, NEW.post_id, 'post',
+          left(NEW.content, 120), 'post_comment:' || NEW.id::text || ':' || v_post_author::text)
       ON CONFLICT (event_key) WHERE event_key IS NOT NULL DO NOTHING;
     END IF;
 
-    IF NEW.parent_comment_id IS NOT NULL THEN
+    IF NEW.parent_id IS NOT NULL THEN
       SELECT author_id INTO v_parent_author
-      FROM public.post_comments
-      WHERE id = NEW.parent_comment_id;
+      FROM public.comments
+      WHERE id = NEW.parent_id;
       IF v_parent_author IS NOT NULL
          AND v_parent_author <> NEW.author_id
          AND v_parent_author IS DISTINCT FROM v_post_author
-         AND NOT public.is_blocked_between(v_parent_author, NEW.author_id) THEN
+         AND NOT NOT EXISTS (SELECT 1 FROM public.blocks b WHERE (b.blocker_id = v_parent_author AND b.blocked_id = NEW.author_id) OR (b.blocker_id = NEW.author_id AND b.blocked_id = v_parent_author)) THEN
         INSERT INTO public.notifications
-          (recipient_id, actor_id, type, entity_id, entity_type, title, body, event_key)
+          (user_id, actor_id, type, entity_id, entity_type, message, event_key)
         VALUES
           (v_parent_author, NEW.author_id, 'reply', NEW.post_id, 'post',
-           'New reply to your comment', left(NEW.content, 120),
+            left(NEW.content, 120),
            'comment_reply:' || NEW.id::text || ':' || v_parent_author::text)
         ON CONFLICT (event_key) WHERE event_key IS NOT NULL DO NOTHING;
       END IF;
@@ -249,10 +247,10 @@ BEGIN
     UPDATE public.profiles SET followers_count = followers_count + 1 WHERE id = NEW.following_id;
     IF NEW.follower_id <> NEW.following_id THEN
       INSERT INTO public.notifications
-        (recipient_id, actor_id, type, entity_id, entity_type, title, body, event_key)
+        (user_id, actor_id, type, entity_id, entity_type, message, event_key)
       VALUES
         (NEW.following_id, NEW.follower_id, 'follow', NEW.follower_id, 'profile',
-         'New connection', 'Started following your Skillect profile.',
+          'Started following your Skillect profile.',
          'new_follow:' || NEW.follower_id::text || ':' || NEW.following_id::text || ':' || txid_current()::text)
       ON CONFLICT (event_key) WHERE event_key IS NOT NULL DO NOTHING;
     END IF;
@@ -276,15 +274,14 @@ AS $$
 BEGIN
   UPDATE public.conversations SET updated_at = now() WHERE id = NEW.conversation_id;
   INSERT INTO public.notifications
-    (recipient_id, actor_id, type, entity_id, entity_type, title, body, event_key)
+    (user_id, actor_id, type, entity_id, entity_type, message, event_key)
   SELECT cp.user_id, NEW.sender_id, 'message', NEW.conversation_id, 'conversation',
-         'New direct message',
-         left(COALESCE(NULLIF(NEW.content, ''), 'Sent an attachment'), 120),
+          left(COALESCE(NULLIF(NEW.content, ''), 'Sent an attachment'), 120),
          'new_message:' || NEW.id::text || ':' || cp.user_id::text
   FROM public.conversation_participants cp
   WHERE cp.conversation_id = NEW.conversation_id
     AND cp.user_id <> NEW.sender_id
-    AND NOT public.is_blocked_between(cp.user_id, NEW.sender_id)
+    AND NOT NOT EXISTS (SELECT 1 FROM public.blocks b WHERE (b.blocker_id = cp.user_id AND b.blocked_id = NEW.sender_id) OR (b.blocker_id = NEW.sender_id AND b.blocked_id = cp.user_id))
   ON CONFLICT (event_key) WHERE event_key IS NOT NULL DO NOTHING;
   RETURN NEW;
 END;
@@ -300,19 +297,19 @@ AS $$
 BEGIN
   IF TG_OP = 'INSERT' THEN
     IF NEW.status = 'active' THEN
-      UPDATE public.communities SET members_count = members_count + 1 WHERE id = NEW.community_id;
+      UPDATE public.communities SET member_count = member_count + 1 WHERE id = NEW.community_id;
     END IF;
     RETURN NEW;
   ELSIF TG_OP = 'DELETE' THEN
     IF OLD.status = 'active' THEN
-      UPDATE public.communities SET members_count = GREATEST(0, members_count - 1) WHERE id = OLD.community_id;
+      UPDATE public.communities SET member_count = GREATEST(0, member_count - 1) WHERE id = OLD.community_id;
     END IF;
     RETURN OLD;
   ELSIF TG_OP = 'UPDATE' THEN
     IF OLD.status <> 'active' AND NEW.status = 'active' THEN
-      UPDATE public.communities SET members_count = members_count + 1 WHERE id = NEW.community_id;
+      UPDATE public.communities SET member_count = member_count + 1 WHERE id = NEW.community_id;
     ELSIF OLD.status = 'active' AND NEW.status <> 'active' THEN
-      UPDATE public.communities SET members_count = GREATEST(0, members_count - 1) WHERE id = NEW.community_id;
+      UPDATE public.communities SET member_count = GREATEST(0, member_count - 1) WHERE id = NEW.community_id;
     END IF;
     RETURN NEW;
   END IF;
@@ -339,12 +336,12 @@ BEGIN
   IF NEW.status <> 'pending' THEN RETURN NEW; END IF;
   SELECT name INTO v_name FROM public.communities WHERE id = NEW.community_id;
   INSERT INTO public.notifications
-    (recipient_id, actor_id, type, entity_id, entity_type, title, body, event_key)
+    (user_id, actor_id, type, entity_id, entity_type, message, event_key)
   SELECT recipients.user_id, NEW.user_id, 'community', NEW.community_id, 'community',
-         'Community join request', 'A member requested to join ' || COALESCE(v_name, 'your community') || '.',
+          'A member requested to join ' || COALESCE(v_name, 'your community') || '.',
          'community_join_request:' || NEW.community_id::text || ':' || NEW.user_id::text || ':' || recipients.user_id::text || ':' || NEW.joined_at::text
   FROM (
-    SELECT c.creator_id AS user_id
+    SELECT c.created_by AS user_id
     FROM public.communities c WHERE c.id = NEW.community_id
     UNION
     SELECT cm.user_id
@@ -354,7 +351,7 @@ BEGIN
       AND cm.role IN ('owner', 'moderator')
   ) recipients
   WHERE recipients.user_id <> NEW.user_id
-    AND NOT public.is_blocked_between(recipients.user_id, NEW.user_id)
+    AND NOT NOT EXISTS (SELECT 1 FROM public.blocks b WHERE (b.blocker_id = recipients.user_id AND b.blocked_id = NEW.user_id) OR (b.blocker_id = NEW.user_id AND b.blocked_id = recipients.user_id))
   ON CONFLICT (event_key) WHERE event_key IS NOT NULL DO NOTHING;
   RETURN NEW;
 END;
@@ -381,10 +378,10 @@ BEGIN
   IF OLD.status = 'pending' AND NEW.status = 'active' THEN
     SELECT name INTO v_name FROM public.communities WHERE id = NEW.community_id;
     INSERT INTO public.notifications
-      (recipient_id, actor_id, type, entity_id, entity_type, title, body, event_key)
+      (user_id, actor_id, type, entity_id, entity_type, message, event_key)
     VALUES
       (NEW.user_id, v_actor, 'community', NEW.community_id, 'community',
-       'Community request approved', 'Your request to join ' || COALESCE(v_name, 'the community') || ' was approved.',
+        'Your request to join ' || COALESCE(v_name, 'the community') || ' was approved.',
        'community_join_approved:' || NEW.community_id::text || ':' || NEW.user_id::text || ':' || COALESCE(NEW.joined_at::text, now()::text))
     ON CONFLICT (event_key) WHERE event_key IS NOT NULL DO NOTHING;
   END IF;
@@ -414,10 +411,10 @@ BEGIN
   IF OLD.status = 'pending' AND (v_actor IS NULL OR v_actor <> OLD.user_id) THEN
     SELECT name INTO v_name FROM public.communities WHERE id = OLD.community_id;
     INSERT INTO public.notifications
-      (recipient_id, actor_id, type, entity_id, entity_type, title, body, event_key)
+      (user_id, actor_id, type, entity_id, entity_type, message, event_key)
     VALUES
       (OLD.user_id, v_actor, 'community', OLD.community_id, 'community',
-       'Community request declined', 'Your request to join ' || COALESCE(v_name, 'the community') || ' was declined.',
+        'Your request to join ' || COALESCE(v_name, 'the community') || ' was declined.',
        'community_join_rejected:' || OLD.community_id::text || ':' || OLD.user_id::text || ':' || OLD.joined_at::text)
     ON CONFLICT (event_key) WHERE event_key IS NOT NULL DO NOTHING;
   END IF;
@@ -451,16 +448,15 @@ BEGIN
   END IF;
   SELECT display_name INTO v_author_name FROM public.profiles WHERE id = NEW.author_id;
   INSERT INTO public.notifications
-    (recipient_id, actor_id, type, entity_id, entity_type, title, body, event_key)
+    (user_id, actor_id, type, entity_id, entity_type, message, event_key)
   SELECT cm.user_id, NEW.author_id, 'community', NEW.community_id, 'community',
-         'New community post',
-         COALESCE(NULLIF(v_author_name, ''), 'A member') || ' posted in your community.',
+          COALESCE(NULLIF(v_author_name, ''), 'A member') || ' posted in your community.',
          'community_post:' || NEW.id::text || ':' || cm.user_id::text
   FROM public.community_members cm
   WHERE cm.community_id = NEW.community_id
     AND cm.status = 'active'
     AND cm.user_id <> NEW.author_id
-    AND NOT public.is_blocked_between(cm.user_id, NEW.author_id)
+    AND NOT NOT EXISTS (SELECT 1 FROM public.blocks b WHERE (b.blocker_id = cm.user_id AND b.blocked_id = NEW.author_id) OR (b.blocker_id = NEW.author_id AND b.blocked_id = cm.user_id))
   ON CONFLICT (event_key) WHERE event_key IS NOT NULL DO NOTHING;
   RETURN NEW;
 END;
@@ -473,4 +469,4 @@ FOR EACH ROW
 EXECUTE FUNCTION public.notify_community_post();
 
 CREATE INDEX IF NOT EXISTS idx_notifications_recipient_unread_created
-  ON public.notifications (recipient_id, is_read, created_at DESC);
+  ON public.notifications (user_id, read, created_at DESC);
