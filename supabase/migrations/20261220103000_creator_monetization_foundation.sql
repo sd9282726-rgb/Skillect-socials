@@ -1,11 +1,5 @@
 -- Skillect creator monetization foundation.
--- Supports two independent earning sources:
---   1) platform rewards
---   2) approved paid content assignments
--- Indian withdrawals are manual UPI transfers; international withdrawals are
--- planned as manual Payoneer payouts. This schema intentionally stores no UPI ID,
--- bank account, card data, Payoneer login, PAN, Aadhaar, PIN, or OTP.
---
+-- Supports Skillect platform rewards only. Creator payouts are manual.
 -- This migration is source-only until explicitly reviewed and deployed.
 
 create table if not exists public.creator_monetization_verifications (
@@ -22,34 +16,12 @@ create table if not exists public.creator_monetization_verifications (
     )
 );
 
-create table if not exists public.creator_content_assignments (
-    id uuid primary key default gen_random_uuid(),
-    creator_id uuid not null references auth.users(id) on delete restrict,
-    created_by uuid not null references auth.users(id) on delete restrict,
-    title text not null check (length(btrim(title)) between 1 and 160),
-    brief text not null check (length(btrim(brief)) between 1 and 12000),
-    deliverables jsonb not null default '[]'::jsonb
-        check (jsonb_typeof(deliverables) = 'array'),
-    agreed_amount_minor bigint not null check (agreed_amount_minor > 0),
-    currency text not null default 'INR' check (currency ~ '^[A-Z]{3}$'),
-    due_at timestamptz,
-    status text not null default 'offered'
-        check (status in ('draft', 'offered', 'accepted', 'submitted', 'approved', 'rejected', 'cancelled')),
-    submission_url text,
-    review_note text,
-    created_at timestamptz not null default now(),
-    updated_at timestamptz not null default now()
-);
-
-create index if not exists creator_content_assignments_creator_status_idx
-    on public.creator_content_assignments (creator_id, status, created_at desc);
-
 create table if not exists public.creator_earning_entries (
     id uuid primary key default gen_random_uuid(),
     idempotency_key uuid not null unique default gen_random_uuid(),
     creator_id uuid not null references auth.users(id) on delete restrict,
     earning_source text not null
-        check (earning_source in ('platform_reward', 'content_assignment', 'payout', 'manual_adjustment')),
+        check (earning_source in ('platform_reward', 'payout', 'manual_adjustment')),
     entry_kind text not null check (entry_kind in ('credit', 'debit')),
     amount_minor bigint not null check (amount_minor > 0),
     currency text not null check (currency ~ '^[A-Z]{3}$'),
@@ -97,29 +69,20 @@ create index if not exists creator_payout_requests_creator_status_idx
 -- Only the creator may read their own earning history, assignments, and requests.
 -- All financial writes and all verification writes are service-role/admin operations.
 alter table public.creator_monetization_verifications enable row level security;
-alter table public.creator_content_assignments enable row level security;
 alter table public.creator_earning_entries enable row level security;
 alter table public.creator_payout_requests enable row level security;
 
 revoke all on table public.creator_monetization_verifications from public, anon, authenticated;
-revoke all on table public.creator_content_assignments from public, anon, authenticated;
 revoke all on table public.creator_earning_entries from public, anon, authenticated;
 revoke all on table public.creator_payout_requests from public, anon, authenticated;
 
-grant select on table public.creator_content_assignments to authenticated;
 grant select on table public.creator_earning_entries to authenticated;
 grant select on table public.creator_payout_requests to authenticated;
 grant insert on table public.creator_payout_requests to authenticated;
 
 grant all on table public.creator_monetization_verifications to service_role;
-grant all on table public.creator_content_assignments to service_role;
 grant all on table public.creator_earning_entries to service_role;
 grant all on table public.creator_payout_requests to service_role;
-
-drop policy if exists "Creators read own content assignments" on public.creator_content_assignments;
-create policy "Creators read own content assignments"
-    on public.creator_content_assignments for select to authenticated
-    using (creator_id = (select auth.uid()));
 
 drop policy if exists "Creators read own earning entries" on public.creator_earning_entries;
 create policy "Creators read own earning entries"
@@ -259,38 +222,6 @@ create trigger record_creator_payout_debit_after_update
     after update of status on public.creator_payout_requests
     for each row execute function private.record_creator_payout_debit();
 
--- Approving a paid content assignment creates one creator credit.
-create or replace function private.credit_approved_creator_assignment()
-returns trigger
-language plpgsql
-security definer
-set search_path = ''
-as $$
-begin
-    if new.status = 'approved' and old.status is distinct from 'approved' then
-        insert into public.creator_earning_entries (
-            creator_id, earning_source, entry_kind, amount_minor, currency,
-            balance_status, source_id, description, created_by
-        )
-        values (
-            new.creator_id, 'content_assignment', 'credit',
-            new.agreed_amount_minor, new.currency, 'available',
-            new.id, 'Approved content assignment: ' || new.title, new.created_by
-        )
-        on conflict do nothing;
-    end if;
-
-    return new;
-end;
-$$;
-
-revoke all on function private.credit_approved_creator_assignment() from public, anon, authenticated;
-
-drop trigger if exists credit_approved_creator_assignment_after_update on public.creator_content_assignments;
-create trigger credit_approved_creator_assignment_after_update
-    after update of status on public.creator_content_assignments
-    for each row execute function private.credit_approved_creator_assignment();
-
 -- Ledger entries are immutable. Corrections use compensating entries rather than
 -- editing/deleting historical financial records.
 create or replace function private.prevent_creator_earning_entry_mutation()
@@ -313,9 +244,7 @@ create trigger prevent_creator_earning_entry_mutation
 
 comment on table public.creator_monetization_verifications is
     'Stores only an eligibility decision and audit metadata; never store PAN, Aadhaar, identity document images, or payment credentials here.';
-comment on table public.creator_content_assignments is
-    'Agreed paid content assignments, separate from platform rewards.';
 comment on table public.creator_earning_entries is
-    'Append-only creator ledger for platform rewards, approved assignments, and completed payouts. Analytics events are not payout evidence.';
+    'Append-only creator ledger for platform rewards and completed payouts. Analytics events are not payout evidence.';
 comment on table public.creator_payout_requests is
     'Manual payout requests only. Intentionally contains no UPI ID, bank account, Payoneer login, PIN, OTP, or recipient credential.';
