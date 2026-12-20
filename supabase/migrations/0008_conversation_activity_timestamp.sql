@@ -1,4 +1,6 @@
 -- Keep the conversation activity timestamp in sync with its newest message.
+CREATE SCHEMA IF NOT EXISTS private;
+
 ALTER TABLE public.conversations
   ADD COLUMN IF NOT EXISTS updated_at timestamptz;
 
