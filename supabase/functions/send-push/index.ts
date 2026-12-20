@@ -83,9 +83,9 @@ Deno.serve(async (request: Request) => {
 
   const headers = { apikey: serviceKey, Authorization: "Bearer " + serviceKey };
   const query = new URLSearchParams({
-    select: "id,recipient_id,actor_id,type,entity_type,entity_id,title,body",
+    select: "id,user_id,actor_id,type,entity_type,entity_id,message",
     id: "eq." + input.notification_id,
-    recipient_id: "eq." + input.user_id,
+    user_id: "eq." + input.user_id,
   });
   const notificationResponse = await fetch(base + "/rest/v1/notifications?" + query.toString(), { headers });
   if (!notificationResponse.ok) return json(503, { error: "Notification record could not be verified" });
@@ -131,8 +131,9 @@ Deno.serve(async (request: Request) => {
     : true;
   if (!pushEnabled) return json(200, { sent: 0, skipped: "push preference disabled" });
 
-  const title = String(record.title || "Skillect update").slice(0, 120);
-  const body = String(record.body || "You have new activity on Skillect").slice(0, 240);
+  const titleByType: Record<string, string> = { like: "New like", comment: "New comment", reply: "New reply", follow: "New connection", message: "New message", community: "Community update" };
+  const title = titleByType[String(record.type || "")] || "Skillect update";
+  const body = String(record.message || "You have new activity on Skillect").slice(0, 240);
   let sent = 0;
   let failed = 0;
   for (const row of tokenRows) {
