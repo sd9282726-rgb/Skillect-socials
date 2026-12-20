@@ -45,6 +45,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -58,6 +59,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.unit.dp
 import com.example.core.config.AppConfig
+import com.example.SkillectAds
 import com.example.core.config.ThemeMode
 import com.example.core.designsystem.EmptyStateCard
 import com.example.core.designsystem.SkillChip
@@ -89,6 +91,7 @@ fun SettingsScreen(
 ) {
     val isGuest = currentUserId.isBlank()
     val context = LocalContext.current
+    val privacyOptionsRequired by SkillectAds.privacyOptionsRequired.collectAsState()
     var showGuidelinesDialog by remember { mutableStateOf(false) }
     var showDeleteConfirm by remember { mutableStateOf(false) }
     val prefs = uiState.preferences
@@ -188,6 +191,25 @@ fun SettingsScreen(
                     }
                 }
             } else {
+                if (privacyOptionsRequired) {
+                    item {
+                        SkillectCard(modifier = Modifier.fillMaxWidth()) {
+                            Text("Privacy choices", style = MaterialTheme.typography.titleMedium)
+                            Spacer(modifier = Modifier.height(6.dp))
+                            Text(
+                                "Review or change the advertising consent choices available for this device.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            Spacer(modifier = Modifier.height(10.dp))
+                            SkillectOutlinedButton(
+                                text = "Manage privacy choices",
+                                onClick = { SkillectAds.showPrivacyOptions(context) },
+                            )
+                        }
+                    }
+                }
+
                 // Privacy & 16+ Safety Controls
                 item {
                     var isPrivate by remember(myProfile) { mutableStateOf(myProfile?.isPrivate ?: false) }
