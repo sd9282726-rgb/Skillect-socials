@@ -40,6 +40,6 @@ This format check cannot prove that an ID belongs to Skillect, is active, or is 
 
 ## Current status
 
-The Stage B `.env.example` contains numeric AdMob-looking values with test mode enabled. Their ownership and production status have not been independently verified. Do not assume they are approved production IDs or switch test mode off based only on their format.
+The Stage B `.env.example` uses Google’s official sample App ID and native ad unit ID with test mode enabled. These are development-only values and are explicitly rejected by the release guard. Replace them with the exact IDs copied from the Skillect app in the owner’s AdMob account before release.
 
-No AdMob account changes, production identifiers, consent-policy decisions, release builds, or deployments are performed by this document.
+Native ad rendering and the existing UMP consent gate are already integrated in the Android client. Local and CI builds now use Google sample IDs, and the release guard rejects sample IDs. Production activation still requires the account owner to supply and verify Skillect’s two production IDs. No AdMob account changes, release builds, or deployments are performed by this document.
