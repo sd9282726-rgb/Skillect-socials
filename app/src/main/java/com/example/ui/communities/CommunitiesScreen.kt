@@ -22,6 +22,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Groups
+import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.HorizontalDivider
@@ -44,6 +45,8 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.platform.LocalContext
+import android.content.Intent
 import androidx.compose.ui.res.painterResource
 import coil.compose.AsyncImage
 import androidx.compose.ui.unit.dp
@@ -330,6 +333,7 @@ fun CommunityDetailScreen(
         viewModel.openCommunityDetail(communityId)
     }
 
+    val context = LocalContext.current
     val comm = uiState.selectedCommunity
     val isMember = communityId in uiState.joinedCommunityIds
 
@@ -349,7 +353,21 @@ fun CommunityDetailScreen(
                     IconButton(onClick = onBack) {
                         Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back")
                     }
-                    Text(comm?.name ?: "Community", style = MaterialTheme.typography.titleLarge)
+                    Text(comm?.name ?: "Community", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
+                    if (comm != null) {
+                        IconButton(onClick = {
+                            val shareIntent = Intent(Intent.ACTION_SEND).apply {
+                                type = "text/plain"
+                                putExtra(Intent.EXTRA_TEXT, AppConfig.externalShareText(
+                                    title = "Join the ${comm.name} community on Skillect",
+                                    description = comm.description,
+                                ))
+                            }
+                            context.startActivity(Intent.createChooser(shareIntent, "Share Community"))
+                        }) {
+                            Icon(Icons.Rounded.Share, contentDescription = "Share community")
+                        }
+                    }
                 }
             }
 
