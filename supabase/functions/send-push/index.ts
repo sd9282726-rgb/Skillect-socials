@@ -2,6 +2,7 @@
 // Invoked by the notifications INSERT trigger through pg_net.
 // Required Edge Function secret: FIREBASE_SERVICE_ACCOUNT_JSON.
 // The x-push-secret is stored in Supabase Vault and never committed.
+import { getSupabaseAdminKey } from "../_shared/supabase-admin-key.ts";
 const json = (status: number, body: Record<string, unknown>) =>
   new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
 
@@ -56,7 +57,7 @@ async function firebaseAccessToken(account: Record<string, string>): Promise<str
 Deno.serve(async (request: Request) => {
   if (request.method !== "POST") return json(405, { error: "Method not allowed" });
   const base = Deno.env.get("SUPABASE_URL");
-  const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
+  const serviceKey = getSupabaseAdminKey();
   const serviceJson = Deno.env.get("FIREBASE_SERVICE_ACCOUNT_JSON");
   if (!base || !serviceKey) return json(503, { error: "Supabase server credentials are unavailable" });
   if (!serviceJson) return json(503, { error: "Android push sender is not configured" });

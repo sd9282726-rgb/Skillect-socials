@@ -7,6 +7,8 @@
 -- Notifications remain durable in public.notifications if FCM is unavailable.
 
 CREATE EXTENSION IF NOT EXISTS pg_net WITH SCHEMA net;
+CREATE SCHEMA IF NOT EXISTS vault;
+CREATE EXTENSION IF NOT EXISTS supabase_vault WITH SCHEMA vault;
 
 ALTER TABLE public.notifications
   ADD COLUMN IF NOT EXISTS entity_type text,
