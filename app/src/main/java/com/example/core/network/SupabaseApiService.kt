@@ -403,6 +403,24 @@ interface SupabasePostgrestApi {
         @Query("user_id") userIdEq: String,
     ): Response<ResponseBody>
 
+    @GET("rest/v1/follow_requests")
+    suspend fun getIncomingFollowRequests(
+        @Query("target_id") targetIdEq: String,
+        @Query("status") statusEq: String = "eq.pending",
+        @Query("select") select: String = "*,requester:profiles!follow_requests_requester_id_fkey(*)",
+        @Query("order") order: String = "created_at.desc",
+        @Query("limit") limit: Int = 50,
+    ): Response<List<FollowRequestDto>>
+
+    @GET("rest/v1/follow_requests")
+    suspend fun getOutgoingFollowRequests(
+        @Query("requester_id") requesterIdEq: String,
+        @Query("target_id") targetIdEq: String,
+        @Query("status") statusEq: String = "eq.pending",
+        @Query("select") select: String = "id",
+        @Query("limit") limit: Int = 1,
+    ): Response<List<Map<String, String>>>
+
     @GET("rest/v1/message_requests")
     suspend fun getIncomingMessageRequests(
         @Query("recipient_id") recipientIdEq: String,
