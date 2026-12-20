@@ -51,4 +51,4 @@ jobs:
           deno-version: v2.x
 
       - name: Test Gemini moderation decision handling
-        run: deno test supabase/functions/auto-moderate-video/decision_test.ts
+        run: deno test supabase/functions/auto-moderate-video/decision_test.ts supabase/functions/_shared/supabase-admin-key_test.ts
