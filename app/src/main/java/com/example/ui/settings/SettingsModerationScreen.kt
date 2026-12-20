@@ -67,6 +67,8 @@ import com.example.R
 import androidx.compose.ui.res.stringResource
 import com.example.ui.profile.ProfileSettingsUiState
 import com.example.ui.profile.ProfileSettingsViewModel
+import com.example.ui.creator.CreatorPayoutAdminSection
+import com.example.ui.creator.CreatorPayoutRow
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -433,6 +435,7 @@ fun ModerationAdminScreen(
     }
 
     val isAuthorizedMod = uiState.isModerator
+    val isAuthorizedFinancialAdmin = uiState.isMonetizationAdmin
     val uriHandler = LocalUriHandler.current
 
     Box(
@@ -456,12 +459,34 @@ fun ModerationAdminScreen(
                 }
             }
 
-            if (!isAuthorizedMod) {
+            if (!isAuthorizedMod && !isAuthorizedFinancialAdmin) {
                 item {
                     EmptyStateCard(
                         icon = Icons.Rounded.Gavel,
                         title = "This area is for the moderation team",
                         subtitle = "Only approved moderators can review reports and account appeals here. You can manage your own privacy and safety from Settings.",
+                    )
+                }
+            }
+
+            if (isAuthorizedFinancialAdmin) {
+                item {
+                    val payoutRows = uiState.adminCreatorPayouts.map { payout ->
+                        CreatorPayoutRow(
+                            id = payout.id,
+                            creatorLabel = payout.creatorId.take(8),
+                            amountLabel = payout.currency + " " + String.format(java.util.Locale.US, "%.2f", payout.amountMinor / 100.0),
+                            methodLabel = payout.payoutMethod.replace('_', ' '),
+                            statusLabel = payout.status,
+                            isTerminal = payout.status in setOf("paid", "failed", "cancelled"),
+                        )
+                    }
+                    CreatorPayoutAdminSection(
+                        payouts = payoutRows,
+                        isLoading = uiState.isLoadingAdminCreatorPayouts,
+                        error = uiState.adminCreatorPayoutError,
+                        onRefresh = viewModel::refreshAdminCreatorPayouts,
+                        onAdvancePayout = viewModel::transitionAdminCreatorPayout,
                     )
                 }
             }
