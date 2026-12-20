@@ -447,7 +447,11 @@ class SkillectRepository(
     suspend fun fetchProfileById(userId: String): Result<ProfileDto?> = guardConfigured {
         val resp = postgrestApi.getProfiles(idFilter = "eq.$userId", limit = 1)
         if (!resp.isSuccessful) return@guardConfigured Result.failure(IllegalStateException(resp.parseError()))
-        val profile = resp.body()?.firstOrNull()
+        val profile = resp.body()?.firstOrNull() ?: run {
+            val preview = postgrestApi.getPrivateProfilePreview(mapOf("p_profile_id" to userId))
+            if (!preview.isSuccessful) return@guardConfigured Result.failure(IllegalStateException(preview.parseError()))
+            preview.body()?.firstOrNull()
+        }
         if (profile != null) profileByIdCache[userId] = profile
         Result.success(profile)
     }
