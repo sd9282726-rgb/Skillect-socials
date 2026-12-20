@@ -167,7 +167,42 @@ fun NotificationsScreen(
                     }
                 }
 
-                if (uiState.notifications.isEmpty()) {
+                if (uiState.incomingFollowRequests.isNotEmpty()) {
+                    item {
+                        Text(
+                            text = "Connection requests",
+                            style = MaterialTheme.typography.titleMedium,
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
+                        )
+                    }
+                    items(uiState.incomingFollowRequests, key = { "follow-request-" + it.id }) { request ->
+                        Column(
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Text(
+                                text = (request.requester?.displayName ?: request.requester?.username ?: "Someone") + " wants to connect with you",
+                                style = MaterialTheme.typography.bodyMedium,
+                            )
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                SkillectPrimaryButton(
+                                    text = "Approve",
+                                    onClick = { viewModel.respondToFollowRequest(request.id, true) },
+                                )
+                                SkillectOutlinedButton(
+                                    text = "Decline",
+                                    onClick = { viewModel.respondToFollowRequest(request.id, false) },
+                                )
+                                request.requesterId.let { id ->
+                                    SkillectOutlinedButton(text = "View profile", onClick = { onOpenProfile(id) })
+                                }
+                            }
+                        }
+                        HorizontalDivider()
+                    }
+                }
+
+                if (uiState.notifications.isEmpty() && uiState.incomingFollowRequests.isEmpty()) {
                     item {
                         EmptyStateCard(
                             icon = Icons.Rounded.NotificationsNone,
