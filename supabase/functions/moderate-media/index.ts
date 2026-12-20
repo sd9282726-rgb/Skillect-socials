@@ -1,3 +1,4 @@
+import { getSupabaseAdminKey } from "../_shared/supabase-admin-key.ts";
 import { S3Client, DeleteObjectCommand, PutObjectCommand } from "npm:@aws-sdk/client-s3@3.750.0";
 
 const cors = {
@@ -36,7 +37,7 @@ Deno.serve(async (request: Request) => {
   stage = "configuration";
   const base = Deno.env.get("SUPABASE_URL");
   const anon = Deno.env.get("SUPABASE_ANON_KEY");
-  const service = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
+  const service = getSupabaseAdminKey();
   const sightUser = Deno.env.get("SIGHTENGINE_API_USER") || "";
   const sightSecret = Deno.env.get("SIGHTENGINE_API_SECRET") || "";
   if (!base || !anon || !service) return json(503, { error: "Media upload service is not configured" });
