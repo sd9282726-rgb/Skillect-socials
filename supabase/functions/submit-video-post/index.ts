@@ -193,7 +193,13 @@ Deno.serve(async (request: Request) => {
 
   EdgeRuntime.waitUntil(fetch(base + "/functions/v1/auto-moderate-video", {
     method: "POST", headers: { ...adminHeaders(service), "Content-Type": "application/json" },
-    body: JSON.stringify({ post_id: postId, asset_id: assetRows[0].id, video_url: streamUrl, mime_type: mimeByExt[extension] }),
+    body: JSON.stringify({
+      post_id: postId,
+      asset_id: assetRows[0].id,
+      video_url: streamUrl,
+      mime_type: mimeByExt[extension],
+      caption_pending_review: captionDecision.status === "pending_review",
+    }),
   }).then(async (response) => {
     if (!response.ok) console.error("automatic_video_moderation_failed", { http_status: response.status, post_id: postId });
   }).catch((error) => console.error("automatic_video_moderation_failed", { error_name: error instanceof Error ? error.name : "UnknownError", post_id: postId })));
