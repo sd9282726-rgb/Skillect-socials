@@ -140,15 +140,21 @@ object AppConfig {
             val month = parts[1].toInt()
             val day = parts[2].toInt()
             val dob = Calendar.getInstance().apply {
-                set(Calendar.YEAR, year)
-                set(Calendar.MONTH, month - 1)
-                set(Calendar.DAY_OF_MONTH, day)
+                isLenient = false
+                clear()
+                set(year, month - 1, day, 0, 0, 0)
+                set(Calendar.MILLISECOND, 0)
+                timeInMillis // Force strict calendar validation; reject dates such as 2020-13-40.
             }
             val today = Calendar.getInstance()
+            if (dob.after(today)) return null
+
             var age = today.get(Calendar.YEAR) - dob.get(Calendar.YEAR)
-            if (today.get(Calendar.DAY_OF_YEAR) < dob.get(Calendar.DAY_OF_YEAR)) {
-                age -= 1
-            }
+            val birthdayHasNotOccurredThisYear =
+                today.get(Calendar.MONTH) < dob.get(Calendar.MONTH) ||
+                    (today.get(Calendar.MONTH) == dob.get(Calendar.MONTH) &&
+                        today.get(Calendar.DAY_OF_MONTH) < dob.get(Calendar.DAY_OF_MONTH))
+            if (birthdayHasNotOccurredThisYear) age -= 1
             age
         } catch (_: Exception) {
             null
