@@ -46,7 +46,11 @@ using (
                       and f.following_id = stories.author_id
                 )
             )
-            and not private.is_blocked_between(author_id)
+            and not exists (
+                select 1 from public.blocks b
+                where (b.blocker_id = (select auth.uid()) and b.blocked_id = stories.author_id)
+                   or (b.blocker_id = stories.author_id and b.blocked_id = (select auth.uid()))
+            )
         )
     )
 );
@@ -90,7 +94,11 @@ using (
                             and f.following_id = s.author_id
                       )
                   )
-                  and not private.is_blocked_between(s.author_id)
+                  and not exists (
+                      select 1 from public.blocks b
+                      where (b.blocker_id = (select auth.uid()) and b.blocked_id = s.author_id)
+                         or (b.blocker_id = s.author_id and b.blocked_id = (select auth.uid()))
+                  )
               )
           )
     )
