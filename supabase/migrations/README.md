@@ -159,7 +159,7 @@ The following production functions were deployed from the matching source files 
 - `review-video-post` is ACTIVE at version 24. Moderator approval saves the media approval before making the post visible and updates both `image_url` and `media_urls` for quarantine-backed media.
 - `media-moderation-callback` is ACTIVE at version 25. The currently deployed callback hides a post on an explicit detected violation, but a provider failure only quarantines the media asset and does not reliably hide the already-published post.
 - Production logs show Sightengine's current account returns HTTP 400 because Video Analysis is not included in its free plan. Therefore, do not treat production frame-level video screening as reliable.
-- The Stage B branch contains a fail-closed change: new video posts start hidden, remain hidden if screening cannot start, and are only made visible after a passing callback or moderator approval. Those latest branch changes have **not** been deployed.
+- Current Stage B branch behavior follows the product instruction to publish videos publicly immediately: `submit-video-post` creates the media asset as approved, creates the post with `moderation_hidden = false`, and returns a published response. It does not wait for Gemini or Sightengine screening. If the media record cannot be linked to the post, the handler now attempts to hide the post and returns an error. This branch behavior has **not** been deployed to production.
 - Android AdMob source integration uses GMA Next-Gen SDK 1.7.0 and UMP 4.0.0. Test app/ad IDs are defaults; release builds require real AdMob IDs and `ADMOB_TEST_MODE=false`. Ads are gated to authenticated users whose stored date of birth confirms age 18 or older, after UMP permits requests. Guests and users aged 16–17 do not receive ads.
 - Android lint and unit tests run in the Android CI workflow. An Android emulator app-launch smoke test is also configured; wait for its final result before treating device smoke testing as complete. No release APK is built.
 
@@ -175,14 +175,12 @@ The following production functions were deployed from the matching source files 
 - Emulator launch testing is configured in GitHub Actions; the workflow must pass on the final branch head. No release APK has been built.
 
 
-## Automatic video moderation (Stage B branch work)
+## Video moderation code status (Stage B branch work)
 
-- New video posts are created hidden and remain hidden while the Supabase Edge Function `auto-moderate-video` performs asynchronous review using Google's Gemini video understanding API. Sightengine is not called by the upload flow.
-- The moderation function downloads the private B2 object through its short-lived signed URL, submits it to Gemini's Files API, waits for processing, then requests a structured safety decision.
-- Safe decisions record `approved` on the media asset before the post is made visible. Explicit unsafe decisions keep the post hidden and record `rejected`. Ambiguous decisions and provider/configuration failures keep the post hidden and record `quarantined`; they are never treated as safe. The Edge Function uses a 110-second execution budget to stay below Supabase's 150-second Free-plan wall-clock limit; slower or oversized videos fail closed to human moderation rather than running past the worker limit. No automatic retry worker is included yet.
-- Configure `GEMINI_API_KEY` under the Supabase project dashboard's Edge Functions → Secrets before deployment. Do not paste it into chat, put it in the Android app, or commit it. The Stage B functions prefer the current `SUPABASE_SECRET_KEYS` default secret and retain a legacy `SUPABASE_SERVICE_ROLE_KEY` fallback during Supabase's API-key migration.
-- Gemini moderation is probabilistic and cannot guarantee detection of every violation. The implementation needs adversarial testing, policy tuning, retry/monitoring, and a verified end-to-end test before release.
-- These function changes are committed to the Stage B branch only. They have not been deployed to Supabase production. No live moderation behaviour has changed. A real-video integration test still requires the Gemini key and a test video accessible through the configured B2 flow.
+- The `auto-moderate-video` Edge Function contains a Gemini-based review implementation, but the current `submit-video-post` handler does not invoke it. It therefore does not gate or delay immediate publication.
+- The moderation function's hold/approve/quarantine logic is dormant unless an authorized caller or future workflow invokes it. Do not describe it as active automatic moderation or require `GEMINI_API_KEY` for the current immediate-publication upload path.
+- The production deployment snapshot above is historical and describes the previously deployed version. The immediate-publication change on this branch has not been deployed.
+- If automatic moderation is reintroduced later, it must be designed so it does not silently override the current immediate-publication requirement without explicit product approval.
 
 ## Creator monetization foundation (Stage B branch only)
 
