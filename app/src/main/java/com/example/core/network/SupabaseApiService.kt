@@ -90,6 +90,16 @@ interface SupabasePostgrestApi {
         @Body request: CreateCreatorPayoutRequestDto,
     ): Response<List<CreatorPayoutRequestDto>>
 
+    @POST("rest/v1/rpc/admin_list_creator_payout_requests")
+    suspend fun getAdminCreatorPayoutRequests(
+        @Body params: Map<String, @JvmSuppressWildcards Any>,
+    ): Response<List<AdminCreatorPayoutRequestDto>>
+
+    @POST("rest/v1/rpc/admin_transition_creator_payout")
+    suspend fun adminTransitionCreatorPayout(
+        @Body params: Map<String, @JvmSuppressWildcards Any>,
+    ): Response<Unit>
+
     @POST("rest/v1/rpc/get_skill_based_profile_suggestions")
     suspend fun getSkillBasedProfileSuggestions(
         @Body params: Map<String, @JvmSuppressWildcards Any>,
