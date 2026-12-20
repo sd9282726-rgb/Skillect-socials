@@ -66,7 +66,7 @@ create table if not exists public.creator_payout_requests (
 create index if not exists creator_payout_requests_creator_status_idx
     on public.creator_payout_requests (creator_id, status, requested_at desc);
 
--- Only the creator may read their own earning history, assignments, and requests.
+-- Creators can read their own earning history and payout requests.
 -- All financial writes and all verification writes are service-role/admin operations.
 alter table public.creator_monetization_verifications enable row level security;
 alter table public.creator_earning_entries enable row level security;
