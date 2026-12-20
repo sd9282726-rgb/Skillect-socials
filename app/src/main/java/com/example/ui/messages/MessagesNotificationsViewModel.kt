@@ -6,6 +6,7 @@ import com.example.core.config.AppConfig
 import com.example.core.network.ConversationDto
 import com.example.core.network.MessageDto
 import com.example.core.network.MessageRequestDto
+import com.example.core.network.FollowRequestDto
 import com.example.core.network.NotificationDto
 import com.example.core.network.RealtimeEvent
 import com.example.data.repository.SkillectRepository
@@ -24,6 +25,7 @@ import kotlinx.coroutines.launch
 data class MessagesNotificationsUiState(
     val conversations: List<ConversationDto> = emptyList(),
     val incomingMessageRequests: List<MessageRequestDto> = emptyList(),
+    val incomingFollowRequests: List<FollowRequestDto> = emptyList(),
     val messages: List<MessageDto> = emptyList(),
     val notifications: List<NotificationDto> = emptyList(),
     val activeConversationId: String? = null,
@@ -97,11 +99,13 @@ class MessagesNotificationsViewModel(
         inboxRefreshJob = viewModelScope.launch {
             try {
                 val requestsTask = async { repository.fetchIncomingMessageRequests() }
+                val followRequestsTask = async { repository.fetchIncomingFollowRequests() }
                 val conversationsTask = async { repository.fetchConversations() }
                 val requests = requestsTask.await().getOrDefault(emptyList())
+                val followRequests = followRequestsTask.await().getOrDefault(emptyList())
                 conversationsTask.await().fold(
                     onSuccess = { list ->
-                        _uiState.update { it.copy(conversations = list, incomingMessageRequests = requests, isLoading = false) }
+                        _uiState.update { it.copy(conversations = list, incomingMessageRequests = requests, incomingFollowRequests = followRequests, isLoading = false) }
                         val conversationIds = list.map { it.id }
                         if (conversationIds.isNotEmpty()) {
                             viewModelScope.launch {
@@ -215,6 +219,24 @@ class MessagesNotificationsViewModel(
                 },
             )
             messageLoadsInFlight.remove(conversationId)
+        }
+    }
+
+    fun respondToFollowRequest(requestId: String, accept: Boolean) {
+        viewModelScope.launch {
+            repository.respondPrivateConnection(requestId, accept).fold(
+                onSuccess = {
+                    _uiState.update { state ->
+                        state.copy(
+                            incomingFollowRequests = state.incomingFollowRequests.filterNot { it.id == requestId },
+                            statusMessage = if (accept) "Connection request approved." else "Connection request declined.",
+                        )
+                    }
+                    refreshInbox()
+                    refreshNotifications()
+                },
+                onFailure = { error -> _uiState.update { it.copy(statusMessage = error.message ?: "Could not process this connection request.") } },
+            )
         }
     }
 
