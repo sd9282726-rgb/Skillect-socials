@@ -628,3 +628,40 @@ data class DeviceTokenRpcParams(
     @Json(name = "p_fcm_token") val fcmToken: String,
     @Json(name = "p_platform") val platform: String = "android",
 )
+
+@JsonClass(generateAdapter = true)
+data class CreatorMonetizationStatusDto(
+    @Json(name = "verification_status") val verificationStatus: String = "unverified",
+    val eligible: Boolean = false,
+)
+
+@JsonClass(generateAdapter = true)
+data class CreatorEarningEntryDto(
+    val id: String,
+    @Json(name = "earning_source") val earningSource: String,
+    @Json(name = "entry_kind") val entryKind: String,
+    @Json(name = "amount_minor") val amountMinor: Long,
+    val currency: String,
+    @Json(name = "balance_status") val balanceStatus: String = "available",
+    val description: String = "",
+    @Json(name = "created_at") val createdAt: String = "",
+)
+
+@JsonClass(generateAdapter = true)
+data class CreatorPayoutRequestDto(
+    val id: String,
+    @Json(name = "payout_method") val payoutMethod: String,
+    @Json(name = "amount_minor") val amountMinor: Long,
+    val currency: String,
+    val status: String,
+    @Json(name = "requested_at") val requestedAt: String = "",
+    @Json(name = "processed_at") val processedAt: String? = null,
+)
+
+@JsonClass(generateAdapter = true)
+data class CreateCreatorPayoutRequestDto(
+    @Json(name = "creator_id") val creatorId: String,
+    @Json(name = "payout_method") val payoutMethod: String,
+    @Json(name = "amount_minor") val amountMinor: Long,
+    val currency: String,
+)
