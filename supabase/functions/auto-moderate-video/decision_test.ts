@@ -1,4 +1,4 @@
-import { parseModerationDecision } from "./decision.ts";
+import { canPublishAutomatically, parseModerationDecision } from "./decision.ts";
 
 Deno.test("accepts an explicit safe decision", () => {
   const result = parseModerationDecision('{"decision":"safe","reason":"No policy issue"}');
