@@ -45,7 +45,7 @@ fun SkillectNativeAd(modifier: Modifier = Modifier) {
     if (LocalInspectionMode.current) return
     val adsAllowed by SkillectAds.canRequestAds.collectAsState()
     val sdkReady by SkillectAds.adsSdkReady.collectAsState()
-    val adUnitId = if (BuildConfig.ADMOB_TEST_MODE) TEST_NATIVE_AD_UNIT_ID else BuildConfig.ADMOB_NATIVE_AD_UNIT_ID
+    val adUnitId = if (BuildConfig.ADMOB_TEST_MODE.toString().equals("true", ignoreCase = true)) TEST_NATIVE_AD_UNIT_ID else BuildConfig.ADMOB_NATIVE_AD_UNIT_ID
     var loadedAd by remember(adUnitId, adsAllowed, sdkReady) { mutableStateOf<NativeAd?>(null) }
     val adReference = remember(adUnitId, adsAllowed, sdkReady) { AtomicReference<NativeAd?>(null) }
     var failed by remember(adUnitId, adsAllowed, sdkReady) { mutableStateOf(false) }
