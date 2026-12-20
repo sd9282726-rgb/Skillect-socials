@@ -728,7 +728,6 @@ fun ProfileScreen(
                                 onEditClick = { pendingPostEdit = quote },
                                 onDeleteClick = { pendingProfileDelete = "post" to quote.id },
                                 onReportClick = { pendingPostReport = quote },
-                                showEditAction = false,
                                 modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
                             )
                         }
