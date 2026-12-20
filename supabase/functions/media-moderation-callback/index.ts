@@ -1,3 +1,4 @@
+import { getSupabaseAdminKey } from "../_shared/supabase-admin-key.ts";
 import { S3Client, DeleteObjectCommand } from "npm:@aws-sdk/client-s3@3.750.0";
 
 function b2Client() {
@@ -25,7 +26,7 @@ function findUnsafe(value: unknown): string | null {
 }
 Deno.serve(async (request: Request) => {
   if (request.method !== "POST") return json(405, { error: "Method not allowed" });
-  const base = Deno.env.get("SUPABASE_URL"), service = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY"), supplied = new URL(request.url).searchParams.get("token");
+  const base = Deno.env.get("SUPABASE_URL"), service = getSupabaseAdminKey(), supplied = new URL(request.url).searchParams.get("token");
   if (!base || !service || !supplied) return json(401, { error: "Invalid callback" });
   let payload: Record<string, any>;
   try { payload = await request.json(); } catch { return json(400, { error: "Invalid callback payload" }); }
