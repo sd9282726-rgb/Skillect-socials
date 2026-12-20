@@ -1747,6 +1747,32 @@ class SkillectRepository(
         )
     }
 
+    suspend fun fetchMessagePrivacy(): Result<String> = guardConfigured {
+        val uid = requireUserId("load message privacy") ?: return@guardConfigured Result.failure(AuthenticationRequiredException("load message privacy"))
+        val response = postgrestApi.getMyMessagePrivacy("eq.$uid")
+        if (!response.isSuccessful) return@guardConfigured Result.failure(IllegalStateException(response.parseError()))
+        Result.success(response.body()?.firstOrNull()?.get("message_privacy") ?: "everyone")
+    }
+
+    suspend fun updateMessagePrivacy(value: String): Result<Unit> = guardConfigured {
+        val uid = requireUserId("update message privacy") ?: return@guardConfigured Result.failure(AuthenticationRequiredException("update message privacy"))
+        if (value !in setOf("everyone", "mutual_connections", "nobody")) return@guardConfigured Result.failure(IllegalArgumentException("Choose a valid message privacy option."))
+        val response = postgrestApi.updateMyMessagePrivacy("eq.$uid", mapOf("message_privacy" to value, "allow_message_requests" to (value != "nobody")))
+        if (response.isSuccessful) Result.success(Unit) else Result.failure(IllegalStateException(response.parseError()))
+    }
+
+    suspend fun requestPrivateConnection(targetUserId: String): Result<Unit> = guardConfigured {
+        requireUserId("request a connection") ?: return@guardConfigured Result.failure(AuthenticationRequiredException("request a connection"))
+        val response = postgrestApi.requestPrivateConnection(mapOf("p_target_id" to targetUserId))
+        if (response.isSuccessful) Result.success(Unit) else Result.failure(IllegalStateException(response.parseError()))
+    }
+
+    suspend fun respondPrivateConnection(requestId: String, accept: Boolean): Result<Unit> = guardConfigured {
+        requireUserId("respond to a connection request") ?: return@guardConfigured Result.failure(AuthenticationRequiredException("respond to a connection request"))
+        val response = postgrestApi.respondPrivateConnection(mapOf("p_request_id" to requestId, "p_accept" to accept))
+        if (response.isSuccessful) Result.success(Unit) else Result.failure(IllegalStateException(response.parseError()))
+    }
+
     suspend fun updateNotificationPreferences(
         likes: Boolean,
         comments: Boolean,
