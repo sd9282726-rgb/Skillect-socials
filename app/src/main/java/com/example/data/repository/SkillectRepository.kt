@@ -1772,7 +1772,7 @@ class SkillectRepository(
     suspend fun updateMessagePrivacy(value: String): Result<Unit> = guardConfigured {
         val uid = requireUserId("update message privacy") ?: return@guardConfigured Result.failure(AuthenticationRequiredException("update message privacy"))
         if (value !in setOf("everyone", "mutual_connections", "nobody")) return@guardConfigured Result.failure(IllegalArgumentException("Choose a valid message privacy option."))
-        val response = postgrestApi.updateMyMessagePrivacy("eq.$uid", mapOf("message_privacy" to value, "allow_message_requests" to (value != "nobody")))
+        val response = postgrestApi.updateMyMessagePrivacy(mapOf("p_message_privacy" to value))
         if (response.isSuccessful) Result.success(Unit) else Result.failure(IllegalStateException(response.parseError()))
     }
 
