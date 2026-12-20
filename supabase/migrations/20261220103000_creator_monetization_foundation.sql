@@ -153,6 +153,17 @@ begin
         raise exception 'Payout requests must belong to the signed-in creator';
     end if;
 
+    -- Client inserts may only create a fresh request. Processing metadata and
+    -- completion status are controlled by trusted admin/service-role workflows.
+    if new.status <> 'requested'
+        or new.payment_reference is not null
+        or new.processed_at is not null
+        or new.processed_by is not null
+        or new.admin_note is not null
+    then
+        raise exception 'Creators may only submit a new payout request';
+    end if;
+
     select p.date_of_birth
       into v_birth_date
       from public.profiles p
