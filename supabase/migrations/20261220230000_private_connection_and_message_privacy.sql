@@ -39,7 +39,7 @@ begin
   values(v_actor,p_target_id,'pending')
   on conflict(requester_id,target_id) do update
     set status='pending', updated_at=now()
-    where public.follow_requests.status='rejected'
+    where public.follow_requests.status in ('rejected','accepted')
   returning id into v_request_id;
   if v_request_id is null then
     select id into v_request_id from public.follow_requests
