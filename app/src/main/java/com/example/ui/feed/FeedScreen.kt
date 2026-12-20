@@ -806,6 +806,7 @@ fun CommentsBottomSheet(
     viewModel: FeedViewModel,
     onOpenProfile: (String) -> Unit,
     onRequireAuth: (createAccount: Boolean, reason: String) -> Unit,
+    onCommentCountChanged: (postId: String, delta: Int) -> Unit = { _, _ -> },
 ) {
     uiState.activeCommentsPost ?: return
     ModalBottomSheet(onDismissRequest = viewModel::closeComments) {
@@ -917,6 +918,7 @@ fun CommentsBottomSheet(
                         onClick = {
                             viewModel.submitComment(draftComment, replyToId) { saved ->
                                 if (saved) {
+                                    onCommentCountChanged(uiState.activeCommentsPost?.id.orEmpty(), 1)
                                     draftComment = ""
                                     replyToId = null
                                 }

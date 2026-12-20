@@ -861,6 +861,32 @@ class ProfileSettingsViewModel(
         }
     }
 
+    fun adjustPostCommentCount(postId: String, delta: Int) {
+        _uiState.update { state ->
+            state.copy(posts = state.posts.map { post ->
+                if (post.id == postId) post.copy(commentsCount = (post.commentsCount + delta).coerceAtLeast(0)) else post
+            })
+        }
+    }
+
+    fun editPost(postId: String, newContent: String) {
+        val clean = newContent.trim()
+        if (clean.isBlank()) return
+        viewModelScope.launch {
+            repository.editPost(postId, clean).fold(
+                onSuccess = { updated ->
+                    _uiState.update { state ->
+                        state.copy(
+                            posts = state.posts.map { post -> if (post.id == postId) updated.copy(author = post.author) else post },
+                            statusMessage = "Post updated.",
+                        )
+                    }
+                },
+                onFailure = { error -> _uiState.update { it.copy(statusMessage = error.message) } },
+            )
+        }
+    }
+
     fun adjustPostLikeCount(postId: String, delta: Int) {
         _uiState.update { state ->
             state.copy(posts = state.posts.map { post ->

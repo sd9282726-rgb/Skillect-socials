@@ -218,6 +218,7 @@ fun ProfileScreen(
     var showPrivateMessageDialog by remember { mutableStateOf(false) }
     var pendingProfileDelete by remember { mutableStateOf<Pair<String, String>?>(null) }
     var pendingPostReport by remember { mutableStateOf<PostDto?>(null) }
+    var pendingPostEdit by remember { mutableStateOf<PostDto?>(null) }
     var quoteTarget by remember { mutableStateOf<PostDto?>(null) }
 
     LaunchedEffect(selectedTab, isOwnProfile, effectiveCurrentUserId, profile?.id) {
@@ -623,7 +624,7 @@ fun ProfileScreen(
                                 isLikePending = post.id in feedUiState.pendingLikePostIds,
                                 isSaved = post.id in feedUiState.savedPostIds,
                                 isFollowingAuthor = post.authorId in feedUiState.followingIds,
-                                isFollowPending = post.authorId in feedUiState.pendingFollowUserIds,
+                                isFollowPending = post.authorId in feedUiState.pendingFollowUserIds || (post.authorId == profile?.id && uiState.isFollowActionPending),
                                 votedOptionId = feedUiState.votedPollOptions[post.id],
                                 onAuthorClick = onOpenProfile,
                                 onLikeClick = {
@@ -651,6 +652,7 @@ fun ProfileScreen(
                                 },
                                 onFollowClick = {
                                     if (currentUserId.isBlank()) onRequireAuth(false, "Sign in to connect with creators.")
+                                    else if (post.authorId == profile?.id) viewModel.toggleFollow(post.authorId)
                                     else feedViewModel.toggleFollow(post.authorId)
                                 },
                                 onVotePoll = { optionId ->
@@ -658,10 +660,9 @@ fun ProfileScreen(
                                     else feedViewModel.votePoll(post.id, optionId)
                                 },
                                 onHashtagClick = onSearchHashtag,
-                                onEditClick = {},
+                                onEditClick = { pendingPostEdit = post },
                                 onDeleteClick = { pendingProfileDelete = "post" to post.id },
                                 onReportClick = { pendingPostReport = post },
-                                showEditAction = false,
                                 modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
                             )
                         }
@@ -688,7 +689,7 @@ fun ProfileScreen(
                                 isLikePending = quote.id in feedUiState.pendingLikePostIds,
                                 isSaved = quote.id in feedUiState.savedPostIds,
                                 isFollowingAuthor = quote.authorId in feedUiState.followingIds,
-                                isFollowPending = quote.authorId in feedUiState.pendingFollowUserIds,
+                                isFollowPending = quote.authorId in feedUiState.pendingFollowUserIds || (quote.authorId == profile?.id && uiState.isFollowActionPending),
                                 votedOptionId = feedUiState.votedPollOptions[quote.id],
                                 onAuthorClick = onOpenProfile,
                                 onLikeClick = {
@@ -716,6 +717,7 @@ fun ProfileScreen(
                                 },
                                 onFollowClick = {
                                     if (currentUserId.isBlank()) onRequireAuth(false, "Sign in to connect with creators.")
+                                    else if (quote.authorId == profile?.id) viewModel.toggleFollow(quote.authorId)
                                     else feedViewModel.toggleFollow(quote.authorId)
                                 },
                                 onVotePoll = { optionId ->
@@ -723,7 +725,7 @@ fun ProfileScreen(
                                     else feedViewModel.votePoll(quote.id, optionId)
                                 },
                                 onHashtagClick = onSearchHashtag,
-                                onEditClick = {},
+                                onEditClick = { pendingPostEdit = quote },
                                 onDeleteClick = { pendingProfileDelete = "post" to quote.id },
                                 onReportClick = { pendingPostReport = quote },
                                 showEditAction = false,
@@ -1069,7 +1071,36 @@ fun ProfileScreen(
         viewModel = feedViewModel,
         onOpenProfile = onOpenProfile,
         onRequireAuth = onRequireAuth,
+        onCommentCountChanged = { postId, delta -> viewModel.adjustPostCommentCount(postId, delta) },
     )
+
+    pendingPostEdit?.let { post ->
+        var editedContent by remember(post.id) { mutableStateOf(post.content) }
+        AlertDialog(
+            onDismissRequest = { pendingPostEdit = null },
+            title = { Text("Edit post") },
+            text = {
+                OutlinedTextField(
+                    value = editedContent,
+                    onValueChange = { editedContent = it },
+                    label = { Text("Post content") },
+                    minLines = 3,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            },
+            confirmButton = {
+                SkillectPrimaryButton(
+                    text = "Save changes",
+                    enabled = editedContent.isNotBlank() && editedContent != post.content,
+                    onClick = {
+                        viewModel.editPost(post.id, editedContent.trim())
+                        pendingPostEdit = null
+                    },
+                )
+            },
+            dismissButton = { TextButton(onClick = { pendingPostEdit = null }) { Text("Cancel") } },
+        )
+    }
 
     quoteTarget?.let { target ->
         var quoteText by remember(target.id) { mutableStateOf("") }
