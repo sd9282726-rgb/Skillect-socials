@@ -459,7 +459,7 @@ interface SupabasePostgrestApi {
 
     @GET("rest/v1/notifications")
     suspend fun getNotifications(
-        @Query("user_id") recipientIdEq: String,
+        @Query("recipient_id") recipientIdEq: String,
         @Query("select") select: String = "*,actor:profiles!notifications_actor_id_fkey(id,display_name,username,avatar_url)",
         @Query("order") order: String = "created_at.desc",
         @Query("limit") limit: Int = 40,
@@ -467,7 +467,7 @@ interface SupabasePostgrestApi {
 
     @PATCH("rest/v1/notifications")
     suspend fun markNotificationsRead(
-        @Query("user_id") recipientIdEq: String,
+        @Query("recipient_id") recipientIdEq: String,
         @Query("id") idEq: String? = null,
         @Body updates: Map<String, Boolean>,
     ): Response<ResponseBody>

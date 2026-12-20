@@ -54,6 +54,9 @@ fun NotificationsScreen(
     viewModel: MessagesNotificationsViewModel,
     onBack: () -> Unit,
     onOpenProfile: (String) -> Unit,
+    onOpenPost: (String) -> Unit = {},
+    onOpenCommunity: (String) -> Unit = {},
+    onOpenConversation: (String) -> Unit = {},
     onRequireAuth: (createAccount: Boolean, reason: String) -> Unit = { _, _ -> },
     modifier: Modifier = Modifier,
 ) {
@@ -185,7 +188,19 @@ fun NotificationsScreen(
                                 .background(rowBg)
                                 .clickable {
                                     viewModel.markNotificationRead(notif.id)
-                                    notif.actorId?.let(onOpenProfile)
+                                    when (notif.entityType) {
+                                        "post" -> notif.entityId?.let(onOpenPost)
+                                        "community" -> notif.entityId?.let(onOpenCommunity)
+                                        "conversation" -> notif.entityId?.let(onOpenConversation)
+                                        "profile" -> (notif.entityId ?: notif.actorId)?.let(onOpenProfile)
+                                        else -> when (notif.type.lowercase()) {
+                                            "follow" -> notif.actorId?.let(onOpenProfile)
+                                            "message" -> notif.entityId?.let(onOpenConversation)
+                                            "like", "comment", "reply", "repost" -> notif.entityId?.let(onOpenPost)
+                                            "community" -> notif.entityId?.let(onOpenCommunity)
+                                            else -> notif.actorId?.let(onOpenProfile)
+                                        }
+                                    }
                                 },
                         ) {
                             Row(
@@ -201,7 +216,12 @@ fun NotificationsScreen(
                                 )
                                 Spacer(modifier = Modifier.width(12.dp))
                                 Column(modifier = Modifier.weight(1f)) {
-                                    val displayTitle = when (notif.type.lowercase()) {
+                                    val displayTitle = when (notif.entityType) {
+                                        "community_join_request" -> "Community join request"
+                                        "community_join_approved" -> "Community request approved"
+                                        "community_join_rejected" -> "Community request declined"
+                                        "community_post" -> "New community post"
+                                        else -> when (notif.type.lowercase()) {
                                         "follow", "new_follower" -> "New connection"
                                         "new_message" -> "New message"
                                         "post_like" -> "New like"
@@ -209,6 +229,7 @@ fun NotificationsScreen(
                                         "community_post", "community_update" -> "Community update"
                                         "safety" -> "Account update"
                                         else -> notif.title.ifBlank { notif.type.replaceFirstChar { it.uppercase() } }
+                                        }
                                     }
                                     val actorName = notif.actor?.displayName?.takeIf { it.isNotBlank() }
                                         ?: notif.actor?.username?.takeIf { it.isNotBlank() }?.let { "@$it" }
