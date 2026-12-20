@@ -23,8 +23,11 @@ begin
         select 1
           from public.profiles admin_profile
          where admin_profile.id = auth.uid()
-           and admin_profile.role = 'admin'
-           and admin_profile.account_status = 'active'
+           and coalesce(auth.jwt() -> 'app_metadata' ->> 'role', '') = 'admin'
+           and not exists (
+               select 1 from public.account_enforcements enforcement
+                where enforcement.user_id = (select auth.uid())
+           )
     ) then
         raise exception 'Only active administrators can process creator payouts';
     end if;
