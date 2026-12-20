@@ -434,7 +434,7 @@ fun ProfileScreen(
                                 )
                                 SkillectPrimaryButton(
                                     text = if (uiState.isFollowActionPending) "Updating..." else if (uiState.isFollowing) "Disconnect" else if (profile?.isPrivate == true && uiState.isFollowRequestPending) "Pending" else "Connect",
-                                    enabled = !uiState.isFollowActionPending,
+                                    enabled = !uiState.isFollowActionPending && !uiState.isFollowRequestPending,
                                     onClick = {
                                         if (effectiveCurrentUserId.isBlank()) {
                                             onRequireAuth(false, "Sign in to connect with creators and build your network.")
