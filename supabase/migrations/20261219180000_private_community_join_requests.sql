@@ -17,7 +17,7 @@ AS $$
       SELECT 1
       FROM public.communities c
       WHERE c.id = target_community_id
-        AND c.creator_id = (SELECT auth.uid())
+        AND c.created_by = (SELECT auth.uid())
     )
     OR EXISTS (
       SELECT 1
@@ -67,7 +67,7 @@ WITH CHECK (
       AND EXISTS (
         SELECT 1 FROM public.communities c
         WHERE c.id = community_members.community_id
-          AND c.creator_id = (SELECT auth.uid())
+          AND c.created_by = (SELECT auth.uid())
       )
     )
   )
@@ -83,7 +83,7 @@ TO anon, authenticated
 USING (
   is_private = false
   OR (SELECT auth.uid()) IS NOT NULL
-  OR creator_id = (SELECT auth.uid())
+  OR created_by = (SELECT auth.uid())
   OR private.is_active_community_member(id)
 );
 
