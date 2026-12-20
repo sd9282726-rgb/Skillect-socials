@@ -46,6 +46,10 @@ Deno.serve(async(req:Request)=>{
   const raw=outputText(result),d=parseModerationDecision(raw);if(!d)throw new Error("No valid moderation decision returned");
   const reason=d.reason;
   if(d.decision==="safe"){
+   if(x.caption_pending_review===true){
+    await hold("Video passed automatic screening but its caption requires human review: "+reason);
+    return json(200,{status:"quarantined",reason:"caption_pending_review"});
+   }
    const a=await fetchWithinBudget(base+"/rest/v1/media_assets?id=eq."+encodeURIComponent(asset),{method:"PATCH",headers:{...headers,"Content-Type":"application/json"},body:JSON.stringify({status:"approved",provider:"gemini-video-auto",reviewed_at:new Date().toISOString(),decision_reason:"Gemini automatic review: "+reason})});if(!a.ok)throw new Error("Could not save approval");const p=await fetchWithinBudget(base+"/rest/v1/posts?id=eq."+encodeURIComponent(post),{method:"PATCH",headers:{...headers,"Content-Type":"application/json"},body:JSON.stringify({moderation_hidden:false})});if(!p.ok)throw new Error("Could not publish approved video");return json(200,{status:"approved"});
   }
   if(d.decision==="unsafe"){
