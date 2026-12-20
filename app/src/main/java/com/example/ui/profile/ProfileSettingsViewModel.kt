@@ -22,6 +22,7 @@ import com.example.core.network.SavedCollectionDto
 import com.example.core.network.SavedPostDto
 import com.example.core.network.UserPreferences
 import com.example.data.repository.SkillectRepository
+import com.example.data.repository.CreatorWalletData
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
@@ -45,6 +46,9 @@ data class ProfileSettingsUiState(
     val creatorAnalytics: CreatorAnalyticsSummaryDto? = null,
     val isLoadingCreatorAnalytics: Boolean = false,
     val creatorAnalyticsError: String? = null,
+    val creatorWallet: CreatorWalletData? = null,
+    val isLoadingCreatorWallet: Boolean = false,
+    val creatorWalletError: String? = null,
     val savedPosts: List<SavedPostDto> = emptyList(),
     val blockedAccounts: List<BlockRowDto> = emptyList(),
     val networkProfiles: List<ProfileDto> = emptyList(),
@@ -92,6 +96,8 @@ class ProfileSettingsViewModel(
     private val _uiState = MutableStateFlow(ProfileSettingsUiState())
     private var profileLoadJob: Job? = null
     private var creatorAnalyticsJob: Job? = null
+    private var creatorWalletJob: Job? = null
+    private val creatorWalletRequestGeneration = AtomicLong(0L)
     private val creatorAnalyticsRequestGeneration = AtomicLong(0L)
     private val profileCache = mutableMapOf<String, ProfileDto>()
     private val profileSectionsCache = mutableMapOf<String, CachedProfileSections>()
@@ -156,6 +162,58 @@ class ProfileSettingsViewModel(
         }
     }
 
+
+    fun refreshCreatorWallet() {
+        creatorWalletJob?.cancel()
+        val generation = creatorWalletRequestGeneration.incrementAndGet()
+        val requestedUserId = repository.sessionStore.currentSession().userId
+        if (requestedUserId.isBlank()) {
+            _uiState.update { it.copy(creatorWallet = null, isLoadingCreatorWallet = false, creatorWalletError = "Sign in to view your creator wallet.") }
+            return
+        }
+        creatorWalletJob = viewModelScope.launch {
+            _uiState.update { it.copy(isLoadingCreatorWallet = true, creatorWalletError = null) }
+            repository.fetchCreatorWallet(requestedUserId).fold(
+                onSuccess = { wallet ->
+                    if (creatorWalletRequestGeneration.get() == generation &&
+                        repository.sessionStore.currentSession().userId == requestedUserId
+                    ) _uiState.update { it.copy(creatorWallet = wallet, isLoadingCreatorWallet = false, creatorWalletError = null) }
+                },
+                onFailure = { error ->
+                    if (creatorWalletRequestGeneration.get() == generation &&
+                        repository.sessionStore.currentSession().userId == requestedUserId
+                    ) _uiState.update { it.copy(isLoadingCreatorWallet = false, creatorWalletError = error.message ?: "Creator wallet could not be loaded.") }
+                },
+            )
+        }
+    }
+
+    fun cancelCreatorWalletRefresh() {
+        creatorWalletRequestGeneration.incrementAndGet()
+        creatorWalletJob?.cancel()
+        creatorWalletJob = null
+        _uiState.update { it.copy(isLoadingCreatorWallet = false) }
+    }
+
+    fun requestCreatorWalletPayout(amountMinor: Long, method: String, currency: String) {
+        val requestedUserId = repository.sessionStore.currentSession().userId
+        if (requestedUserId.isBlank()) {
+            _uiState.update { it.copy(statusMessage = "Sign in to request a payout.") }
+            return
+        }
+        viewModelScope.launch {
+            repository.requestCreatorPayout(requestedUserId, amountMinor, method, currency).fold(
+                onSuccess = {
+                    _uiState.update { it.copy(statusMessage = "Payout request submitted.") }
+                    refreshCreatorWallet()
+                },
+                onFailure = { error ->
+                    _uiState.update { it.copy(statusMessage = error.message ?: "Payout request could not be submitted.") }
+                },
+            )
+        }
+    }
+
     fun cancelCreatorAnalyticsRefresh() {
         creatorAnalyticsRequestGeneration.incrementAndGet()
         creatorAnalyticsJob?.cancel()
@@ -166,6 +224,8 @@ class ProfileSettingsViewModel(
     }
 
     fun clearCreatorAnalyticsForAccountChange() {
+        cancelCreatorWalletRefresh()
+        _uiState.update { it.copy(creatorWallet = null, creatorWalletError = null) }
         creatorAnalyticsRequestGeneration.incrementAndGet()
         creatorAnalyticsJob?.cancel()
         creatorAnalyticsJob = null
