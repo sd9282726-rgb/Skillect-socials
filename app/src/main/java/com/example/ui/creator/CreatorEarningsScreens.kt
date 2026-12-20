@@ -362,16 +362,27 @@ fun CreatorPayoutAdminSection(
                         Text("Creator ${payout.creatorLabel}", fontWeight = FontWeight.SemiBold)
                         Text("${payout.amountLabel} · ${payout.methodLabel}")
                         Text("Status: ${payout.statusLabel}", style = MaterialTheme.typography.bodySmall)
-                        if (!payout.isTerminal) {
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        when (payout.statusLabel) {
+                            "requested" -> Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 OutlinedButton(onClick = { onAdvancePayout(payout.id, "approved", null) }) { Text("Approve") }
+                                OutlinedButton(onClick = { onAdvancePayout(payout.id, "failed", null) }) { Text("Fail") }
+                                OutlinedButton(onClick = { onAdvancePayout(payout.id, "cancelled", null) }) { Text("Cancel") }
+                            }
+                            "approved" -> Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 OutlinedButton(onClick = { onAdvancePayout(payout.id, "processing", null) }) { Text("Processing") }
+                                OutlinedButton(onClick = { onAdvancePayout(payout.id, "failed", null) }) { Text("Fail") }
+                                OutlinedButton(onClick = { onAdvancePayout(payout.id, "cancelled", null) }) { Text("Cancel") }
+                            }
+                            "processing" -> Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 Button(onClick = {
                                     confirmingPaidRequestId = payout.id
                                     paymentReference = ""
                                 }) { Text("Confirm paid") }
+                                OutlinedButton(onClick = { onAdvancePayout(payout.id, "failed", null) }) { Text("Fail") }
                             }
-                            Text("Only confirm payment after a successful manual transfer and a valid transaction reference.",
+                        }
+                        if (!payout.isTerminal) {
+                            Text("Confirm payment only after a successful manual transfer and a valid transaction reference.",
                                 color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
                         }
                     }
