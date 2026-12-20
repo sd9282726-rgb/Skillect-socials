@@ -438,6 +438,16 @@ data class NotificationDto(
 )
 
 @JsonClass(generateAdapter = true)
+data class FollowRequestDto(
+    val id: String,
+    @Json(name = "requester_id") val requesterId: String,
+    @Json(name = "target_id") val targetId: String,
+    val status: String = "pending",
+    @Json(name = "created_at") val createdAt: String = "",
+    val requester: ProfileDto? = null,
+)
+
+@JsonClass(generateAdapter = true)
 data class MessageRequestDto(
     val id: String,
     @Json(name = "sender_id") val senderId: String,
