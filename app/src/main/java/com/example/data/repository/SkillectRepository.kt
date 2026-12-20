@@ -27,6 +27,7 @@ import com.example.core.network.CreateProjectRequest
 import com.example.core.network.CreateReportRequest
 import com.example.core.network.ExperienceDto
 import com.example.core.network.FollowRowDto
+import com.example.core.network.FollowRequestDto
 import com.example.core.network.MessageDto
 import com.example.core.network.MessageRequestDto
 import com.example.core.network.ModerationAppealDto
@@ -1633,6 +1634,20 @@ class SkillectRepository(
             "request_required" -> Result.failure(IllegalStateException("A message request is required before you can start this conversation."))
             else -> Result.failure(IllegalStateException(result.error ?: "Messaging could not be started."))
         }
+    }
+
+    suspend fun fetchIncomingFollowRequests(): Result<List<FollowRequestDto>> = guardConfigured {
+        val uid = requireUserId("view connection requests") ?: return@guardConfigured Result.failure(AuthenticationRequiredException("view connection requests"))
+        val response = postgrestApi.getIncomingFollowRequests("eq.$uid")
+        if (!response.isSuccessful) return@guardConfigured Result.failure(IllegalStateException(response.parseError()))
+        Result.success(response.body().orEmpty())
+    }
+
+    suspend fun hasOutgoingFollowRequest(targetUserId: String): Result<Boolean> = guardConfigured {
+        val uid = requireUserId("check connection request") ?: return@guardConfigured Result.failure(AuthenticationRequiredException("check connection request"))
+        val response = postgrestApi.getOutgoingFollowRequests("eq.$uid", "eq.$targetUserId")
+        if (!response.isSuccessful) return@guardConfigured Result.failure(IllegalStateException(response.parseError()))
+        Result.success(!response.body().isNullOrEmpty())
     }
 
     suspend fun fetchIncomingMessageRequests(): Result<List<MessageRequestDto>> = guardConfigured {
