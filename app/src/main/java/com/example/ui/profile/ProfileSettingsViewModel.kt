@@ -68,6 +68,7 @@ data class ProfileSettingsUiState(
     val messagePrivacy: String = "everyone",
     val isFollowing: Boolean = false,
     val isFollowActionPending: Boolean = false,
+    val isFollowRequestPending: Boolean = false,
     val postsCount: Int? = null,
     val followersCount: Int? = null,
     val followingCount: Int? = null,
@@ -462,6 +463,7 @@ class ProfileSettingsViewModel(
             val loadedExperiences = experiencesResult.getOrDefault(cachedSections?.experiences ?: emptyList())
             val loadedAchievements = achievementsResult.getOrDefault(cachedSections?.achievements ?: emptyList())
             val loadedFollowing = profileCounts?.isFollowing ?: cachedSections?.isFollowing ?: false
+            val followRequestPending = !isOwnProfile && profile?.isPrivate == true && !loadedFollowing && repository.hasOutgoingFollowRequest(effectiveId).getOrDefault(false)
             val loadedPostCount = profileCounts?.postsCount ?: cachedSections?.postsCount ?: profile?.postsCount
             val loadedFollowersCount = profileCounts?.followersCount ?: cachedSections?.followersCount ?: profile?.followersCount
             val loadedFollowingCount = profileCounts?.followingCount ?: cachedSections?.followingCount ?: profile?.followingCount
@@ -499,6 +501,7 @@ class ProfileSettingsViewModel(
                     achievements = loadedAchievements,
                     // Keep the immediate Connect/Disconnect state if its save is still pending.
                     isFollowing = if (state.isFollowActionPending) state.isFollowing else loadedFollowing,
+                    isFollowRequestPending = followRequestPending,
                     postsCount = loadedPostCount,
                     followersCount = loadedFollowersCount,
                     followingCount = loadedFollowingCount,
@@ -758,6 +761,21 @@ class ProfileSettingsViewModel(
                     }
                 },
                 onFailure = { err -> _uiState.update { it.copy(statusMessage = err.message) } },
+            )
+        }
+    }
+
+    fun requestPrivateConnection(targetUserId: String) {
+        if (_uiState.value.isFollowActionPending || _uiState.value.isFollowRequestPending) return
+        _uiState.update { it.copy(isFollowActionPending = true, statusMessage = null) }
+        viewModelScope.launch {
+            repository.requestPrivateConnection(targetUserId).fold(
+                onSuccess = {
+                    _uiState.update { it.copy(isFollowActionPending = false, isFollowRequestPending = true, statusMessage = "Connection request sent. Waiting for approval.") }
+                },
+                onFailure = { error ->
+                    _uiState.update { it.copy(isFollowActionPending = false, statusMessage = error.message ?: "Could not send connection request.") }
+                },
             )
         }
     }
