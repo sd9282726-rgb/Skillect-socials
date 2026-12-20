@@ -221,7 +221,7 @@ fun NotificationsScreen(
                                         "community_join_approved" -> "Community request approved"
                                         "community_join_rejected" -> "Community request declined"
                                         "community_post" -> "New community post"
-                                        "community" -> notif.title.ifBlank { "Community update" }
+                                        "community" -> "Community update"
                                         else -> when (notif.type.lowercase()) {
                                         "follow", "new_follower" -> "New connection"
                                         "new_message" -> "New message"
@@ -229,7 +229,7 @@ fun NotificationsScreen(
                                         "post_comment" -> "New comment"
                                         "community_post", "community_update" -> "Community update"
                                         "safety" -> "Account update"
-                                        else -> notif.title.ifBlank { notif.type.replaceFirstChar { it.uppercase() } }
+                                        else -> notif.type.replaceFirstChar { it.uppercase() }
                                         }
                                     }
                                     val actorName = notif.actor?.displayName?.takeIf { it.isNotBlank() }
@@ -245,7 +245,7 @@ fun NotificationsScreen(
                                         style = MaterialTheme.typography.bodyMedium,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     )
-                                    val visibleBody = notif.body
+                                    val visibleBody = notif.message
                                     if (visibleBody.isNotBlank()) {
                                         Text(
                                             text = visibleBody,
