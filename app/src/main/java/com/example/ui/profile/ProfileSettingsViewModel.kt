@@ -230,7 +230,16 @@ class ProfileSettingsViewModel(
 
     fun clearCreatorAnalyticsForAccountChange() {
         cancelCreatorWalletRefresh()
-        _uiState.update { it.copy(creatorWallet = null, creatorWalletError = null) }
+        _uiState.update {
+            it.copy(
+                creatorWallet = null,
+                creatorWalletError = null,
+                isMonetizationAdmin = false,
+                adminCreatorPayouts = emptyList(),
+                isLoadingAdminCreatorPayouts = false,
+                adminCreatorPayoutError = null,
+            )
+        }
         creatorAnalyticsRequestGeneration.incrementAndGet()
         creatorAnalyticsJob?.cancel()
         creatorAnalyticsJob = null
