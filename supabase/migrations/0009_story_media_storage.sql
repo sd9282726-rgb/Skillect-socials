@@ -75,7 +75,11 @@ create policy "skillect_stories_owner_insert"
 on public.stories for insert to authenticated
 with check (
     author_id = (select auth.uid())
-    and private.is_profile_onboarded()
+    and exists (
+        select 1 from public.profiles p
+        where p.id = (select auth.uid())
+          and p.account_status = 'active'
+    )
     and split_part(media_url, '/', 1) = (select auth.uid())::text
 );
 
