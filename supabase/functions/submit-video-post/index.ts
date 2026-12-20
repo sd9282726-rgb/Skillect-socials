@@ -171,7 +171,12 @@ Deno.serve(async (request: Request) => {
     body: JSON.stringify({ post_id: postId }),
   });
   if (!linked.ok) {
-    return json(503, { error: "Video is being held hidden because its moderation record could not be linked. It has been flagged for moderator review." });
+    await fetch(base + "/rest/v1/posts?id=eq." + postId, {
+      method: "PATCH",
+      headers: { ...adminHeaders(service), "Content-Type": "application/json", Prefer: "return=minimal" },
+      body: JSON.stringify({ moderation_hidden: true }),
+    }).catch(() => undefined);
+    return json(503, { error: "Video could not be linked to its moderation record and has been hidden pending moderator review." });
   }
 
   return json(201, { status: "published", post_id: postId, message: "Your video is now public." });
