@@ -67,6 +67,29 @@ interface SupabaseAuthApi {
 }
 
 interface SupabasePostgrestApi {
+    @POST("rest/v1/rpc/get_my_creator_monetization_status")
+    suspend fun getMyCreatorMonetizationStatus(): Response<List<CreatorMonetizationStatusDto>>
+
+    @GET("rest/v1/creator_earning_entries")
+    suspend fun getCreatorEarningEntries(
+        @Query("select") select: String = "id,earning_source,entry_kind,amount_minor,currency,balance_status,description,created_at",
+        @Query("order") order: String = "created_at.desc",
+        @Query("limit") limit: Int = 100,
+    ): Response<List<CreatorEarningEntryDto>>
+
+    @GET("rest/v1/creator_payout_requests")
+    suspend fun getMyCreatorPayoutRequests(
+        @Query("select") select: String = "id,payout_method,amount_minor,currency,status,requested_at,processed_at",
+        @Query("order") order: String = "requested_at.desc",
+        @Query("limit") limit: Int = 100,
+    ): Response<List<CreatorPayoutRequestDto>>
+
+    @Headers("Prefer: return=representation")
+    @POST("rest/v1/creator_payout_requests")
+    suspend fun createCreatorPayoutRequest(
+        @Body request: CreateCreatorPayoutRequestDto,
+    ): Response<List<CreatorPayoutRequestDto>>
+
     @POST("rest/v1/rpc/get_skill_based_profile_suggestions")
     suspend fun getSkillBasedProfileSuggestions(
         @Body params: Map<String, @JvmSuppressWildcards Any>,
