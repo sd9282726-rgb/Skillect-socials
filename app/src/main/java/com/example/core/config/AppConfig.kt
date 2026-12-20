@@ -38,6 +38,16 @@ object AppConfig {
     // internal Supabase Edge Function endpoints.
     fun postShareUrl(postId: String): String = APPSTORE_LISTING_URL
 
+    fun externalShareText(title: String, description: String = ""): String = buildString {
+        append(title.trim().ifBlank { "Discover Skillect" })
+        if (description.isNotBlank()) {
+            append("\\n\\n")
+            append(description.trim())
+        }
+        append("\\n\\nGet Skillect on Amazon Appstore: ")
+        append(APPSTORE_LISTING_URL)
+    }
+
     const val MAX_POST_LENGTH = 5000
     const val MAX_COMMENT_LENGTH = 1500
     const val MAX_MESSAGE_LENGTH = 2000
