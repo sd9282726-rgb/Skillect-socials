@@ -135,10 +135,8 @@ fun CreatorWalletScreen(
                         supportingText = { Text("Enter paise for INR payouts (for example 50000 = ₹500).") },
                         singleLine = true,
                     )
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OutlinedButton(onClick = { method = "india_manual_upi" }) { Text(if (method == "india_manual_upi") "✓ India UPI" else "India UPI") }
-                        OutlinedButton(onClick = { method = "international_manual_payoneer" }) { Text(if (method == "international_manual_payoneer") "✓ Payoneer" else "Payoneer") }
-                    }
+                    Text("Payout method: India UPI", fontWeight = FontWeight.SemiBold)
+                    Text("International payouts are not available yet.", style = MaterialTheme.typography.bodySmall)
                     Text("Your payout request reserves the amount while it is reviewed. A failed request releases the reservation.", style = MaterialTheme.typography.bodySmall)
                 }
             },
