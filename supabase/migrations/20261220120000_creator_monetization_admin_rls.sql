@@ -20,8 +20,11 @@ create policy "Creators read own or admins read payout requests"
         or exists (
             select 1 from public.profiles p
              where p.id = (select auth.uid())
-               and p.role = 'admin'
-               and p.account_status = 'active'
+               and coalesce(auth.jwt() -> 'app_metadata' ->> 'role', '') = 'admin'
+               and not exists (
+                   select 1 from public.account_enforcements enforcement
+                    where enforcement.user_id = (select auth.uid())
+               )
         )
     );
 
@@ -32,16 +35,22 @@ create policy "Admins update payout requests"
         exists (
             select 1 from public.profiles p
              where p.id = (select auth.uid())
-               and p.role = 'admin'
-               and p.account_status = 'active'
+               and coalesce(auth.jwt() -> 'app_metadata' ->> 'role', '') = 'admin'
+               and not exists (
+                   select 1 from public.account_enforcements enforcement
+                    where enforcement.user_id = (select auth.uid())
+               )
         )
     )
     with check (
         exists (
             select 1 from public.profiles p
              where p.id = (select auth.uid())
-               and p.role = 'admin'
-               and p.account_status = 'active'
+               and coalesce(auth.jwt() -> 'app_metadata' ->> 'role', '') = 'admin'
+               and not exists (
+                   select 1 from public.account_enforcements enforcement
+                    where enforcement.user_id = (select auth.uid())
+               )
         )
     );
 
@@ -52,16 +61,22 @@ create policy "Admins manage monetization verifications"
         exists (
             select 1 from public.profiles p
              where p.id = (select auth.uid())
-               and p.role = 'admin'
-               and p.account_status = 'active'
+               and coalesce(auth.jwt() -> 'app_metadata' ->> 'role', '') = 'admin'
+               and not exists (
+                   select 1 from public.account_enforcements enforcement
+                    where enforcement.user_id = (select auth.uid())
+               )
         )
     )
     with check (
         exists (
             select 1 from public.profiles p
              where p.id = (select auth.uid())
-               and p.role = 'admin'
-               and p.account_status = 'active'
+               and coalesce(auth.jwt() -> 'app_metadata' ->> 'role', '') = 'admin'
+               and not exists (
+                   select 1 from public.account_enforcements enforcement
+                    where enforcement.user_id = (select auth.uid())
+               )
         )
     );
 
