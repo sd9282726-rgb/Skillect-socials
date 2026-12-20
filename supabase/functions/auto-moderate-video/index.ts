@@ -1,3 +1,4 @@
+import { parseModerationDecision } from "./decision.ts";
 const cors={"Access-Control-Allow-Origin":"*","Access-Control-Allow-Headers":"authorization, apikey, content-type, x-client-info","Access-Control-Allow-Methods":"POST, OPTIONS"};
 const json=(status:number,body:Record<string,unknown>)=>new Response(JSON.stringify(body),{status,headers:{...cors,"Content-Type":"application/json","Cache-Control":"no-store"}});
 const h=(key:string)=>({apikey:key,Authorization:"Bearer "+key});
@@ -30,12 +31,12 @@ Deno.serve(async(req:Request)=>{
   const prompt="Review the entire video visually and audio where available for Skillect, a 16+ social platform. Reject explicit nudity, pornography, sexual acts, fetish content, sexualized minors, grooming or exploitation; graphic violence or gore; promotion/instructions for self-harm; dangerous challenges; hate/extremist propaganda; clearly harmful illegal activity. Do not reject ordinary swimwear, sports, health education or everyday non-sexual content solely for visible skin. If ambiguous, uncertain, age-ambiguous in a sexualized context, or not fully inspectable, choose unsafe so the content is hidden. Return ONLY JSON with decision safe|unsafe, reason (short string), categories (string array). Never say safe when uncertain.";
   const analysis=await fetch("https://generativelanguage.googleapis.com/v1beta/interactions",{method:"POST",headers:{"x-goog-api-key":key,"Content-Type":"application/json"},body:JSON.stringify({model:"gemini-helium",input:[{type:"video",uri,mime_type:mime},{type:"text",text:prompt}]})});
   const result=await analysis.json().catch(()=>({}));if(!analysis.ok)throw new Error("Video analysis failed");
-  const raw=outputText(result),match=raw.match(/\{[\s\S]*\}/);if(!match)throw new Error("No moderation decision returned");
-  const d=JSON.parse(match[0]),reason=String(d.reason||"Automatic moderation decision").slice(0,450);
+  const raw=outputText(result),d=parseModerationDecision(raw);if(!d)throw new Error("No valid moderation decision returned");
+  const reason=d.reason;
   if(d.decision==="safe"){
    const a=await fetch(base+"/rest/v1/media_assets?id=eq."+encodeURIComponent(asset),{method:"PATCH",headers:{...headers,"Content-Type":"application/json"},body:JSON.stringify({status:"approved",provider:"gemini-video-auto",reviewed_at:new Date().toISOString(),decision_reason:"Gemini automatic review: "+reason})});if(!a.ok)throw new Error("Could not save approval");const p=await fetch(base+"/rest/v1/posts?id=eq."+encodeURIComponent(post),{method:"PATCH",headers:{...headers,"Content-Type":"application/json"},body:JSON.stringify({moderation_hidden:false})});if(!p.ok)throw new Error("Could not publish approved video");return json(200,{status:"approved"});
   }
-  if(d.decision==="unsafe"||d.decision==="review"){
+  if(d.decision==="unsafe"){
    const p=await fetch(base+"/rest/v1/posts?id=eq."+encodeURIComponent(post),{method:"PATCH",headers:{...headers,"Content-Type":"application/json"},body:JSON.stringify({moderation_hidden:true})});if(!p.ok)throw new Error("Could not hide unsafe video");
    const a=await fetch(base+"/rest/v1/media_assets?id=eq."+encodeURIComponent(asset),{method:"PATCH",headers:{...headers,"Content-Type":"application/json"},body:JSON.stringify({status:"rejected",provider:"gemini-video-auto",reviewed_at:new Date().toISOString(),decision_reason:"Gemini automatic review: "+reason})});if(!a.ok)throw new Error("Could not save rejection");return json(200,{status:"rejected"});
   }
