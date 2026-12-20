@@ -1,7 +1,7 @@
 begin;
 
 create extension if not exists pgtap with schema extensions;
-select plan(37);
+select plan(38);
 
 select has_table('public', 'creator_monetization_verifications', 'creator verification table exists');
 select has_table('public', 'creator_earning_entries', 'creator earning ledger exists');
