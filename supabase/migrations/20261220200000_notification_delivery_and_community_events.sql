@@ -103,13 +103,14 @@ BEGIN
   IF TG_OP = 'INSERT' THEN
     UPDATE public.posts SET likes_count = likes_count + 1
     WHERE id = NEW.post_id RETURNING author_id INTO v_author_id;
-    IF v_author_id IS NOT NULL AND v_author_id <> NEW.user_id THEN
+    IF v_author_id IS NOT NULL AND v_author_id <> NEW.user_id
+       AND NOT public.is_blocked_between(v_author_id, NEW.user_id) THEN
       INSERT INTO public.notifications
         (recipient_id, actor_id, type, entity_id, entity_type, title, body, event_key)
       VALUES
         (v_author_id, NEW.user_id, 'like', NEW.post_id, 'post',
          'New like on your post', 'Someone liked your Skillect post.',
-         'post_like:' || NEW.post_id::text || ':' || NEW.user_id::text)
+         'post_like:' || NEW.post_id::text || ':' || NEW.user_id::text || ':' || txid_current()::text)
       ON CONFLICT (event_key) WHERE event_key IS NOT NULL DO NOTHING;
     END IF;
     RETURN NEW;
@@ -137,7 +138,8 @@ BEGIN
   IF TG_OP = 'INSERT' THEN
     UPDATE public.posts SET comments_count = comments_count + 1
     WHERE id = NEW.post_id RETURNING author_id INTO v_post_author;
-    IF v_post_author IS NOT NULL AND v_post_author <> NEW.author_id THEN
+    IF v_post_author IS NOT NULL AND v_post_author <> NEW.author_id
+       AND NOT public.is_blocked_between(v_post_author, NEW.author_id) THEN
       v_type := CASE WHEN NEW.parent_comment_id IS NOT NULL THEN 'reply' ELSE 'comment' END;
       v_title := CASE WHEN NEW.parent_comment_id IS NOT NULL THEN 'New reply on your post' ELSE 'New comment on your post' END;
       INSERT INTO public.notifications
@@ -174,7 +176,7 @@ BEGIN
       VALUES
         (NEW.following_id, NEW.follower_id, 'follow', NEW.follower_id, 'profile',
          'New connection', 'Started following your Skillect profile.',
-         'new_follow:' || NEW.follower_id::text || ':' || NEW.following_id::text)
+         'new_follow:' || NEW.follower_id::text || ':' || NEW.following_id::text || ':' || txid_current()::text)
       ON CONFLICT (event_key) WHERE event_key IS NOT NULL DO NOTHING;
     END IF;
     RETURN NEW;
@@ -263,7 +265,7 @@ BEGIN
     (recipient_id, actor_id, type, entity_id, entity_type, title, body, event_key)
   SELECT recipients.user_id, NEW.user_id, 'community', NEW.community_id, 'community',
          'Community join request', 'A member requested to join ' || COALESCE(v_name, 'your community') || '.',
-         'community_join_request:' || NEW.community_id::text || ':' || NEW.user_id::text || ':' || recipients.user_id::text
+         'community_join_request:' || NEW.community_id::text || ':' || NEW.user_id::text || ':' || recipients.user_id::text || ':' || NEW.joined_at::text
   FROM (
     SELECT c.creator_id AS user_id
     FROM public.communities c WHERE c.id = NEW.community_id
@@ -275,6 +277,7 @@ BEGIN
       AND cm.role IN ('owner', 'moderator')
   ) recipients
   WHERE recipients.user_id <> NEW.user_id
+    AND NOT public.is_blocked_between(recipients.user_id, NEW.user_id)
   ON CONFLICT (event_key) WHERE event_key IS NOT NULL DO NOTHING;
   RETURN NEW;
 END;
