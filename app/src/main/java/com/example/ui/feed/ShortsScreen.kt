@@ -318,15 +318,10 @@ fun ShortsScreen(
                                 type = "text/plain"
                                 putExtra(
                                     Intent.EXTRA_TEXT,
-                                    buildString {
-                                        append("Watch this on Skillect")
-                                        append("\n")
-                                        append(AppConfig.postShareUrl(videoPost.id))
-                                        if (videoPost.content.isNotBlank()) {
-                                            append("\n\n")
-                                            append(videoPost.content)
-                                        }
-                                    },
+                                    AppConfig.externalShareText(
+                                        title = "Watch this Short on Skillect",
+                                        description = videoPost.content,
+                                    ),
                                 )
                             }
                             context.startActivity(Intent.createChooser(shareIntent, "Share Short"))
