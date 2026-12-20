@@ -433,11 +433,13 @@ fun ProfileScreen(
                                     modifier = Modifier.testTag("profile_message_button"),
                                 )
                                 SkillectPrimaryButton(
-                                    text = if (uiState.isFollowActionPending) "Updating..." else if (uiState.isFollowing) "Disconnect" else "Connect",
+                                    text = if (uiState.isFollowActionPending) "Updating..." else if (uiState.isFollowing) "Disconnect" else if (profile?.isPrivate == true && uiState.isFollowRequestPending) "Pending" else "Connect",
                                     enabled = !uiState.isFollowActionPending,
                                     onClick = {
                                         if (effectiveCurrentUserId.isBlank()) {
                                             onRequireAuth(false, "Sign in to connect with creators and build your network.")
+                                        } else if (profile.isPrivate && !uiState.isFollowing) {
+                                            viewModel.requestPrivateConnection(profile.id)
                                         } else {
                                             viewModel.toggleFollow(profile.id)
                                         }
