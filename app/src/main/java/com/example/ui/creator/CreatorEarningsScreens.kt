@@ -77,9 +77,6 @@ fun CreatorWalletScreen(
     var amountText by remember { mutableStateOf("") }
     var method by remember { mutableStateOf("india_manual_upi") }
 
-    var confirmingPaidRequestId by remember { mutableStateOf<String?>(null) }
-    var paymentReference by remember { mutableStateOf("") }
-
     LazyColumn(
         modifier = modifier.fillMaxSize(),
         contentPadding = androidx.compose.foundation.layout.PaddingValues(20.dp),
@@ -180,6 +177,9 @@ fun CreatorMonetizationAdminScreen(
     onRejectAssignment: (assignmentId: String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    var confirmingPaidRequestId by remember { mutableStateOf<String?>(null) }
+    var paymentReference by remember { mutableStateOf("") }
+
     LazyColumn(
         modifier = modifier.fillMaxSize(),
         contentPadding = androidx.compose.foundation.layout.PaddingValues(20.dp),
