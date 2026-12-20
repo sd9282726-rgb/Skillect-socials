@@ -506,6 +506,11 @@ interface SupabasePostgrestApi {
     @POST("functions/v1/moderator-media-queue")
     suspend fun getModerationMediaQueue(): Response<List<ModerationMediaDto>>
 
+    @POST("functions/v1/gemini-moderation-test")
+    suspend fun runGeminiModerationTest(
+        @Body request: Map<String, String>,
+    ): Response<ResponseBody>
+
     @POST("functions/v1/review-video-post")
     suspend fun reviewModerationMedia(@Body request: Map<String, String>): Response<ResponseBody>
 
