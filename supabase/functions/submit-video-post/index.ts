@@ -146,7 +146,7 @@ Deno.serve(async (request: Request) => {
       owner_id: userId, community_id: communityId || null, storage_path: mediaValue, public_url: mediaValue,
       status: "pending", provider: "gemini-video-auto", media_type: "video",
       mime_type: mimeByExt[extension], post_content: caption, post_id: null,
-      reviewed_at: null, decision_reason: "Published; automatic Gemini video review queued",
+      reviewed_at: null, decision_reason: "Held hidden; automatic Gemini video review queued",
     }),
   });
   const assetRows = assetResponse.ok ? await assetResponse.json() : [];
@@ -186,7 +186,7 @@ Deno.serve(async (request: Request) => {
     body: JSON.stringify({ post_id: postId }),
   });
   if (!linked.ok) {
-    return json(503, { error: "Video was published but its moderation record could not be linked. It has been flagged for moderator review." });
+    return json(503, { error: "Video is being held hidden because its moderation record could not be linked. It has been flagged for moderator review." });
   }
 
   EdgeRuntime.waitUntil(fetch(base + "/functions/v1/auto-moderate-video", {
@@ -195,7 +195,7 @@ Deno.serve(async (request: Request) => {
   }).then(async (response) => {
     if (!response.ok) console.error("automatic_video_moderation_failed", { http_status: response.status, post_id: postId });
   }).catch((error) => console.error("automatic_video_moderation_failed", { error_name: error instanceof Error ? error.name : "UnknownError", post_id: postId })));
-  return json(201, { status: "published", post_id: postId, message: "Your video is published. Automatic safety review is running in the background." });
+  return json(202, { status: "pending_review", post_id: postId, message: "Your video was uploaded and is being checked. It will appear after it passes safety review or a moderator approves it." });
 
 });
 
