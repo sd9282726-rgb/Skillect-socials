@@ -11,6 +11,18 @@ create table if not exists public.user_preferences (
   updated_at timestamptz not null default now()
 );
 
+alter table public.user_preferences enable row level security;
+revoke all on public.user_preferences from anon;
+grant select, insert, update on public.user_preferences to authenticated;
+
+drop policy if exists user_preferences_owner on public.user_preferences;
+create policy user_preferences_owner
+on public.user_preferences
+for all
+to authenticated
+using (user_id = (select auth.uid()))
+with check (user_id = (select auth.uid()));
+
 -- Expand DM privacy beyond allow_message_requests boolean.
 -- Values: everyone | following | nobody
 
