@@ -322,17 +322,41 @@ Deno.serve(async (request: Request) => {
         if (others.length) {
           // Verify block, age and minor-network rules concurrently. These checks
           // remain mandatory, but serial REST calls were adding seconds to every send.
-          const [blocks, profiles] = await Promise.all([
+          const [blocks, profiles, preferences] = await Promise.all([
             rest(base, service, "blocks?select=id&or=(" + others.map((other: string) => "and(blocker_id.eq." + userId + ",blocked_id.eq." + other + "),and(blocker_id.eq." + other + ",blocked_id.eq." + userId + ")").join(",") + ")&limit=1"),
             rest(base, service, "profiles?select=id,date_of_birth&id=in.(" + others.join(",") + ")"),
+            rest(base, service, "user_preferences?select=user_id,message_privacy,allow_message_requests&user_id=in.(" + others.join(",") + ")"),
           ]);
           if (Array.isArray(blocks) && blocks.length) return json(403, { error: "Messaging is unavailable because one account has blocked the other" });
           if (!Array.isArray(profiles) || profiles.length !== others.length) return json(503, { error: "Could not verify messaging safety settings" });
-          const minorChecks = await Promise.all(profiles.filter((p: any) => is16To17(p.date_of_birth)).map((p: any) =>
-            rest(base, service, "follows?select=id&follower_id=eq." + p.id + "&following_id=eq." + userId + "&limit=1")
-          ));
-          if (minorChecks.some((follows: any) => !Array.isArray(follows) || !follows.length)) {
-            return json(403, { error: "This 16–17 account only accepts messages from people it follows" });
+          const privacyByUser = new Map((Array.isArray(preferences) ? preferences : []).map((p: any) => [p.user_id, p]));
+          for (const otherId of others) {
+            const pref = privacyByUser.get(otherId) || {};
+            const privacy = String(pref.message_privacy || (pref.allow_message_requests === false ? "nobody" : "everyone"));
+            if (privacy === "nobody" || pref.allow_message_requests === false) {
+              return json(403, { error: "This person is not accepting messages" });
+            }
+            if (privacy === "mutual_connections" || privacy === "following") {
+              const [recipientFollowsSender, senderFollowsRecipient] = await Promise.all([
+                rest(base, service, "follows?select=id&follower_id=eq." + otherId + "&following_id=eq." + userId + "&limit=1"),
+                rest(base, service, "follows?select=id&follower_id=eq." + userId + "&following_id=eq." + otherId + "&limit=1"),
+              ]);
+              if (!Array.isArray(recipientFollowsSender) || !recipientFollowsSender.length ||
+                  !Array.isArray(senderFollowsRecipient) || !senderFollowsRecipient.length) {
+                return json(403, { error: "This person only accepts messages from mutual connections" });
+              }
+            }
+            const recipientProfile = profiles.find((p: any) => p.id === otherId);
+            if (recipientProfile && is16To17(recipientProfile.date_of_birth)) {
+              const [recipientFollowsSender, senderFollowsRecipient] = await Promise.all([
+                rest(base, service, "follows?select=id&follower_id=eq." + otherId + "&following_id=eq." + userId + "&limit=1"),
+                rest(base, service, "follows?select=id&follower_id=eq." + userId + "&following_id=eq." + otherId + "&limit=1"),
+              ]);
+              if (!Array.isArray(recipientFollowsSender) || !recipientFollowsSender.length ||
+                  !Array.isArray(senderFollowsRecipient) || !senderFollowsRecipient.length) {
+                return json(403, { error: "This 16–17 account only accepts messages from mutual connections" });
+              }
+            }
           }
         }
       } catch (error) {
