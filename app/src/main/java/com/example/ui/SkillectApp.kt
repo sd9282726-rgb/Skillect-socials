@@ -122,6 +122,7 @@ fun SkillectApp(
     container: AppContainer,
     deepLinkType: String? = null,
     deepLinkEntityId: String? = null,
+    deepLinkEntityType: String? = null,
     onNotificationDeepLinkConsumed: () -> Unit = {},
     authDeepLinkUri: String? = null,
     onAuthDeepLinkConsumed: () -> Unit = {},
@@ -235,7 +236,7 @@ fun SkillectApp(
         }
     }
 
-    LaunchedEffect(deepLinkType, deepLinkEntityId, authState.isAuthenticated, authState.isRestoringSession) {
+    LaunchedEffect(deepLinkType, deepLinkEntityId, deepLinkEntityType, authState.isAuthenticated, authState.isRestoringSession) {
         if (!authState.isRestoringSession && deepLinkType != null) {
             if (deepLinkType == "post" && !deepLinkEntityId.isNullOrBlank()) {
                 feedVm.openSharedPost(deepLinkEntityId)
@@ -244,10 +245,14 @@ fun SkillectApp(
             } else if (!authState.isAuthenticated) {
                 authVm.openAuthPrompt(AuthMode.SIGN_IN, "Sign in to view notifications and private messages.")
             } else {
-                if (deepLinkType == "message" && !deepLinkEntityId.isNullOrBlank()) {
-                    navController.navigate(SkillectRoute.ChatDetail(deepLinkEntityId))
-                } else {
-                    navController.navigate(SkillectRoute.Notifications)
+                when {
+                    (deepLinkEntityType == "community" || deepLinkType == "community") && !deepLinkEntityId.isNullOrBlank() ->
+                        navController.navigate(SkillectRoute.CommunityDetail(deepLinkEntityId))
+                    (deepLinkEntityType == "conversation" || deepLinkType == "message") && !deepLinkEntityId.isNullOrBlank() ->
+                        navController.navigate(SkillectRoute.ChatDetail(deepLinkEntityId))
+                    (deepLinkEntityType == "profile" || deepLinkType == "profile") && !deepLinkEntityId.isNullOrBlank() ->
+                        navController.navigate(SkillectRoute.Profile(deepLinkEntityId))
+                    else -> navController.navigate(SkillectRoute.Notifications)
                 }
                 onNotificationDeepLinkConsumed()
             }
@@ -591,6 +596,12 @@ fun SkillectApp(
                                     viewModel = msgVm,
                                     onBack = { navController.popBackStack() },
                                     onOpenProfile = { uid -> navController.navigate(SkillectRoute.Profile(uid)) },
+                                    onOpenPost = { postId ->
+                                        feedVm.openSharedPost(postId)
+                                        navController.navigate(SkillectRoute.Feed) { launchSingleTop = true }
+                                    },
+                                    onOpenCommunity = { communityId -> navController.navigate(SkillectRoute.CommunityDetail(communityId)) },
+                                    onOpenConversation = { conversationId -> navController.navigate(SkillectRoute.ChatDetail(conversationId)) },
                                     onRequireAuth = requireAuth,
                                 )
                             }
