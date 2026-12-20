@@ -6,8 +6,8 @@
 --   3) Deploy send-push from this branch.
 -- Notifications remain durable in public.notifications if FCM is unavailable.
 
-CREATE SCHEMA IF NOT EXISTS net;
-CREATE EXTENSION IF NOT EXISTS pg_net WITH SCHEMA net;
+CREATE SCHEMA IF NOT EXISTS extensions;
+CREATE EXTENSION IF NOT EXISTS pg_net WITH SCHEMA extensions;
 CREATE SCHEMA IF NOT EXISTS vault;
 CREATE EXTENSION IF NOT EXISTS supabase_vault WITH SCHEMA vault;
 
