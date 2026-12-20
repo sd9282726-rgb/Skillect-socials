@@ -24,3 +24,12 @@ Deno.test("bounds the reason text", () => {
   const result = parseModerationDecision(JSON.stringify({ decision: "safe", reason: "x".repeat(900) }));
   if (result?.reason.length !== 450) throw new Error("Reason must be limited to 450 characters");
 });
+Deno.test("keeps a video hidden when its caption needs human review", () => {
+  if (canPublishAutomatically("safe", true)) throw new Error("Caption review must block automatic publication");
+});
+
+Deno.test("publishes only safe videos with approved captions", () => {
+  if (!canPublishAutomatically("safe", false)) throw new Error("Safe video with approved caption should publish");
+  if (canPublishAutomatically("review", false)) throw new Error("Ambiguous video must not publish");
+  if (canPublishAutomatically("unsafe", false)) throw new Error("Unsafe video must not publish");
+});
