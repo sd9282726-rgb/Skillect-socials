@@ -19,10 +19,10 @@ as $$
             and p.date_of_birth <= (current_date - interval '18 years')::date,
             false
         )
-    from (select auth.uid() as user_id) current_user
-    left join public.profiles p on p.id = current_user.user_id
-    left join public.creator_monetization_verifications v on v.creator_id = current_user.user_id
-    where current_user.user_id is not null;
+    from (select auth.uid() as user_id) viewer
+    left join public.profiles p on p.id = viewer.user_id
+    left join public.creator_monetization_verifications v on v.creator_id = viewer.user_id
+    where viewer.user_id is not null;
 $$;
 
 revoke all on function public.get_my_creator_monetization_status() from public, anon;
