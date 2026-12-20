@@ -470,10 +470,9 @@ interface SupabasePostgrestApi {
         @Query("limit") limit: Int = 1,
     ): Response<List<Map<String, String>>>
 
-    @PATCH("rest/v1/user_preferences")
+    @POST("rest/v1/rpc/upsert_my_message_privacy")
     suspend fun updateMyMessagePrivacy(
-        @Query("user_id") userIdEq: String,
-        @Body updates: Map<String, @JvmSuppressWildcards Any>,
+        @Body params: Map<String, String>,
     ): Response<ResponseBody>
 
     @POST("rest/v1/rpc/request_private_connection")
