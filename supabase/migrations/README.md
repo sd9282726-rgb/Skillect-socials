@@ -147,7 +147,7 @@ The following production functions were deployed from the matching source files 
 
 - Security Advisor still reports leaked-password protection disabled. Supabase documents this as a Pro-plan-and-above Auth setting; if this project is on Free, the setting cannot be enabled without upgrading. On an eligible plan, enable it under Authentication → Sign In / Providers → Email. See https://supabase.com/docs/guides/auth/password-security.
 - Two signed-in SECURITY DEFINER RPCs remain flagged: `reject_follow_request` and `resolve_moderation_appeal`. They retain authenticated access for their respective signed-in workflows and perform authorization checks in their function bodies. Do not revoke authenticated execution or convert them to SECURITY INVOKER without a reviewed replacement.
-- Android lint, unit tests, Gradle compilation, and device tests have not been run for the current branch head. Do not treat source inspection or successful Edge Function deployment as Android build verification.
+- GitHub Actions Android lint and unit tests passed for branch head `e2dbcc63818b74d19157d3e25928eb240685a495` on 2026-12-20. The signed-release job was skipped. No release APK was produced and no device tests were run.
 
 
 ## Stage B production deployment (2026-12-19)
@@ -177,9 +177,9 @@ The following production functions were deployed from the matching source files 
 
 ## Automatic video moderation (Stage B branch work)
 
-- Video uploads are published immediately, then sent to the Supabase Edge Function `auto-moderate-video` for asynchronous review using Google's Gemini video understanding API. Sightengine is not called by the upload flow.
+- New video posts are created hidden and remain hidden while the Supabase Edge Function `auto-moderate-video` performs asynchronous review using Google's Gemini video understanding API. Sightengine is not called by the upload flow.
 - The moderation function downloads the private B2 object through its short-lived signed URL, submits it to Gemini's Files API, waits for processing, then requests a structured safety decision.
-- Safe decisions record `approved` on the media asset. Unsafe or ambiguous decisions hide the post and record `rejected`. Provider/configuration failures hide the post and record `quarantined`; they are never treated as safe. No automatic retry worker is included yet.
+- Safe decisions record `approved` on the media asset before the post is made visible. Unsafe decisions keep the post hidden and record `rejected`. Ambiguous decisions and provider/configuration failures keep the post hidden and record `quarantined`; they are never treated as safe. No automatic retry worker is included yet.
 - Configure `GEMINI_API_KEY` as a Supabase Edge Function secret before deployment. Do not put it in the Android app or commit a real key.
 - Gemini moderation is probabilistic and cannot guarantee detection of every violation. The implementation needs adversarial testing, policy tuning, retry/monitoring, and a verified end-to-end test before release.
 - These function changes are committed to the Stage B branch only. They have not been deployed to Supabase production. No live moderation behaviour has changed.
@@ -192,8 +192,8 @@ The following production functions were deployed from the matching source files 
 - Migration `20261220170000_creator_monetization_self_status.sql` exposes only the signed-in creator's own verification status and 18+ eligibility boolean. It does not reveal verification method, verifier identity, or identity documents.
 - Migration `20261220180000_admin_creator_payout_queue_rpc.sql` exposes the payout review queue only through an RPC that checks `profiles.role = 'admin'` and `account_status = 'active'`. It returns operational payout fields only and never exposes payment credentials.
 - The moderation hub now loads that queue independently from moderator permissions. Approve, processing, and paid transitions call the existing active-admin-only transition RPC; recording `paid` requires a transaction reference after an out-of-band transfer has succeeded. The Android payout form currently offers INR/UPI only while international currency policy remains undecided.
-- Creators can read only their own ledger entries and payout requests, and can submit only a fresh payout request. The database independently checks profile DOB, trusted 18+ verification, and available balance. Manual payout routes are UPI for INR and Payoneer for non-INR currencies; no payment credentials or secrets are stored.
+- Creators can read only their own ledger entries and payout requests, and can submit only a fresh payout request. The database independently checks profile DOB, trusted 18+ verification, and available balance. The current Android payout UI offers India UPI in INR only. The backend schema reserves an international Payoneer route with an explicit non-INR currency, but it is not exposed in the UI while international currency and payout policy remain undecided. No payment credentials or secrets are stored.
 - Platform reward rates, qualification criteria, and budgets have not been approved. No automatic reward calculation or payment-provider integration is included.
 - The Android creator analytics tab now loads the signed-in creator's eligibility, ledger history, payout requests, and submits payout requests through the authenticated repository. The server-side trigger remains the final authority for adult verification and available balance.
 - The creator wallet groups balances by currency and shows available balance, pending payout reservations, lifetime rewards, earning history, and payout history. The admin payout queue is exposed only after the database confirms active-admin access; status actions follow the database's allowed transition graph.
-- These migrations and app changes are committed to the Stage B branch only. They have **not** been applied to Supabase production. Android compilation, database migration tests, and end-to-end payout testing remain outstanding. No APK has been built.
+- These creator-monetization migrations and app changes are committed to the Stage B branch only. They have **not** been applied to Supabase production. Android lint and unit tests passed in GitHub Actions; database migration tests, end-to-end payout testing, and device testing remain outstanding. No release APK has been built.
