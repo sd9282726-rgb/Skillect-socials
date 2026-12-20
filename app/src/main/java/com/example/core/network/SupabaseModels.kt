@@ -659,6 +659,18 @@ data class CreatorPayoutRequestDto(
 )
 
 @JsonClass(generateAdapter = true)
+data class AdminCreatorPayoutRequestDto(
+    val id: String,
+    @Json(name = "creator_id") val creatorId: String,
+    @Json(name = "payout_method") val payoutMethod: String,
+    @Json(name = "amount_minor") val amountMinor: Long,
+    val currency: String,
+    val status: String,
+    @Json(name = "requested_at") val requestedAt: String = "",
+    @Json(name = "processed_at") val processedAt: String? = null,
+)
+
+@JsonClass(generateAdapter = true)
 data class CreateCreatorPayoutRequestDto(
     @Json(name = "creator_id") val creatorId: String,
     @Json(name = "payout_method") val payoutMethod: String,
