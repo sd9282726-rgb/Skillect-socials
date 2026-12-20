@@ -206,7 +206,7 @@ fun CreatorMonetizationAdminScreen(
             title = { Text("Confirm manual transfer") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Only continue after the transfer has succeeded in your UPI or Payoneer account. This records the payment; it does not send money.")
+                    Text("Only continue after the transfer has succeeded in your UPI app. This records the payment; it does not send money.")
                     OutlinedTextField(
                         value = paymentReference,
                         onValueChange = { paymentReference = it.take(200) },
