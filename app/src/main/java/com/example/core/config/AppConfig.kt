@@ -41,10 +41,13 @@ object AppConfig {
     fun externalShareText(title: String, description: String = ""): String = buildString {
         append(title.trim().ifBlank { "Discover Skillect" })
         if (description.isNotBlank()) {
-            append("\\n\\n")
+            append(10.toChar())
+            append(10.toChar())
             append(description.trim())
         }
-        append("\\n\\nGet Skillect on Amazon Appstore: ")
+        append(10.toChar())
+        append(10.toChar())
+        append("Get Skillect on Amazon Appstore: ")
         append(APPSTORE_LISTING_URL)
     }
 
