@@ -5,9 +5,11 @@ on:
     branches:
       - design/skillect-orange-studio-ui
       - feature/stage-a-content-view-tracking
+      - feature/stage-b-profile-creator-analytics
   pull_request:
     branches:
       - design/skillect-orange-studio-ui
+      - feature/stage-a-content-view-tracking
   workflow_dispatch:
 
 permissions:
