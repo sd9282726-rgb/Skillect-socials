@@ -193,14 +193,19 @@ tasks.configureEach {
       }
       val supabaseUrl = config.getProperty("SUPABASE_URL").orEmpty()
       val supabaseKey = config.getProperty("SUPABASE_ANON_KEY").orEmpty()
-      val admobAppId = config.getProperty("ADMOB_APP_ID", "ca-app-pub-9242121456218968~2628220532").trim()
-      val admobNativeUnitId = config.getProperty("ADMOB_NATIVE_AD_UNIT_ID", "ca-app-pub-9242121456218968/2945107277").trim()
-      val admobTestMode = config.getProperty("ADMOB_TEST_MODE", "true").toBoolean()
-      check(!admobTestMode &&
-        admobAppId != "ca-app-pub-3940256099942544~3347511713" &&
-        admobNativeUnitId != "ca-app-pub-3940256099942544/2247696110"
+      val admobAppId = config.getProperty("ADMOB_APP_ID", "").trim()
+      val admobNativeUnitId = config.getProperty("ADMOB_NATIVE_AD_UNIT_ID", "").trim()
+      val admobTestMode = config.getProperty("ADMOB_TEST_MODE", "").trim()
+      val validAdMobAppId = Regex("^ca-app-pub-[0-9]{16}~[0-9]{10}$").matches(admobAppId)
+      val validNativeAdUnitId = Regex("^ca-app-pub-[0-9]{16}/[0-9]{10}$").matches(admobNativeUnitId)
+      check(
+        admobTestMode.equals("false", ignoreCase = true) &&
+          validAdMobAppId &&
+          validNativeAdUnitId &&
+          admobAppId != "ca-app-pub-3940256099942544~3347511713" &&
+          admobNativeUnitId != "ca-app-pub-3940256099942544/2247696110"
       ) {
-        "Release build requires your real AdMob App ID and native ad unit ID, with ADMOB_TEST_MODE=false."
+        "Release build requires valid production AdMob App and native ad unit IDs, and ADMOB_TEST_MODE=false."
       }
       check(
         supabaseUrl.startsWith("https://") &&
