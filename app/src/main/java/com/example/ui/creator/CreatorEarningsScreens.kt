@@ -77,6 +77,9 @@ fun CreatorWalletScreen(
     var amountText by remember { mutableStateOf("") }
     var method by remember { mutableStateOf("india_manual_upi") }
 
+    var confirmingPaidRequestId by remember { mutableStateOf<String?>(null) }
+    var paymentReference by remember { mutableStateOf("") }
+
     LazyColumn(
         modifier = modifier.fillMaxSize(),
         contentPadding = androidx.compose.foundation.layout.PaddingValues(20.dp),
@@ -172,7 +175,7 @@ fun CreatorWalletScreen(
 fun CreatorMonetizationAdminScreen(
     payouts: List<CreatorPayoutRow>,
     assignments: List<CreatorAssignmentRow>,
-    onAdvancePayout: (requestId: String, nextStatus: String) -> Unit,
+    onAdvancePayout: (requestId: String, nextStatus: String, paymentReference: String?) -> Unit,
     onApproveAssignment: (assignmentId: String) -> Unit,
     onRejectAssignment: (assignmentId: String) -> Unit,
     modifier: Modifier = Modifier,
@@ -196,9 +199,12 @@ fun CreatorMonetizationAdminScreen(
                     Text("Status: ${payout.statusLabel}", style = MaterialTheme.typography.bodySmall)
                     if (!payout.isTerminal) {
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            OutlinedButton(onClick = { onAdvancePayout(payout.id, "approved") }) { Text("Approve") }
-                            OutlinedButton(onClick = { onAdvancePayout(payout.id, "processing") }) { Text("Processing") }
-                            Button(onClick = { onAdvancePayout(payout.id, "paid") }) { Text("Confirm paid") }
+                            OutlinedButton(onClick = { onAdvancePayout(payout.id, "approved", null) }) { Text("Approve") }
+                            OutlinedButton(onClick = { onAdvancePayout(payout.id, "processing", null) }) { Text("Processing") }
+                            Button(onClick = {
+                                confirmingPaidRequestId = payout.id
+                                paymentReference = ""
+                            }) { Text("Confirm paid") }
                         }
                         Text("Confirm paid must be called only after a successful manual transfer and transaction reference are recorded.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
                     }
@@ -220,5 +226,35 @@ fun CreatorMonetizationAdminScreen(
                 }
             }
         }
+    }
+
+    confirmingPaidRequestId?.let { requestId ->
+        AlertDialog(
+            onDismissRequest = { confirmingPaidRequestId = null },
+            title = { Text("Confirm manual transfer") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Only continue after the transfer has succeeded in your UPI or Payoneer account. This records the payment; it does not send money.")
+                    OutlinedTextField(
+                        value = paymentReference,
+                        onValueChange = { paymentReference = it.take(200) },
+                        label = { Text("Transaction reference / UTR") },
+                        singleLine = true,
+                    )
+                }
+            },
+            confirmButton = {
+                Button(
+                    enabled = paymentReference.isNotBlank(),
+                    onClick = {
+                        onAdvancePayout(requestId, "paid", paymentReference.trim())
+                        confirmingPaidRequestId = null
+                    },
+                ) { Text("Record successful payout") }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmingPaidRequestId = null }) { Text("Cancel") }
+            },
+        )
     }
 }
