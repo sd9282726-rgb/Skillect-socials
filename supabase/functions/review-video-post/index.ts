@@ -1,3 +1,4 @@
+import { getSupabaseAdminKey } from "../_shared/supabase-admin-key.ts";
 import { S3Client, DeleteObjectCommand } from "npm:@aws-sdk/client-s3@3.750.0";
 
 function b2Client() {
@@ -18,7 +19,7 @@ const h = (key: string) => ({ apikey: key, Authorization: "Bearer " + key });
 Deno.serve(async (request: Request) => {
   if (request.method === "OPTIONS") return new Response("ok", { headers: cors });
   if (request.method !== "POST") return json(405, { error: "Method not allowed" });
-  const base = Deno.env.get("SUPABASE_URL"), anon = Deno.env.get("SUPABASE_ANON_KEY"), service = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
+  const base = Deno.env.get("SUPABASE_URL"), anon = Deno.env.get("SUPABASE_ANON_KEY"), service = getSupabaseAdminKey();
   if (!base || !anon || !service) return json(503, { error: "Media moderation is not configured" });
   const authorization = request.headers.get("Authorization");
   if (!authorization?.startsWith("Bearer ")) return json(401, { error: "Authentication required" });
