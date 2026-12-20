@@ -147,7 +147,7 @@ The following production functions were deployed from the matching source files 
 
 - Security Advisor still reports leaked-password protection disabled. Supabase documents this as a Pro-plan-and-above Auth setting; if this project is on Free, the setting cannot be enabled without upgrading. On an eligible plan, enable it under Authentication → Sign In / Providers → Email. See https://supabase.com/docs/guides/auth/password-security.
 - Two signed-in SECURITY DEFINER RPCs remain flagged: `reject_follow_request` and `resolve_moderation_appeal`. They retain authenticated access for their respective signed-in workflows and perform authorization checks in their function bodies. Do not revoke authenticated execution or convert them to SECURITY INVOKER without a reviewed replacement.
-- GitHub Actions Android lint and unit tests passed for branch head `3b747095e8f168e0518007f167fc9906eed80c2b` on 2026-12-20. The signed-release job was skipped. No release APK was produced and no device tests were run.
+- GitHub Actions now runs Android lint/unit tests, local Supabase migration replay plus pgTAP tests, Deno unit tests for moderation and Supabase secret-key selection, and an Android emulator launch smoke test. Results must be checked against the latest Stage B commit; cancelled runs do not count as verification. The signed-release job is intentionally skipped and no release APK is produced.
 
 
 ## Stage B production deployment (2026-12-19)
@@ -161,7 +161,7 @@ The following production functions were deployed from the matching source files 
 - Production logs show Sightengine's current account returns HTTP 400 because Video Analysis is not included in its free plan. Therefore, do not treat production frame-level video screening as reliable.
 - The Stage B branch contains a fail-closed change: new video posts start hidden, remain hidden if screening cannot start, and are only made visible after a passing callback or moderator approval. Those latest branch changes have **not** been deployed.
 - Android AdMob source integration uses GMA Next-Gen SDK 1.7.0 and UMP 4.0.0. Test app/ad IDs are defaults; release builds require real AdMob IDs and `ADMOB_TEST_MODE=false`. Ads are gated to authenticated users whose stored date of birth confirms age 18 or older, after UMP permits requests. Guests and users aged 16–17 do not receive ads.
-- Android Gradle compilation and device tests have not been run. No APK has been built.
+- Android lint and unit tests run in the Android CI workflow. An Android emulator app-launch smoke test is also configured; wait for its final result before treating device smoke testing as complete. No release APK is built.
 
 
 ## Private community join requests (Stage B branch work)
@@ -172,7 +172,7 @@ The following production functions were deployed from the matching source files 
 - Row-level security allows requesters to read their own membership row and community managers to review requests. Approval is guarded so a manager cannot change the requester, community, or role while approving.
 - Android UI and repository code now expose request, pending, approve, and decline actions. Only active members see the group-post action.
 - This migration is committed to the Stage B branch only. It has **not** been applied to Supabase production. The workflow is not usable in the live app until the migration is reviewed/applied and an Android build is tested.
-- Gradle compilation and device testing remain outstanding. No APK has been built.
+- Emulator launch testing is configured in GitHub Actions; the workflow must pass on the final branch head. No release APK has been built.
 
 
 ## Automatic video moderation (Stage B branch work)
@@ -180,9 +180,9 @@ The following production functions were deployed from the matching source files 
 - New video posts are created hidden and remain hidden while the Supabase Edge Function `auto-moderate-video` performs asynchronous review using Google's Gemini video understanding API. Sightengine is not called by the upload flow.
 - The moderation function downloads the private B2 object through its short-lived signed URL, submits it to Gemini's Files API, waits for processing, then requests a structured safety decision.
 - Safe decisions record `approved` on the media asset before the post is made visible. Unsafe decisions keep the post hidden and record `rejected`. Ambiguous decisions and provider/configuration failures keep the post hidden and record `quarantined`; they are never treated as safe. No automatic retry worker is included yet.
-- Configure `GEMINI_API_KEY` as a Supabase Edge Function secret before deployment. Do not put it in the Android app or commit a real key.
+- Configure `GEMINI_API_KEY` under the Supabase project dashboard's Edge Functions → Secrets before deployment. Do not paste it into chat, put it in the Android app, or commit it. The Stage B functions prefer the current `SUPABASE_SECRET_KEYS` default secret and retain a legacy `SUPABASE_SERVICE_ROLE_KEY` fallback during Supabase's API-key migration.
 - Gemini moderation is probabilistic and cannot guarantee detection of every violation. The implementation needs adversarial testing, policy tuning, retry/monitoring, and a verified end-to-end test before release.
-- These function changes are committed to the Stage B branch only. They have not been deployed to Supabase production. No live moderation behaviour has changed.
+- These function changes are committed to the Stage B branch only. They have not been deployed to Supabase production. No live moderation behaviour has changed. A real-video integration test still requires the Gemini key and a test video accessible through the configured B2 flow.
 
 ## Creator monetization foundation (Stage B branch only)
 
