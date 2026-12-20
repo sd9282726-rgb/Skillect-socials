@@ -252,6 +252,8 @@ fun NotificationsScreen(
                                 Spacer(modifier = Modifier.width(12.dp))
                                 Column(modifier = Modifier.weight(1f)) {
                                     val displayTitle = when (notif.entityType) {
+                                        "follow_request" -> "Connection request"
+                                        "profile" -> if (notif.type == "connection_request_accepted") "Connection request approved" else "Profile update"
                                         "community_join_request" -> "Community join request"
                                         "community_join_approved" -> "Community request approved"
                                         "community_join_rejected" -> "Community request declined"
