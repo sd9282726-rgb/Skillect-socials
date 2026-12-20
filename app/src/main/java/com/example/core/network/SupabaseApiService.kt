@@ -110,6 +110,9 @@ interface SupabasePostgrestApi {
         @Body params: Map<String, @JvmSuppressWildcards Any>,
     ): Response<List<ProfileDto>>
 
+    @POST("rest/v1/rpc/get_private_profile_preview")
+    suspend fun getPrivateProfilePreview(@Body params: Map<String, String>): Response<List<ProfileDto>>
+
     @GET("rest/v1/profiles")
     suspend fun getProfiles(
         @Query("select") select: String = "*",
