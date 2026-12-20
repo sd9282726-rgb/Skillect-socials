@@ -473,7 +473,7 @@ interface SupabasePostgrestApi {
     @PATCH("rest/v1/user_preferences")
     suspend fun updateMyMessagePrivacy(
         @Query("user_id") userIdEq: String,
-        @Body updates: Map<String, String>,
+        @Body updates: Map<String, @JvmSuppressWildcards Any>,
     ): Response<ResponseBody>
 
     @POST("rest/v1/rpc/request_private_connection")
