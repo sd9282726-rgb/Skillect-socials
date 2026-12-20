@@ -84,8 +84,7 @@ interface SupabasePostgrestApi {
         @Query("limit") limit: Int = 100,
     ): Response<List<CreatorPayoutRequestDto>>
 
-    @Headers("Prefer: return=representation")
-    @POST("rest/v1/creator_payout_requests")
+    @POST("rest/v1/rpc/request_creator_payout")
     suspend fun createCreatorPayoutRequest(
         @Body request: CreateCreatorPayoutRequestDto,
     ): Response<List<CreatorPayoutRequestDto>>
