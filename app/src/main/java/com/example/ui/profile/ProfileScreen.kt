@@ -216,6 +216,7 @@ fun ProfileScreen(
     var menuExpanded by remember { mutableStateOf(false) }
     var showNetworkSheet by remember { mutableStateOf(false) }
     var showPrivateMessageDialog by remember { mutableStateOf(false) }
+    var showAllSkillsDialog by remember { mutableStateOf(false) }
     var pendingProfileDelete by remember { mutableStateOf<Pair<String, String>?>(null) }
     var pendingPostReport by remember { mutableStateOf<PostDto?>(null) }
     var pendingPostEdit by remember { mutableStateOf<PostDto?>(null) }
@@ -551,7 +552,7 @@ fun ProfileScreen(
                         ) {
                             visibleInterests.forEach { SkillChip(label = it) }
                             if (extraInterests > 0) {
-                                SkillChip(label = "+$extraInterests more", showCheckWhenSelected = false)
+                                SkillChip(label = "+$extraInterests more", showCheckWhenSelected = false, onClick = { showAllSkillsDialog = true })
                             }
                         }
                     }
@@ -1072,6 +1073,27 @@ fun ProfileScreen(
         onRequireAuth = onRequireAuth,
         onCommentCountChanged = { postId, delta -> viewModel.adjustPostCommentCount(postId, delta) },
     )
+
+    if (showAllSkillsDialog) {
+        val allSkills = (profile?.skills.orEmpty() + profile?.interests.orEmpty()).distinct()
+        AlertDialog(
+            onDismissRequest = { showAllSkillsDialog = false },
+            title = { Text("Skills & interests") },
+            text = {
+                Column(
+                    modifier = Modifier.fillMaxWidth().heightIn(max = 420.dp).verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    allSkills.forEach { skill ->
+                        SkillChip(label = skill, showCheckWhenSelected = false)
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showAllSkillsDialog = false }) { Text("Done") }
+            },
+        )
+    }
 
     pendingPostEdit?.let { post ->
         var editedContent by remember(post.id) { mutableStateOf(post.content) }
