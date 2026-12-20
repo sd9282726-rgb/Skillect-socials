@@ -1104,6 +1104,34 @@ class SkillectRepository(
         Result.success(response.body().orEmpty())
     }
 
+    /** Calls the isolated Gemini test endpoint; the Edge Function enforces the admin JWT claim. */
+    suspend fun runGeminiModerationTest(
+        mimeType: String,
+        videoBase64: String,
+    ): Result<String> = guardConfigured {
+        val adminId = requireUserId("run the Gemini moderation test")
+            ?: return@guardConfigured Result.failure(AuthenticationRequiredException("run the Gemini moderation test"))
+        if (mimeType !in setOf("video/mp4", "video/webm", "video/quicktime") ||
+            videoBase64.isBlank() || videoBase64.length > 12_000_000
+        ) {
+            return@guardConfigured Result.failure(IllegalArgumentException("Choose a supported video file no larger than 8 MB."))
+        }
+        val response = postgrestApi.runGeminiModerationTest(
+            mapOf("mime_type" to mimeType, "video_base64" to videoBase64),
+        )
+        if (sessionStore.currentSession().userId != adminId) {
+            return@guardConfigured Result.failure(AuthenticationRequiredException("run the Gemini moderation test"))
+        }
+        if (!response.isSuccessful) {
+            return@guardConfigured Result.failure(IllegalStateException(response.parseError()))
+        }
+        val resultBody = response.body()?.string().orEmpty()
+        if (resultBody.isBlank()) {
+            return@guardConfigured Result.failure(IllegalStateException("The moderation test returned an empty response."))
+        }
+        Result.success(resultBody)
+    }
+
     /** Status changes are accepted only by the database's active-admin transition RPC. */
     suspend fun transitionAdminCreatorPayout(
         requestId: String,
