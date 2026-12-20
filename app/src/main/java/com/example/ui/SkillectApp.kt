@@ -602,6 +602,7 @@ fun SkillectApp(
                                     },
                                     onOpenCommunity = { communityId -> navController.navigate(SkillectRoute.CommunityDetail(communityId)) },
                                     onOpenConversation = { conversationId -> navController.navigate(SkillectRoute.ChatDetail(conversationId)) },
+                                    onOpenMessageRequests = { navController.navigate(SkillectRoute.Messages) { launchSingleTop = true } },
                                     onRequireAuth = requireAuth,
                                 )
                             }
