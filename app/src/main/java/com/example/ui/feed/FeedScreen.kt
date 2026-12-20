@@ -551,7 +551,7 @@ fun FeedScreen(
                                 else reportTarget = post
                             },
                         )
-                        if (showAds && index == 7) {
+                        if (showAds && index == 6) {
                             SkillectNativeAd(
                                 modifier = Modifier
                                     .fillMaxWidth()
