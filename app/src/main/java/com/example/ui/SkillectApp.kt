@@ -613,6 +613,13 @@ fun SkillectApp(
                                     currentUserId = currentUserId,
                                     uiState = profileState,
                                     viewModel = profileVm,
+                                    feedUiState = feedState,
+                                    feedViewModel = feedVm,
+                                    onSearchHashtag = { tag ->
+                                        exploreVm.updateQuery(tag)
+                                        exploreVm.refreshExplore()
+                                        navController.navigate(SkillectRoute.Explore)
+                                    },
                                     mediaUploadManager = container.mediaUploadManager,
                                     onOpenSettings = { navController.navigate(SkillectRoute.Settings) },
                                     onOpenConversation = { cid, peerName ->

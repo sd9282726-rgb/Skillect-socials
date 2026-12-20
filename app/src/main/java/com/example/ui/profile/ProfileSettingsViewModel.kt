@@ -861,6 +861,23 @@ class ProfileSettingsViewModel(
         }
     }
 
+    fun adjustPostLikeCount(postId: String, delta: Int) {
+        _uiState.update { state ->
+            state.copy(posts = state.posts.map { post ->
+                if (post.id == postId) post.copy(likesCount = (post.likesCount + delta).coerceAtLeast(0)) else post
+            })
+        }
+    }
+
+    fun reportPost(postId: String, reason: String, details: String) {
+        viewModelScope.launch {
+            repository.submitReport("post", postId, reason, details).fold(
+                onSuccess = { _uiState.update { it.copy(statusMessage = "Post reported for safety review.") } },
+                onFailure = { err -> _uiState.update { it.copy(statusMessage = err.message) } },
+            )
+        }
+    }
+
     fun reportProfile(targetUserId: String, reason: String, details: String) {
         viewModelScope.launch {
             repository.submitReport("profile", targetUserId, reason, details, targetUserId = targetUserId).fold(

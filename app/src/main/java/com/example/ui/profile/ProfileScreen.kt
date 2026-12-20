@@ -1063,6 +1063,42 @@ fun ProfileScreen(
         }
     }
 
+    CommentsBottomSheet(
+        uiState = feedUiState,
+        isGuest = currentUserId.isBlank(),
+        viewModel = feedViewModel,
+        onOpenProfile = onOpenProfile,
+        onRequireAuth = onRequireAuth,
+    )
+
+    quoteTarget?.let { target ->
+        var quoteText by remember(target.id) { mutableStateOf("") }
+        AlertDialog(
+            onDismissRequest = { quoteTarget = null },
+            title = { Text("Quote repost") },
+            text = {
+                OutlinedTextField(
+                    value = quoteText,
+                    onValueChange = { quoteText = it },
+                    label = { Text("Add your commentary") },
+                    minLines = 3,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            },
+            confirmButton = {
+                SkillectPrimaryButton(
+                    text = "Publish quote",
+                    enabled = quoteText.isNotBlank(),
+                    onClick = {
+                        feedViewModel.repost(target, quoteText.trim())
+                        quoteTarget = null
+                    },
+                )
+            },
+            dismissButton = { TextButton(onClick = { quoteTarget = null }) { Text("Cancel") } },
+        )
+    }
+
     if (showPrivateMessageDialog && profile != null) {
         var messageText by remember(profile.id) { mutableStateOf("") }
         AlertDialog(
@@ -1570,6 +1606,16 @@ fun ProfileScreen(
                 Spacer(modifier = Modifier.height(24.dp))
             }
         }
+    }
+    pendingPostReport?.let { post ->
+        ReportContentDialog(
+            title = "Report Post",
+            onDismiss = { pendingPostReport = null },
+            onSubmit = { reason, details ->
+                viewModel.reportPost(post.id, reason, details)
+                pendingPostReport = null
+            },
+        )
     }
     if (showReportDialog && profile != null) {
         ReportContentDialog(

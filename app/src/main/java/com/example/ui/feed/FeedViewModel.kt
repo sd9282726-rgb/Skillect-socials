@@ -300,7 +300,7 @@ class FeedViewModel(
         }
     }
 
-    fun toggleLike(post: PostDto) {
+    fun toggleLike(post: PostDto, onResult: (Boolean) -> Unit = {}) {
         val snapshot = _uiState.value
         if (post.id in snapshot.pendingLikePostIds) return
         val wasLiked = post.id in snapshot.likedPostIds
@@ -321,6 +321,7 @@ class FeedViewModel(
             repository.setPostLike(post.id, shouldLike).fold(
                 onSuccess = {
                     _uiState.update { it.copy(pendingLikePostIds = it.pendingLikePostIds - post.id) }
+                    onResult(true)
                 },
                 onFailure = { err ->
                     _uiState.update { state ->
@@ -335,8 +336,17 @@ class FeedViewModel(
                             snackbarMessage = err.message,
                         )
                     }
+                    onResult(false)
                 },
             )
+        }
+    }
+
+    fun setFollowStateLocally(userId: String, isFollowing: Boolean) {
+        _uiState.update { state ->
+            val updated = state.followingIds.toMutableSet()
+            if (isFollowing) updated.add(userId) else updated.remove(userId)
+            state.copy(followingIds = updated)
         }
     }
 
