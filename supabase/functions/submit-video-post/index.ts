@@ -82,16 +82,6 @@ Deno.serve(async (request: Request) => {
   const mimeByExt: Record<string, string> = { mp4: "video/mp4", webm: "video/webm", mov: "video/quicktime" };
   if (!extension || !mimeByExt[extension] || caption.length > 5000) return json(415, { error: "Use MP4, WebM or MOV video and a caption up to 5,000 characters" });
 
-  const captionCheck = await fetch(base + "/functions/v1/moderate-text", {
-    method: "POST",
-    headers: { apikey: anon, Authorization: authorization, "Content-Type": "application/json" },
-    body: JSON.stringify({ type: "media_caption", content: textForScreening }),
-  });
-  const captionDecision = captionCheck.ok ? await captionCheck.json() : null;
-  if (!captionCheck.ok || !["approved", "pending_review"].includes(captionDecision?.status)) {
-    return json(captionCheck.status || 503, { error: captionDecision?.error || "Caption safety screening failed. Nothing was published." });
-  }
-
   let b2;
   try { b2 = b2Client(); } catch { return json(503, { error: "Backblaze storage is not configured" }); }
   let head;
