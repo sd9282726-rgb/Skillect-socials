@@ -564,6 +564,7 @@ fun ModerationAdminScreen(
                             methodLabel = payout.payoutMethod.replace('_', ' '),
                             statusLabel = payout.status,
                             isTerminal = payout.status in setOf("paid", "failed", "cancelled"),
+                            upiVpa = payout.upiVpa,
                         )
                     }
                     CreatorPayoutAdminSection(
