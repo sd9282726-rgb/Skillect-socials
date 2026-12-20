@@ -47,7 +47,7 @@ create unique index if not exists creator_earning_entries_source_once_idx
 create table if not exists public.creator_payout_requests (
     id uuid primary key default gen_random_uuid(),
     creator_id uuid not null references auth.users(id) on delete restrict,
-    payout_method text not null check (payout_method in ('india_manual_upi', 'international_manual_payoneer')),
+    payout_method text not null check (payout_method = 'india_manual_upi'),
     amount_minor bigint not null check (amount_minor > 0),
     currency text not null check (currency ~ '^[A-Z]{3}$'),
     status text not null default 'requested'
@@ -58,8 +58,7 @@ create table if not exists public.creator_payout_requests (
     processed_at timestamptz,
     processed_by uuid references auth.users(id) on delete set null,
     constraint creator_payout_method_currency check (
-        (payout_method = 'india_manual_upi' and currency = 'INR')
-        or (payout_method = 'international_manual_payoneer' and currency <> 'INR')
+        payout_method = 'india_manual_upi' and currency = 'INR'
     )
 );
 
