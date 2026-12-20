@@ -12,6 +12,16 @@ create table if not exists public.stories (
         check (split_part(media_url, '/', 1) = author_id::text)
 );
 
+-- Existing projects may already have stories from migration 0002, where this
+-- moderation column did not exist. Preserve those existing stories as approved
+-- while requiring moderation for newly created stories.
+alter table public.stories
+    add column if not exists moderation_status text not null default 'approved'
+    check (moderation_status in ('pending', 'approved', 'rejected'));
+
+alter table public.stories
+    alter column moderation_status set default 'pending';
+
 create index if not exists stories_active_by_author_created
     on public.stories (author_id, created_at desc);
 
