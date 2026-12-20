@@ -263,6 +263,8 @@ fun CreatorWalletPanel(
             val credits = wallet.earnings.filter { it.balanceStatus == "available" }
                 .groupBy { it.currency }
                 .mapValues { item -> item.value.sumOf { if (it.entryKind == "credit") it.amountMinor else -it.amountMinor } }
+            val lifetimeEarned = wallet.earnings.filter { it.balanceStatus == "available" && it.entryKind == "credit" }
+                .groupBy { it.currency }.mapValues { item -> item.value.sumOf { it.amountMinor } }
             val reserved = wallet.payouts.filter { it.status == "requested" || it.status == "approved" || it.status == "processing" }
                 .groupBy { it.currency }.mapValues { item -> item.value.sumOf { it.amountMinor } }
             Card {
@@ -275,8 +277,13 @@ fun CreatorWalletPanel(
                         val available = item.value - (reserved[item.key] ?: 0L)
                         Text(item.key + " " + String.format(java.util.Locale.US, "%.2f", available / 100.0))
                     }
-                    Text("Reserved: " + (reserved.entries.joinToString { it.key + " " + it.value }.ifBlank { "None" }),
-                        style = MaterialTheme.typography.bodySmall)
+                    Text("Pending payout reservations", fontWeight = FontWeight.SemiBold)
+                    Text(reserved.entries.joinToString { it.key + " " + String.format(java.util.Locale.US, "%.2f", it.value / 100.0) }.ifBlank { "None" })
+                    Text("Lifetime rewards", fontWeight = FontWeight.SemiBold)
+                    if (lifetimeEarned.isEmpty()) Text("None yet")
+                    lifetimeEarned.forEach { item ->
+                        Text(item.key + " " + String.format(java.util.Locale.US, "%.2f", item.value / 100.0))
+                    }
                 }
             }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
