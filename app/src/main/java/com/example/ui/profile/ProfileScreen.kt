@@ -616,71 +616,54 @@ fun ProfileScreen(
                         }
                     } else {
                         items(regularPosts, key = { it.id }) { post ->
-                            SkillectCard(modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp).fillMaxWidth()) {
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .clickable { onOpenProfile(post.authorId) }
-                                        .padding(bottom = 8.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                ) {
-                                    SkillectAvatar(
-                                        avatarUrl = post.author?.avatarUrl ?: profile?.avatarUrl,
-                                        contentDescription = "Post author avatar",
-                                        size = 36.dp,
-                                    )
-                                    Spacer(modifier = Modifier.width(10.dp))
-                                    Column(modifier = Modifier.weight(1f)) {
-                                        Text(
-                                            post.author?.displayName?.takeIf { it.isNotBlank() }
-                                                ?: profile?.displayName?.takeIf { it.isNotBlank() }
-                                                ?: "Skillect Member",
-                                            style = MaterialTheme.typography.titleSmall,
-                                        )
+                            PostCard(
+                                post = post,
+                                currentUserId = currentUserId,
+                                isLiked = post.id in feedUiState.likedPostIds,
+                                isLikePending = post.id in feedUiState.pendingLikePostIds,
+                                isSaved = post.id in feedUiState.savedPostIds,
+                                isFollowingAuthor = post.authorId in feedUiState.followingIds,
+                                isFollowPending = post.authorId in feedUiState.pendingFollowUserIds,
+                                votedOptionId = feedUiState.votedPollOptions[post.id],
+                                onAuthorClick = onOpenProfile,
+                                onLikeClick = {
+                                    if (currentUserId.isBlank()) onRequireAuth(false, "Sign in to like posts.")
+                                    else {
+                                        val delta = if (post.id in feedUiState.likedPostIds) -1 else 1
+                                        viewModel.adjustPostLikeCount(post.id, delta)
+                                        feedViewModel.toggleLike(post) { success ->
+                                            if (!success) viewModel.adjustPostLikeCount(post.id, -delta)
+                                        }
                                     }
-                                }
-                                if (isOwnProfile) {
-                                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                                        TextButton(onClick = { pendingProfileDelete = "post" to post.id }) { Text("Delete") }
-                                    }
-                                }
-                                if (post.content.isNotBlank()) {
-                                    Spacer(modifier = Modifier.height(4.dp))
-                                    Text(post.content.withProfileLineBreaks(), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.fillMaxWidth(), softWrap = true, maxLines = Int.MAX_VALUE)
-                                }
-                                if (post.mediaUrls.isNotEmpty()) {
-                                    Spacer(modifier = Modifier.height(8.dp))
-                                    if (post.postType == "video" || post.mediaTypes.firstOrNull() == "video") {
-                                        VideoPlayerBox(
-                                            videoUrl = post.mediaUrls.first(),
-                                            isActive = false,
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .aspectRatio(16f / 9f),
-                                        )
-                                    } else {
-                                        AsyncImage(
-                                            model = post.mediaUrls.first(),
-                                            contentDescription = "Post media",
-                                            contentScale = ContentScale.Crop,
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .height(160.dp),
-                                        )
-                                    }
-                                }
-                                Spacer(modifier = Modifier.height(6.dp))
-                                Text(
-                                    text = "${AppConfig.formatCompactCount(post.likesCount)} likes · ${AppConfig.formatCompactCount(post.commentsCount)} comments",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                                Text(
-                                    text = AppConfig.formatRelativeTimestamp(post.createdAt),
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                            }
+                                },
+                                onCommentClick = { feedViewModel.openComments(post) },
+                                onRepostClick = {
+                                    if (currentUserId.isBlank()) onRequireAuth(false, "Sign in to repost.")
+                                    else feedViewModel.repost(post)
+                                },
+                                onQuoteClick = {
+                                    if (currentUserId.isBlank()) onRequireAuth(false, "Sign in to quote repost.")
+                                    else quoteTarget = post
+                                },
+                                onSaveClick = {
+                                    if (currentUserId.isBlank()) onRequireAuth(false, "Sign in to save posts.")
+                                    else feedViewModel.toggleSave(post)
+                                },
+                                onFollowClick = {
+                                    if (currentUserId.isBlank()) onRequireAuth(false, "Sign in to connect with creators.")
+                                    else feedViewModel.toggleFollow(post.authorId)
+                                },
+                                onVotePoll = { optionId ->
+                                    if (currentUserId.isBlank()) onRequireAuth(false, "Sign in to vote in polls.")
+                                    else feedViewModel.votePoll(post.id, optionId)
+                                },
+                                onHashtagClick = onSearchHashtag,
+                                onEditClick = {},
+                                onDeleteClick = { pendingProfileDelete = "post" to post.id },
+                                onReportClick = { pendingPostReport = post },
+                                showEditAction = false,
+                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                            )
                         }
                     }
                 }
@@ -698,36 +681,54 @@ fun ProfileScreen(
                         }
                     } else {
                         items(quotePosts, key = { "quote_${it.id}" }) { quote ->
-                            SkillectCard(modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp).fillMaxWidth()) {
-                                Text("QUOTE", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
-                                Spacer(modifier = Modifier.height(6.dp))
-                                if (quote.content.isNotBlank()) {
-                                    Text(
-                                        text = quote.content.withProfileLineBreaks(),
-                                        style = MaterialTheme.typography.bodyLarge,
-                                        modifier = Modifier.fillMaxWidth(),
-                                        softWrap = true,
-                                        maxLines = Int.MAX_VALUE,
-                                    )
-                                }
-                                Spacer(modifier = Modifier.height(8.dp))
-                                Text("Quoted post or video", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                if (isOwnProfile) {
-                                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                                        TextButton(onClick = { pendingProfileDelete = "post" to quote.id }) { Text("Delete") }
+                            PostCard(
+                                post = quote,
+                                currentUserId = currentUserId,
+                                isLiked = quote.id in feedUiState.likedPostIds,
+                                isLikePending = quote.id in feedUiState.pendingLikePostIds,
+                                isSaved = quote.id in feedUiState.savedPostIds,
+                                isFollowingAuthor = quote.authorId in feedUiState.followingIds,
+                                isFollowPending = quote.authorId in feedUiState.pendingFollowUserIds,
+                                votedOptionId = feedUiState.votedPollOptions[quote.id],
+                                onAuthorClick = onOpenProfile,
+                                onLikeClick = {
+                                    if (currentUserId.isBlank()) onRequireAuth(false, "Sign in to like posts.")
+                                    else {
+                                        val delta = if (quote.id in feedUiState.likedPostIds) -1 else 1
+                                        viewModel.adjustPostLikeCount(quote.id, delta)
+                                        feedViewModel.toggleLike(quote) { success ->
+                                            if (!success) viewModel.adjustPostLikeCount(quote.id, -delta)
+                                        }
                                     }
-                                }
-                                Text(
-                                    "${AppConfig.formatCompactCount(quote.likesCount)} likes · ${AppConfig.formatCompactCount(quote.commentsCount)} comments",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                                Text(
-                                    AppConfig.formatRelativeTimestamp(quote.createdAt),
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                            }
+                                },
+                                onCommentClick = { feedViewModel.openComments(quote) },
+                                onRepostClick = {
+                                    if (currentUserId.isBlank()) onRequireAuth(false, "Sign in to repost.")
+                                    else feedViewModel.repost(quote)
+                                },
+                                onQuoteClick = {
+                                    if (currentUserId.isBlank()) onRequireAuth(false, "Sign in to quote repost.")
+                                    else quoteTarget = quote
+                                },
+                                onSaveClick = {
+                                    if (currentUserId.isBlank()) onRequireAuth(false, "Sign in to save posts.")
+                                    else feedViewModel.toggleSave(quote)
+                                },
+                                onFollowClick = {
+                                    if (currentUserId.isBlank()) onRequireAuth(false, "Sign in to connect with creators.")
+                                    else feedViewModel.toggleFollow(quote.authorId)
+                                },
+                                onVotePoll = { optionId ->
+                                    if (currentUserId.isBlank()) onRequireAuth(false, "Sign in to vote in polls.")
+                                    else feedViewModel.votePoll(quote.id, optionId)
+                                },
+                                onHashtagClick = onSearchHashtag,
+                                onEditClick = {},
+                                onDeleteClick = { pendingProfileDelete = "post" to quote.id },
+                                onReportClick = { pendingPostReport = quote },
+                                showEditAction = false,
+                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                            )
                         }
                     }
                 }
