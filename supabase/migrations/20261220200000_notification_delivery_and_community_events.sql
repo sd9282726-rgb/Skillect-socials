@@ -26,6 +26,63 @@ CREATE UNIQUE INDEX IF NOT EXISTS idx_notifications_event_key
   ON public.notifications (event_key)
   WHERE event_key IS NOT NULL;
 
+-- Per-user push preferences. Durable in-app notifications are always stored;
+-- these flags control only whether the matching event is sent through FCM.
+CREATE TABLE IF NOT EXISTS public.user_preferences (
+  user_id uuid PRIMARY KEY REFERENCES public.profiles(id) ON DELETE CASCADE,
+  notify_likes boolean NOT NULL DEFAULT true,
+  notify_comments boolean NOT NULL DEFAULT true,
+  notify_messages boolean NOT NULL DEFAULT true,
+  notify_community_updates boolean NOT NULL DEFAULT true,
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
+ALTER TABLE public.user_preferences
+  ADD COLUMN IF NOT EXISTS notify_likes boolean NOT NULL DEFAULT true,
+  ADD COLUMN IF NOT EXISTS notify_comments boolean NOT NULL DEFAULT true,
+  ADD COLUMN IF NOT EXISTS notify_messages boolean NOT NULL DEFAULT true,
+  ADD COLUMN IF NOT EXISTS notify_community_updates boolean NOT NULL DEFAULT true,
+  ADD COLUMN IF NOT EXISTS updated_at timestamptz NOT NULL DEFAULT now();
+ALTER TABLE public.user_preferences ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON public.user_preferences FROM anon;
+GRANT SELECT, INSERT, UPDATE ON public.user_preferences TO authenticated;
+DROP POLICY IF EXISTS "user_preferences_owner" ON public.user_preferences;
+CREATE POLICY "user_preferences_owner" ON public.user_preferences
+  FOR ALL TO authenticated
+  USING (auth.uid() = user_id)
+  WITH CHECK (auth.uid() = user_id);
+
+CREATE OR REPLACE FUNCTION public.upsert_my_notification_preferences(
+  p_notify_likes boolean,
+  p_notify_comments boolean,
+  p_notify_messages boolean,
+  p_notify_community_updates boolean
+)
+RETURNS void
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $
+DECLARE
+  v_user_id uuid := auth.uid();
+BEGIN
+  IF v_user_id IS NULL THEN
+    RAISE EXCEPTION 'Authentication required';
+  END IF;
+  INSERT INTO public.user_preferences
+    (user_id, notify_likes, notify_comments, notify_messages, notify_community_updates, updated_at)
+  VALUES
+    (v_user_id, p_notify_likes, p_notify_comments, p_notify_messages, p_notify_community_updates, now())
+  ON CONFLICT (user_id) DO UPDATE SET
+    notify_likes = EXCLUDED.notify_likes,
+    notify_comments = EXCLUDED.notify_comments,
+    notify_messages = EXCLUDED.notify_messages,
+    notify_community_updates = EXCLUDED.notify_community_updates,
+    updated_at = now();
+END;
+$;
+REVOKE ALL ON FUNCTION public.upsert_my_notification_preferences(boolean, boolean, boolean, boolean) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.upsert_my_notification_preferences(boolean, boolean, boolean, boolean) TO authenticated;
+
 -- The Edge Function can retrieve the Vault secret only with service_role.
 CREATE OR REPLACE FUNCTION public.get_push_delivery_secret()
 RETURNS text

@@ -115,6 +115,22 @@ Deno.serve(async (request: Request) => {
   try { accessToken = await firebaseAccessToken(account); }
   catch { return json(503, { error: "Could not authenticate with Firebase" }); }
 
+  const preferenceQuery = new URLSearchParams({
+    select: "notify_likes,notify_comments,notify_messages,notify_community_updates",
+    user_id: "eq." + input.user_id,
+  });
+  const preferenceResponse = await fetch(base + "/rest/v1/user_preferences?" + preferenceQuery.toString(), { headers });
+  if (!preferenceResponse.ok) return json(503, { error: "Notification preferences could not be loaded" });
+  const preferenceRows = await preferenceResponse.json();
+  const preferences = Array.isArray(preferenceRows) ? preferenceRows[0] || {} : {};
+  const notificationType = String(record.type || "community");
+  const pushEnabled = notificationType === "like" ? preferences.notify_likes !== false
+    : (notificationType === "comment" || notificationType === "reply") ? preferences.notify_comments !== false
+    : notificationType === "message" ? preferences.notify_messages !== false
+    : notificationType === "community" ? preferences.notify_community_updates !== false
+    : true;
+  if (!pushEnabled) return json(200, { sent: 0, skipped: "push preference disabled" });
+
   const title = String(record.title || "Skillect update").slice(0, 120);
   const body = String(record.body || "You have new activity on Skillect").slice(0, 240);
   let sent = 0;
