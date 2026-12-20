@@ -1201,11 +1201,7 @@ class SkillectRepository(
         ) {
             return@guardConfigured Result.failure(AuthenticationRequiredException("request a creator payout"))
         }
-        if (amountMinor <= 0L || payoutMethod !in setOf("india_manual_upi", "international_manual_payoneer") ||
-            !currency.matches(Regex("^[A-Z]{3}$")) ||
-            (payoutMethod == "india_manual_upi" && currency != "INR") ||
-            (payoutMethod == "international_manual_payoneer" && currency == "INR")
-        ) {
+        if (amountMinor <= 0L || payoutMethod != "india_manual_upi" || currency != "INR") {
             return@guardConfigured Result.failure(IllegalArgumentException("Invalid payout request"))
         }
         val response = postgrestApi.createCreatorPayoutRequest(
