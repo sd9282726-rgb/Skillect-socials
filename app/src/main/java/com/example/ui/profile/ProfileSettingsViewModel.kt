@@ -971,6 +971,20 @@ class ProfileSettingsViewModel(
         }
     }
 
+    fun runGeminiModerationTest(
+        mimeType: String,
+        videoBase64: String,
+        onComplete: (Result<String>) -> Unit,
+    ) {
+        if (!_uiState.value.isMonetizationAdmin) {
+            onComplete(Result.failure(IllegalStateException("Only an authorized admin can run this test.")))
+            return
+        }
+        viewModelScope.launch {
+            onComplete(repository.runGeminiModerationTest(mimeType, videoBase64))
+        }
+    }
+
     fun refreshAdminCreatorPayouts() {
         viewModelScope.launch {
             _uiState.update { it.copy(isLoadingAdminCreatorPayouts = true, adminCreatorPayoutError = null) }
