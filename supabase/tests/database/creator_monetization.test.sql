@@ -1,7 +1,7 @@
 begin;
 
 create extension if not exists pgtap with schema extensions;
-select plan(32);
+select plan(37);
 
 select has_table('public', 'creator_monetization_verifications', 'creator verification table exists');
 select has_table('public', 'creator_earning_entries', 'creator earning ledger exists');
@@ -147,11 +147,51 @@ select is(
  'payout audit records the authenticated admin'
 );
 select throws_ok(
- $$select public.admin_transition_creator_payout(
+ $select public.admin_transition_creator_payout(
    (select id from public.creator_payout_requests where creator_id='10000000-0000-4000-8000-000000000001'),
-   'processing', null, null)$$,
+   'processing', null, null)$,
  'P0001', 'This payout status transition is not allowed',
  'paid payout cannot be reopened'
+);
+
+set local "request.jwt.claims" = '{"sub":"10000000-0000-4000-8000-000000000002","role":"authenticated","app_metadata":{"role":"user"}}';
+select throws_ok(
+ $select public.issue_creator_platform_reward(
+   '10000000-0000-4000-8000-000000000002', 500, 'INR', 'Test reward', '20000000-0000-4000-8000-000000000001')$,
+ 'P0001', 'Only active administrators can issue creator rewards',
+ 'ordinary creator cannot issue platform rewards'
+);
+
+set local "request.jwt.claims" = '{"sub":"10000000-0000-4000-8000-000000000005","role":"authenticated","app_metadata":{"role":"moderator"}}';
+select throws_ok(
+ $select public.issue_creator_platform_reward(
+   '10000000-0000-4000-8000-000000000002', 500, 'INR', 'Test reward', '20000000-0000-4000-8000-000000000001')$,
+ 'P0001', 'Only active administrators can issue creator rewards',
+ 'moderator cannot issue financial rewards'
+);
+
+set local "request.jwt.claims" = '{"sub":"10000000-0000-4000-8000-000000000005","role":"authenticated","app_metadata":{"role":"admin"}}';
+select lives_ok(
+ $select public.issue_creator_platform_reward(
+   '10000000-0000-4000-8000-000000000002', 500, 'INR', 'Test platform reward', '20000000-0000-4000-8000-000000000001')$,
+ 'admin can issue a platform-funded reward to a verified adult'
+);
+select lives_ok(
+ $select public.issue_creator_platform_reward(
+   '10000000-0000-4000-8000-000000000002', 500, 'INR', 'Test platform reward', '20000000-0000-4000-8000-000000000001')$,
+ 'repeating the same reward request is idempotent'
+);
+select is(
+ (select count(*) from public.creator_earning_entries
+   where idempotency_key='20000000-0000-4000-8000-000000000001'),
+ 1::bigint,
+ 'idempotent reward request creates exactly one ledger credit'
+);
+select throws_ok(
+ $select public.issue_creator_platform_reward(
+   '10000000-0000-4000-8000-000000000002', 600, 'INR', 'Changed amount', '20000000-0000-4000-8000-000000000001')$,
+ 'P0001', 'Idempotency key was already used for a different reward',
+ 'reward idempotency key cannot be reused for different amount'
 );
 
 set local "request.jwt.claims" = '{"sub":"10000000-0000-4000-8000-000000000001","role":"authenticated","app_metadata":{"role":"user"}}';
