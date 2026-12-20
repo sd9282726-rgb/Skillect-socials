@@ -1,4 +1,4 @@
-import { parseModerationDecision } from "./decision.ts";
+import { canPublishAutomatically, parseModerationDecision } from "./decision.ts";
 import { getSupabaseAdminKey } from "../_shared/supabase-admin-key.ts";
 const cors={"Access-Control-Allow-Origin":"*","Access-Control-Allow-Headers":"authorization, apikey, content-type, x-client-info","Access-Control-Allow-Methods":"POST, OPTIONS"};
 const json=(status:number,body:Record<string,unknown>)=>new Response(JSON.stringify(body),{status,headers:{...cors,"Content-Type":"application/json","Cache-Control":"no-store"}});
@@ -46,7 +46,7 @@ Deno.serve(async(req:Request)=>{
   const raw=outputText(result),d=parseModerationDecision(raw);if(!d)throw new Error("No valid moderation decision returned");
   const reason=d.reason;
   if(d.decision==="safe"){
-   if(x.caption_pending_review===true){
+   if(!canPublishAutomatically(d.decision, x.caption_pending_review===true)){
     await hold("Video passed automatic screening but its caption requires human review: "+reason);
     return json(200,{status:"quarantined",reason:"caption_pending_review"});
    }
