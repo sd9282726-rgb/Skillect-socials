@@ -162,7 +162,7 @@ BEGIN
     UPDATE public.posts SET likes_count = likes_count + 1
     WHERE id = NEW.post_id RETURNING author_id INTO v_author_id;
     IF v_author_id IS NOT NULL AND v_author_id <> NEW.user_id
-       AND NOT NOT EXISTS (SELECT 1 FROM public.blocks b WHERE (b.blocker_id = v_author_id AND b.blocked_id = NEW.user_id) OR (b.blocker_id = NEW.user_id AND b.blocked_id = v_author_id)) THEN
+       AND NOT EXISTS (SELECT 1 FROM public.blocks b WHERE (b.blocker_id = v_author_id AND b.blocked_id = NEW.user_id) OR (b.blocker_id = NEW.user_id AND b.blocked_id = v_author_id)) THEN
       INSERT INTO public.notifications
         (user_id, actor_id, type, entity_id, entity_type, message, event_key)
       VALUES
@@ -198,7 +198,7 @@ BEGIN
     UPDATE public.posts SET comments_count = comments_count + 1
     WHERE id = NEW.post_id RETURNING author_id INTO v_post_author;
     IF v_post_author IS NOT NULL AND v_post_author <> NEW.author_id
-       AND NOT NOT EXISTS (SELECT 1 FROM public.blocks b WHERE (b.blocker_id = v_post_author AND b.blocked_id = NEW.author_id) OR (b.blocker_id = NEW.author_id AND b.blocked_id = v_post_author)) THEN
+       AND NOT EXISTS (SELECT 1 FROM public.blocks b WHERE (b.blocker_id = v_post_author AND b.blocked_id = NEW.author_id) OR (b.blocker_id = NEW.author_id AND b.blocked_id = v_post_author)) THEN
       v_parent_id := COALESCE(
         NULLIF(to_jsonb(NEW)->>'parent_id', '')::uuid,
         NULLIF(to_jsonb(NEW)->>'parent_comment_id', '')::uuid
@@ -223,7 +223,7 @@ BEGIN
       IF v_parent_author IS NOT NULL
          AND v_parent_author <> NEW.author_id
          AND v_parent_author IS DISTINCT FROM v_post_author
-         AND NOT NOT EXISTS (SELECT 1 FROM public.blocks b WHERE (b.blocker_id = v_parent_author AND b.blocked_id = NEW.author_id) OR (b.blocker_id = NEW.author_id AND b.blocked_id = v_parent_author)) THEN
+         AND NOT EXISTS (SELECT 1 FROM public.blocks b WHERE (b.blocker_id = v_parent_author AND b.blocked_id = NEW.author_id) OR (b.blocker_id = NEW.author_id AND b.blocked_id = v_parent_author)) THEN
         INSERT INTO public.notifications
           (user_id, actor_id, type, entity_id, entity_type, message, event_key)
         VALUES
@@ -290,7 +290,7 @@ BEGIN
   FROM public.conversation_participants cp
   WHERE cp.conversation_id = NEW.conversation_id
     AND cp.user_id <> NEW.sender_id
-    AND NOT NOT EXISTS (SELECT 1 FROM public.blocks b WHERE (b.blocker_id = cp.user_id AND b.blocked_id = NEW.sender_id) OR (b.blocker_id = NEW.sender_id AND b.blocked_id = cp.user_id))
+    AND NOT EXISTS (SELECT 1 FROM public.blocks b WHERE (b.blocker_id = cp.user_id AND b.blocked_id = NEW.sender_id) OR (b.blocker_id = NEW.sender_id AND b.blocked_id = cp.user_id))
   ON CONFLICT (event_key) WHERE event_key IS NOT NULL DO NOTHING;
   RETURN NEW;
 END;
@@ -360,7 +360,7 @@ BEGIN
       AND cm.role IN ('owner', 'moderator')
   ) recipients
   WHERE recipients.user_id <> NEW.user_id
-    AND NOT NOT EXISTS (SELECT 1 FROM public.blocks b WHERE (b.blocker_id = recipients.user_id AND b.blocked_id = NEW.user_id) OR (b.blocker_id = NEW.user_id AND b.blocked_id = recipients.user_id))
+    AND NOT EXISTS (SELECT 1 FROM public.blocks b WHERE (b.blocker_id = recipients.user_id AND b.blocked_id = NEW.user_id) OR (b.blocker_id = NEW.user_id AND b.blocked_id = recipients.user_id))
   ON CONFLICT (event_key) WHERE event_key IS NOT NULL DO NOTHING;
   RETURN NEW;
 END;
@@ -465,7 +465,7 @@ BEGIN
   WHERE cm.community_id = NEW.community_id
     AND cm.status = 'active'
     AND cm.user_id <> NEW.author_id
-    AND NOT NOT EXISTS (SELECT 1 FROM public.blocks b WHERE (b.blocker_id = cm.user_id AND b.blocked_id = NEW.author_id) OR (b.blocker_id = NEW.author_id AND b.blocked_id = cm.user_id))
+    AND NOT EXISTS (SELECT 1 FROM public.blocks b WHERE (b.blocker_id = cm.user_id AND b.blocked_id = NEW.author_id) OR (b.blocker_id = NEW.author_id AND b.blocked_id = cm.user_id))
   ON CONFLICT (event_key) WHERE event_key IS NOT NULL DO NOTHING;
   RETURN NEW;
 END;
