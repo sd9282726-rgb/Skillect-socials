@@ -52,6 +52,7 @@ data class CreatorPayoutRow(
     val methodLabel: String,
     val statusLabel: String,
     val isTerminal: Boolean,
+    val upiVpa: String = "",
 )
 
 /**
@@ -62,11 +63,12 @@ data class CreatorPayoutRow(
 fun CreatorWalletScreen(
     summary: CreatorWalletSummary,
     entries: List<CreatorEarningRow>,
-    onRequestPayout: (amountMinor: Long, method: String) -> Unit,
+    onRequestPayout: (amountMinor: Long, method: String, upiVpa: String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     var showPayoutDialog by remember { mutableStateOf(false) }
     var amountText by remember { mutableStateOf("") }
+    var upiVpa by remember { mutableStateOf("") }
     var method by remember { mutableStateOf("india_manual_upi") }
 
     LazyColumn(
@@ -135,6 +137,7 @@ fun CreatorWalletScreen(
                         supportingText = { Text("Enter paise for INR payouts (for example 50000 = ₹500).") },
                         singleLine = true,
                     )
+                    OutlinedTextField(value = upiVpa, onValueChange = { upiVpa = it.trim().take(200) }, label = { Text("UPI ID") }, supportingText = { Text("Example: name@bank. Never share your UPI PIN or OTP.") }, singleLine = true)
                     Text("Payout method: India UPI", fontWeight = FontWeight.SemiBold)
                     Text("International payouts are not available yet.", style = MaterialTheme.typography.bodySmall)
                     Text("Your payout request reserves the amount while it is reviewed. A failed request releases the reservation.", style = MaterialTheme.typography.bodySmall)
@@ -143,10 +146,10 @@ fun CreatorWalletScreen(
             confirmButton = {
                 Button(
                     onClick = {
-                        amountText.toLongOrNull()?.takeIf { it > 0 }?.let { onRequestPayout(it, method) }
+                        amountText.toLongOrNull()?.takeIf { it > 0 }?.let { onRequestPayout(it, method, upiVpa.trim()) }
                         showPayoutDialog = false
                     },
-                    enabled = (amountText.toLongOrNull() ?: 0L) > 0L,
+                    enabled = (amountText.toLongOrNull() ?: 0L) > 0L && Regex("^[A-Za-z0-9][A-Za-z0-9._-]{1,127}@[A-Za-z0-9][A-Za-z0-9.-]{1,63}$").matches(upiVpa.trim()),
                 ) { Text("Submit request") }
             },
             dismissButton = { TextButton(onClick = { showPayoutDialog = false }) { Text("Cancel") } },
@@ -183,6 +186,7 @@ fun CreatorMonetizationAdminScreen(
                 Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text(payout.creatorLabel, fontWeight = FontWeight.SemiBold)
                     Text("${payout.amountLabel} · ${payout.methodLabel}")
+                    if (payout.upiVpa.isNotBlank()) Text("UPI ID: ${payout.upiVpa}", style = MaterialTheme.typography.bodySmall)
                     Text("Status: ${payout.statusLabel}", style = MaterialTheme.typography.bodySmall)
                     if (!payout.isTerminal) {
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -238,11 +242,12 @@ fun CreatorWalletPanel(
     isLoading: Boolean,
     error: String?,
     onRefresh: () -> Unit,
-    onRequestPayout: (amountMinor: Long, method: String, currency: String) -> Unit,
+    onRequestPayout: (amountMinor: Long, method: String, currency: String, upiVpa: String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     var showDialog by remember { mutableStateOf(false) }
     var amount by remember { mutableStateOf("") }
+    var upiVpa by remember { mutableStateOf("") }
     val method = "india_manual_upi"
     val currency = "INR"
 
@@ -319,14 +324,15 @@ fun CreatorWalletPanel(
                     OutlinedTextField(value = amount, onValueChange = { amount = it.filter(Char::isDigit).take(12) },
                         label = { Text("Amount in paise") },
                         supportingText = { Text("INR uses paise. Example: 50000 = ₹500.") })
+                    OutlinedTextField(value = upiVpa, onValueChange = { upiVpa = it.trim().take(200) }, label = { Text("UPI ID") }, supportingText = { Text("Example: name@bank. Never share your UPI PIN or OTP.") }, singleLine = true)
                     Text("Payout method: India UPI (INR)", fontWeight = FontWeight.Medium)
                     Text("Never share your UPI PIN, OTP or account password.")
                 }
             },
             confirmButton = {
-                Button(enabled = (amount.toLongOrNull() ?: 0L) > 0L && wallet?.monetizationStatus?.eligible == true,
+                Button(enabled = (amount.toLongOrNull() ?: 0L) > 0L && wallet?.monetizationStatus?.eligible == true && Regex("^[A-Za-z0-9][A-Za-z0-9._-]{1,127}@[A-Za-z0-9][A-Za-z0-9.-]{1,63}$").matches(upiVpa.trim()),
                     onClick = {
-                        amount.toLongOrNull()?.takeIf { it > 0L }?.let { onRequestPayout(it, method, currency) }
+                        amount.toLongOrNull()?.takeIf { it > 0L }?.let { onRequestPayout(it, method, currency, upiVpa.trim()) }
                         showDialog = false
                     }) { Text("Submit request") }
             },
@@ -366,6 +372,7 @@ fun CreatorPayoutAdminSection(
                     Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Text("Creator ${payout.creatorLabel}", fontWeight = FontWeight.SemiBold)
                         Text("${payout.amountLabel} · ${payout.methodLabel}")
+                        if (payout.upiVpa.isNotBlank()) Text("UPI ID: ${payout.upiVpa}", style = MaterialTheme.typography.bodySmall)
                         Text("Status: ${payout.statusLabel}", style = MaterialTheme.typography.bodySmall)
                         when (payout.statusLabel) {
                             "requested" -> Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
