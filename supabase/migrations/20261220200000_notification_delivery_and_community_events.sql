@@ -1,0 +1,386 @@
+-- Unified durable in-app notifications + Firebase push delivery.
+-- STAGED ONLY. Do not apply to production without explicit approval.
+-- Required setup after migration:
+--   1) Store a random high-entropy value in Supabase Vault as push_delivery_secret.
+--   2) Set FIREBASE_SERVICE_ACCOUNT_JSON as an Edge Function secret.
+--   3) Deploy send-push from this branch.
+-- Notifications remain durable in public.notifications if FCM is unavailable.
+
+CREATE EXTENSION IF NOT EXISTS pg_net WITH SCHEMA net;
+
+ALTER TABLE public.notifications
+  ADD COLUMN IF NOT EXISTS entity_type text,
+  ADD COLUMN IF NOT EXISTS event_key text;
+
+CREATE UNIQUE INDEX IF NOT EXISTS idx_notifications_event_key
+  ON public.notifications (event_key)
+  WHERE event_key IS NOT NULL;
+
+-- The Edge Function can retrieve the Vault secret only with service_role.
+CREATE OR REPLACE FUNCTION public.get_push_delivery_secret()
+RETURNS text
+LANGUAGE sql
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+  SELECT decrypted_secret
+  FROM vault.decrypted_secrets
+  WHERE name = 'push_delivery_secret'
+  LIMIT 1;
+$$;
+
+REVOKE ALL ON FUNCTION public.get_push_delivery_secret() FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.get_push_delivery_secret() TO service_role;
+
+-- One push attempt per durable notification. The notification row is committed
+-- independently of FCM availability, so the in-app inbox remains authoritative.
+CREATE OR REPLACE FUNCTION public.dispatch_notification_push()
+RETURNS trigger
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE
+  v_secret text;
+BEGIN
+  IF NEW.actor_id IS NOT NULL AND NEW.actor_id = NEW.recipient_id THEN
+    RETURN NEW;
+  END IF;
+
+  SELECT decrypted_secret INTO v_secret
+  FROM vault.decrypted_secrets
+  WHERE name = 'push_delivery_secret'
+  LIMIT 1;
+
+  IF v_secret IS NULL OR v_secret = '' THEN
+    RAISE WARNING 'push_delivery_secret is not configured; notification % remains in-app only', NEW.id;
+    RETURN NEW;
+  END IF;
+
+  PERFORM net.http_post(
+    url := 'https://chohswyxsckpwyzlbzav.supabase.co/functions/v1/send-push',
+    body := jsonb_build_object(
+      'notification_id', NEW.id,
+      'user_id', NEW.recipient_id
+    ),
+    headers := jsonb_build_object(
+      'Content-Type', 'application/json',
+      'x-push-secret', v_secret
+    ),
+    timeout_milliseconds := 5000
+  );
+  RETURN NEW;
+END;
+$$;
+
+DROP TRIGGER IF EXISTS trg_dispatch_notification_push ON public.notifications;
+CREATE TRIGGER trg_dispatch_notification_push
+AFTER INSERT ON public.notifications
+FOR EACH ROW
+EXECUTE FUNCTION public.dispatch_notification_push();
+
+-- Standard post likes: durable inbox + push event with a post deep link.
+CREATE OR REPLACE FUNCTION public.handle_post_like_change()
+RETURNS trigger
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  v_author_id uuid;
+BEGIN
+  PERFORM set_config('app.internal_trigger', 'on', true);
+  IF TG_OP = 'INSERT' THEN
+    UPDATE public.posts SET likes_count = likes_count + 1
+    WHERE id = NEW.post_id RETURNING author_id INTO v_author_id;
+    IF v_author_id IS NOT NULL AND v_author_id <> NEW.user_id THEN
+      INSERT INTO public.notifications
+        (recipient_id, actor_id, type, entity_id, entity_type, title, body, event_key)
+      VALUES
+        (v_author_id, NEW.user_id, 'like', NEW.post_id, 'post',
+         'New like on your post', 'Someone liked your Skillect post.',
+         'post_like:' || NEW.post_id::text || ':' || NEW.user_id::text)
+      ON CONFLICT (event_key) WHERE event_key IS NOT NULL DO NOTHING;
+    END IF;
+    RETURN NEW;
+  ELSIF TG_OP = 'DELETE' THEN
+    UPDATE public.posts SET likes_count = GREATEST(0, likes_count - 1) WHERE id = OLD.post_id;
+    RETURN OLD;
+  END IF;
+  RETURN NULL;
+END;
+$$;
+
+-- Comments and replies route to the post discussion.
+CREATE OR REPLACE FUNCTION public.handle_post_comment_change()
+RETURNS trigger
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  v_post_author uuid;
+  v_type text;
+  v_title text;
+BEGIN
+  PERFORM set_config('app.internal_trigger', 'on', true);
+  IF TG_OP = 'INSERT' THEN
+    UPDATE public.posts SET comments_count = comments_count + 1
+    WHERE id = NEW.post_id RETURNING author_id INTO v_post_author;
+    IF v_post_author IS NOT NULL AND v_post_author <> NEW.author_id THEN
+      v_type := CASE WHEN NEW.parent_comment_id IS NOT NULL THEN 'reply' ELSE 'comment' END;
+      v_title := CASE WHEN NEW.parent_comment_id IS NOT NULL THEN 'New reply on your post' ELSE 'New comment on your post' END;
+      INSERT INTO public.notifications
+        (recipient_id, actor_id, type, entity_id, entity_type, title, body, event_key)
+      VALUES
+        (v_post_author, NEW.author_id, v_type, NEW.post_id, 'post', v_title,
+         left(NEW.content, 120), 'post_comment:' || NEW.id::text || ':' || v_post_author::text)
+      ON CONFLICT (event_key) WHERE event_key IS NOT NULL DO NOTHING;
+    END IF;
+    RETURN NEW;
+  ELSIF TG_OP = 'DELETE' THEN
+    UPDATE public.posts SET comments_count = GREATEST(0, comments_count - 1) WHERE id = OLD.post_id;
+    RETURN OLD;
+  END IF;
+  RETURN NULL;
+END;
+$$;
+
+-- New followers open the actor's profile.
+CREATE OR REPLACE FUNCTION public.handle_follow_change()
+RETURNS trigger
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+BEGIN
+  PERFORM set_config('app.internal_trigger', 'on', true);
+  IF TG_OP = 'INSERT' THEN
+    UPDATE public.profiles SET following_count = following_count + 1 WHERE id = NEW.follower_id;
+    UPDATE public.profiles SET followers_count = followers_count + 1 WHERE id = NEW.following_id;
+    IF NEW.follower_id <> NEW.following_id THEN
+      INSERT INTO public.notifications
+        (recipient_id, actor_id, type, entity_id, entity_type, title, body, event_key)
+      VALUES
+        (NEW.following_id, NEW.follower_id, 'follow', NEW.follower_id, 'profile',
+         'New connection', 'Started following your Skillect profile.',
+         'new_follow:' || NEW.follower_id::text || ':' || NEW.following_id::text)
+      ON CONFLICT (event_key) WHERE event_key IS NOT NULL DO NOTHING;
+    END IF;
+    RETURN NEW;
+  ELSIF TG_OP = 'DELETE' THEN
+    UPDATE public.profiles SET following_count = GREATEST(0, following_count - 1) WHERE id = OLD.follower_id;
+    UPDATE public.profiles SET followers_count = GREATEST(0, followers_count - 1) WHERE id = OLD.following_id;
+    RETURN OLD;
+  END IF;
+  RETURN NULL;
+END;
+$$;
+
+-- Direct messages open the correct conversation and respect blocks.
+CREATE OR REPLACE FUNCTION public.handle_new_message_updates()
+RETURNS trigger
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+BEGIN
+  UPDATE public.conversations SET updated_at = now() WHERE id = NEW.conversation_id;
+  INSERT INTO public.notifications
+    (recipient_id, actor_id, type, entity_id, entity_type, title, body, event_key)
+  SELECT cp.user_id, NEW.sender_id, 'message', NEW.conversation_id, 'conversation',
+         'New direct message',
+         left(COALESCE(NULLIF(NEW.content, ''), 'Sent an attachment'), 120),
+         'new_message:' || NEW.id::text || ':' || cp.user_id::text
+  FROM public.conversation_participants cp
+  WHERE cp.conversation_id = NEW.conversation_id
+    AND cp.user_id <> NEW.sender_id
+    AND NOT public.is_blocked_between(cp.user_id, NEW.sender_id)
+  ON CONFLICT (event_key) WHERE event_key IS NOT NULL DO NOTHING;
+  RETURN NEW;
+END;
+$$;
+
+-- Pending memberships are not counted as members.
+CREATE OR REPLACE FUNCTION public.handle_community_member_change()
+RETURNS trigger
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+BEGIN
+  IF TG_OP = 'INSERT' THEN
+    IF NEW.status = 'active' THEN
+      UPDATE public.communities SET members_count = members_count + 1 WHERE id = NEW.community_id;
+    END IF;
+    RETURN NEW;
+  ELSIF TG_OP = 'DELETE' THEN
+    IF OLD.status = 'active' THEN
+      UPDATE public.communities SET members_count = GREATEST(0, members_count - 1) WHERE id = OLD.community_id;
+    END IF;
+    RETURN OLD;
+  ELSIF TG_OP = 'UPDATE' THEN
+    IF OLD.status <> 'active' AND NEW.status = 'active' THEN
+      UPDATE public.communities SET members_count = members_count + 1 WHERE id = NEW.community_id;
+    ELSIF OLD.status = 'active' AND NEW.status <> 'active' THEN
+      UPDATE public.communities SET members_count = GREATEST(0, members_count - 1) WHERE id = NEW.community_id;
+    END IF;
+    RETURN NEW;
+  END IF;
+  RETURN NULL;
+END;
+$$;
+
+DROP TRIGGER IF EXISTS trg_community_member_change ON public.community_members;
+CREATE TRIGGER trg_community_member_change
+AFTER INSERT OR UPDATE OF status OR DELETE ON public.community_members
+FOR EACH ROW
+EXECUTE FUNCTION public.handle_community_member_change();
+
+-- Private-community requests notify only the owner and active moderators.
+CREATE OR REPLACE FUNCTION public.notify_community_join_request()
+RETURNS trigger
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  v_name text;
+BEGIN
+  IF NEW.status <> 'pending' THEN RETURN NEW; END IF;
+  SELECT name INTO v_name FROM public.communities WHERE id = NEW.community_id;
+  INSERT INTO public.notifications
+    (recipient_id, actor_id, type, entity_id, entity_type, title, body, event_key)
+  SELECT recipients.user_id, NEW.user_id, 'community', NEW.community_id, 'community',
+         'Community join request', 'A member requested to join ' || COALESCE(v_name, 'your community') || '.',
+         'community_join_request:' || NEW.community_id::text || ':' || NEW.user_id::text || ':' || recipients.user_id::text
+  FROM (
+    SELECT c.created_by AS user_id
+    FROM public.communities c WHERE c.id = NEW.community_id
+    UNION
+    SELECT cm.user_id
+    FROM public.community_members cm
+    WHERE cm.community_id = NEW.community_id
+      AND cm.status = 'active'
+      AND cm.role IN ('owner', 'moderator')
+  ) recipients
+  WHERE recipients.user_id <> NEW.user_id
+  ON CONFLICT (event_key) WHERE event_key IS NOT NULL DO NOTHING;
+  RETURN NEW;
+END;
+$$;
+
+DROP TRIGGER IF EXISTS trg_community_join_request_notifications ON public.community_members;
+CREATE TRIGGER trg_community_join_request_notifications
+AFTER INSERT ON public.community_members
+FOR EACH ROW
+WHEN (NEW.status = 'pending')
+EXECUTE FUNCTION public.notify_community_join_request();
+
+-- Requesters receive an in-app + push update after approval.
+CREATE OR REPLACE FUNCTION public.notify_community_join_approval()
+RETURNS trigger
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  v_actor uuid := auth.uid();
+  v_name text;
+BEGIN
+  IF OLD.status = 'pending' AND NEW.status = 'active' THEN
+    SELECT name INTO v_name FROM public.communities WHERE id = NEW.community_id;
+    INSERT INTO public.notifications
+      (recipient_id, actor_id, type, entity_id, entity_type, title, body, event_key)
+    VALUES
+      (NEW.user_id, v_actor, 'community', NEW.community_id, 'community',
+       'Community request approved', 'Your request to join ' || COALESCE(v_name, 'the community') || ' was approved.',
+       'community_join_approved:' || NEW.community_id::text || ':' || NEW.user_id::text || ':' || COALESCE(NEW.joined_at::text, now()::text))
+    ON CONFLICT (event_key) WHERE event_key IS NOT NULL DO NOTHING;
+  END IF;
+  RETURN NEW;
+END;
+$$;
+
+DROP TRIGGER IF EXISTS trg_community_join_approval_notifications ON public.community_members;
+CREATE TRIGGER trg_community_join_approval_notifications
+AFTER UPDATE OF status ON public.community_members
+FOR EACH ROW
+WHEN (OLD.status = 'pending' AND NEW.status = 'active')
+EXECUTE FUNCTION public.notify_community_join_approval();
+
+-- A removed pending request is a rejection only when someone other than the
+-- requester removed it; cancelling one's own request does not create a notice.
+CREATE OR REPLACE FUNCTION public.notify_community_join_rejection()
+RETURNS trigger
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  v_actor uuid := auth.uid();
+  v_name text;
+BEGIN
+  IF OLD.status = 'pending' AND (v_actor IS NULL OR v_actor <> OLD.user_id) THEN
+    SELECT name INTO v_name FROM public.communities WHERE id = OLD.community_id;
+    INSERT INTO public.notifications
+      (recipient_id, actor_id, type, entity_id, entity_type, title, body, event_key)
+    VALUES
+      (OLD.user_id, v_actor, 'community', OLD.community_id, 'community',
+       'Community request declined', 'Your request to join ' || COALESCE(v_name, 'the community') || ' was declined.',
+       'community_join_rejected:' || OLD.community_id::text || ':' || OLD.user_id::text || ':' || OLD.joined_at::text)
+    ON CONFLICT (event_key) WHERE event_key IS NOT NULL DO NOTHING;
+  END IF;
+  RETURN OLD;
+END;
+$$;
+
+DROP TRIGGER IF EXISTS trg_community_join_rejection_notifications ON public.community_members;
+CREATE TRIGGER trg_community_join_rejection_notifications
+AFTER DELETE ON public.community_members
+FOR EACH ROW
+WHEN (OLD.status = 'pending')
+EXECUTE FUNCTION public.notify_community_join_rejection();
+
+-- New approved community posts notify active members only. This includes
+-- private communities, where membership RLS ensures no non-member is targeted.
+CREATE OR REPLACE FUNCTION public.notify_community_post()
+RETURNS trigger
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  v_author_name text;
+BEGIN
+  IF NEW.community_id IS NULL OR NEW.moderation_status <> 'approved' THEN
+    RETURN NEW;
+  END IF;
+  IF TG_OP = 'UPDATE' AND OLD.moderation_status = 'approved' THEN
+    RETURN NEW;
+  END IF;
+  SELECT display_name INTO v_author_name FROM public.profiles WHERE id = NEW.author_id;
+  INSERT INTO public.notifications
+    (recipient_id, actor_id, type, entity_id, entity_type, title, body, event_key)
+  SELECT cm.user_id, NEW.author_id, 'community', NEW.community_id, 'community',
+         'New community post',
+         COALESCE(NULLIF(v_author_name, ''), 'A member') || ' posted in your community.',
+         'community_post:' || NEW.id::text || ':' || cm.user_id::text
+  FROM public.community_members cm
+  WHERE cm.community_id = NEW.community_id
+    AND cm.status = 'active'
+    AND cm.user_id <> NEW.author_id
+    AND NOT public.is_blocked_between(cm.user_id, NEW.author_id)
+  ON CONFLICT (event_key) WHERE event_key IS NOT NULL DO NOTHING;
+  RETURN NEW;
+END;
+$$;
+
+DROP TRIGGER IF EXISTS trg_community_post_notifications ON public.posts;
+CREATE TRIGGER trg_community_post_notifications
+AFTER INSERT OR UPDATE OF moderation_status ON public.posts
+FOR EACH ROW
+EXECUTE FUNCTION public.notify_community_post();
+
+CREATE INDEX IF NOT EXISTS idx_notifications_recipient_unread_created
+  ON public.notifications (recipient_id, is_read, created_at DESC);
