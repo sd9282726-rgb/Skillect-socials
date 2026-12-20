@@ -319,7 +319,7 @@ fun CreatorWalletPanel(
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedTextField(value = amount, onValueChange = { amount = it.filter(Char::isDigit).take(12) },
-                        label = { Text("Amount in minor units") },
+                        label = { Text("Amount in paise") },
                         supportingText = { Text("INR uses paise. Example: 50000 = ₹500.") })
                     Text("Payout method: India UPI (INR)", fontWeight = FontWeight.Medium)
                     Text("Never share your UPI PIN, OTP or account password.")
