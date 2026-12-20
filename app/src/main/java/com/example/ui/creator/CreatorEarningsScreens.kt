@@ -54,14 +54,6 @@ data class CreatorPayoutRow(
     val isTerminal: Boolean,
 )
 
-data class CreatorAssignmentRow(
-    val id: String,
-    val creatorLabel: String,
-    val title: String,
-    val amountLabel: String,
-    val statusLabel: String,
-)
-
 /**
  * Creator-facing wallet. The caller owns all network work and must enforce the 18+ gate
  * again on the server; this UI gate is only explanatory, never an authorization boundary.
@@ -84,7 +76,7 @@ fun CreatorWalletScreen(
     ) {
         item {
             Text("Creator wallet", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
-            Text("Platform rewards and paid content work are tracked separately.", style = MaterialTheme.typography.bodyMedium)
+            Text("Your eligible Skillect platform rewards and payout history.", style = MaterialTheme.typography.bodyMedium)
         }
         item {
             Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)) {
@@ -112,7 +104,7 @@ fun CreatorWalletScreen(
         }
         item { Text("Earning history", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold) }
         if (entries.isEmpty()) {
-            item { Text("Your approved rewards and assignments will appear here.", color = MaterialTheme.colorScheme.onSurfaceVariant) }
+            item { Text("Your approved platform rewards will appear here.", color = MaterialTheme.colorScheme.onSurfaceVariant) }
         } else {
             items(entries, key = { it.id }) { entry ->
                 Card {
@@ -171,10 +163,7 @@ fun CreatorWalletScreen(
 @Composable
 fun CreatorMonetizationAdminScreen(
     payouts: List<CreatorPayoutRow>,
-    assignments: List<CreatorAssignmentRow>,
     onAdvancePayout: (requestId: String, nextStatus: String, paymentReference: String?) -> Unit,
-    onApproveAssignment: (assignmentId: String) -> Unit,
-    onRejectAssignment: (assignmentId: String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     var confirmingPaidRequestId by remember { mutableStateOf<String?>(null) }
@@ -187,7 +176,7 @@ fun CreatorMonetizationAdminScreen(
     ) {
         item {
             Text("Creator monetization", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
-            Text("Review eligibility, assignment approvals and manual payout status. Never mark a transfer paid before confirming it in the banking app.", style = MaterialTheme.typography.bodyMedium)
+            Text("Review creator eligibility and manual payout status. Never mark a transfer paid before confirming it in the banking app.", style = MaterialTheme.typography.bodyMedium)
         }
         item { Text("Payout requests", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold) }
         if (payouts.isEmpty()) item { Text("No payout requests waiting for review.") }
@@ -207,21 +196,6 @@ fun CreatorMonetizationAdminScreen(
                             }) { Text("Confirm paid") }
                         }
                         Text("Confirm paid must be called only after a successful manual transfer and transaction reference are recorded.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
-                    }
-                }
-            }
-        }
-        item { Text("Paid content assignments", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold) }
-        if (assignments.isEmpty()) item { Text("No assignments waiting for review.") }
-        items(assignments, key = { it.id }) { assignment ->
-            Card {
-                Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text(assignment.title, fontWeight = FontWeight.SemiBold)
-                    Text("${assignment.creatorLabel} · ${assignment.amountLabel}")
-                    Text("Status: ${assignment.statusLabel}", style = MaterialTheme.typography.bodySmall)
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Button(onClick = { onApproveAssignment(assignment.id) }) { Text("Approve work") }
-                        OutlinedButton(onClick = { onRejectAssignment(assignment.id) }) { Text("Reject") }
                     }
                 }
             }
