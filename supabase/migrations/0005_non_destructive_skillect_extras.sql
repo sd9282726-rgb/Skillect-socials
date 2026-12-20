@@ -203,7 +203,7 @@ using (auth.uid() = user_id)
 with check (auth.uid() = user_id);
 
 -- 4. Helper RPCs for Direct Messaging & Device Push Tokens
-create or replace function public.create_or_get_direct_conversation(peer_id uuid)
+create or replace function public.create_or_get_direct_conversation(p_peer_id uuid)
 returns uuid
 language plpgsql
 security definer
@@ -216,14 +216,14 @@ begin
   if v_me is null then
     raise exception 'Authentication required';
   end if;
-  if v_me = peer_id then
+  if v_me = p_peer_id then
     raise exception 'Cannot message yourself';
   end if;
 
   select cp1.conversation_id into v_conv
   from public.conversation_participants cp1
   join public.conversation_participants cp2 on cp1.conversation_id = cp2.conversation_id
-  where cp1.user_id = v_me and cp2.user_id = peer_id
+  where cp1.user_id = v_me and cp2.user_id = p_peer_id
   limit 1;
 
   if v_conv is not null then
@@ -232,7 +232,7 @@ begin
 
   insert into public.conversations default values returning id into v_conv;
   insert into public.conversation_participants (conversation_id, user_id)
-  values (v_conv, v_me), (v_conv, peer_id);
+  values (v_conv, v_me), (v_conv, p_peer_id);
 
   return v_conv;
 end;
