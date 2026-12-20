@@ -1,3 +1,16 @@
+-- Ensure the preference table exists before applying the legacy DM privacy column.
+-- Later migrations add/secure the remaining notification and privacy settings.
+create table if not exists public.user_preferences (
+  user_id uuid primary key references public.profiles(id) on delete cascade,
+  allow_message_requests boolean not null default true,
+  notify_likes_comments boolean not null default true,
+  notify_follows boolean not null default true,
+  notify_community_updates boolean not null default true,
+  reduced_motion boolean not null default false,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+
 -- Expand DM privacy beyond allow_message_requests boolean.
 -- Values: everyone | following | nobody
 
