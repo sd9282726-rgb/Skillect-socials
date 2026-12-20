@@ -6,6 +6,10 @@ import com.example.core.network.AchievementDto
 import com.example.core.network.BlockRowDto
 import com.example.core.network.CommentDto
 import com.example.core.network.CreatorAnalyticsSummaryDto
+import com.example.core.network.CreatorEarningEntryDto
+import com.example.core.network.CreatorMonetizationStatusDto
+import com.example.core.network.CreatorPayoutRequestDto
+import com.example.core.network.CreateCreatorPayoutRequestDto
 import com.example.core.network.CommunityDto
 import com.example.core.network.CommunityMemberDto
 import com.example.core.network.ConversationDto
@@ -87,6 +91,13 @@ class AuthenticationRequiredException(action: String = "perform this action") :
 enum class FeedTab { FOLLOWING, RECOMMENDED, DISCOVER }
 
 data class FollowToggleResult(val wasFollowing: Boolean, val isFollowing: Boolean)
+
+data class CreatorWalletData(
+    val monetizationStatus: CreatorMonetizationStatusDto,
+    val earnings: List<CreatorEarningEntryDto>,
+    val payouts: List<CreatorPayoutRequestDto>,
+)
+
 
 class SkillectRepository(
     val sessionStore: SessionStore,
@@ -1071,6 +1082,71 @@ class SkillectRepository(
         }
         if (!response.isSuccessful) return@guardConfigured Result.failure(IllegalStateException("Creator analytics are temporarily unavailable"))
         Result.success(response.body() ?: return@guardConfigured Result.failure(IllegalStateException("Creator analytics are temporarily unavailable")))
+    }
+
+
+    /**
+     * Loads only the signed-in creator's wallet data. Ledger and payout rows are
+     * filtered by RLS; the eligibility RPC exposes only the caller's own status.
+     */
+    suspend fun fetchCreatorWallet(expectedViewerId: String): Result<CreatorWalletData> = guardConfigured {
+        if (expectedViewerId.isBlank() || sessionStore.currentSession().userId != expectedViewerId ||
+            requireUserId("view creator wallet").isNullOrBlank()
+        ) {
+            return@guardConfigured Result.failure(AuthenticationRequiredException("view creator wallet"))
+        }
+        val statusResponse = postgrestApi.getMyCreatorMonetizationStatus()
+        val earningsResponse = postgrestApi.getCreatorEarningEntries()
+        val payoutsResponse = postgrestApi.getMyCreatorPayoutRequests()
+        if (sessionStore.currentSession().userId != expectedViewerId) {
+            return@guardConfigured Result.failure(AuthenticationRequiredException("view creator wallet"))
+        }
+        if (!statusResponse.isSuccessful || !earningsResponse.isSuccessful || !payoutsResponse.isSuccessful) {
+            return@guardConfigured Result.failure(IllegalStateException("Creator wallet is temporarily unavailable"))
+        }
+        val status = statusResponse.body()?.firstOrNull()
+            ?: CreatorMonetizationStatusDto()
+        Result.success(
+            CreatorWalletData(
+                monetizationStatus = status,
+                earnings = earningsResponse.body().orEmpty(),
+                payouts = payoutsResponse.body().orEmpty(),
+            ),
+        )
+    }
+
+    /** Server-side trigger independently enforces DOB, verified-18+ status and balance. */
+    suspend fun requestCreatorPayout(
+        expectedViewerId: String,
+        amountMinor: Long,
+        payoutMethod: String,
+    ): Result<CreatorPayoutRequestDto> = guardConfigured {
+        if (expectedViewerId.isBlank() || sessionStore.currentSession().userId != expectedViewerId ||
+            requireUserId("request a creator payout").isNullOrBlank()
+        ) {
+            return@guardConfigured Result.failure(AuthenticationRequiredException("request a creator payout"))
+        }
+        if (amountMinor <= 0L || payoutMethod !in setOf("india_manual_upi", "international_manual_payoneer")) {
+            return@guardConfigured Result.failure(IllegalArgumentException("Invalid payout request"))
+        }
+        val currency = if (payoutMethod == "india_manual_upi") "INR" else "USD"
+        val response = postgrestApi.createCreatorPayoutRequest(
+            CreateCreatorPayoutRequestDto(
+                creatorId = expectedViewerId,
+                payoutMethod = payoutMethod,
+                amountMinor = amountMinor,
+                currency = currency,
+            ),
+        )
+        if (sessionStore.currentSession().userId != expectedViewerId) {
+            return@guardConfigured Result.failure(AuthenticationRequiredException("request a creator payout"))
+        }
+        if (!response.isSuccessful) {
+            return@guardConfigured Result.failure(IllegalStateException("Payout request was not accepted. Check eligibility and available balance."))
+        }
+        val created = response.body()?.firstOrNull()
+            ?: return@guardConfigured Result.failure(IllegalStateException("Payout request confirmation was not returned"))
+        Result.success(created)
     }
 
     suspend fun fetchPostCount(userId: String): Result<Int> = guardConfigured {
