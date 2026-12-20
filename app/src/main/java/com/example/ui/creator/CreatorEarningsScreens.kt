@@ -131,7 +131,7 @@ fun CreatorWalletScreen(
                     OutlinedTextField(
                         value = amountText,
                         onValueChange = { amountText = it.filter(Char::isDigit).take(12) },
-                        label = { Text("Amount in minor units") },
+                        label = { Text("Amount in paise") },
                         supportingText = { Text("Enter paise for INR payouts (for example 50000 = ₹500).") },
                         singleLine = true,
                     )
@@ -245,8 +245,8 @@ fun CreatorWalletPanel(
 ) {
     var showDialog by remember { mutableStateOf(false) }
     var amount by remember { mutableStateOf("") }
-    var method by remember { mutableStateOf("india_manual_upi") }
-    var currency by remember { mutableStateOf("INR") }
+    val method = "india_manual_upi"
+    val currency = "INR"
 
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
@@ -290,7 +290,7 @@ fun CreatorWalletPanel(
                         Text(entry.earningSource.replace('_', ' ') + " · " + entry.createdAt.take(10),
                             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
-                    Text((if (entry.entryKind == "debit") "−" else "+") + entry.currency + " " + entry.amountMinor)
+                    Text((if (entry.entryKind == "debit") "−" else "+") + entry.currency + " " + String.format(java.util.Locale.US, "%.2f", entry.amountMinor / 100.0))
                 }
             }
             wallet.payouts.take(10).forEach { payout ->
@@ -300,7 +300,7 @@ fun CreatorWalletPanel(
                         Text(payout.payoutMethod.replace('_', ' ') + " · " + payout.requestedAt.take(10),
                             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
-                    Text(payout.currency + " " + payout.amountMinor + " · " + payout.status)
+                    Text(payout.currency + " " + String.format(java.util.Locale.US, "%.2f", payout.amountMinor / 100.0) + " · " + payout.status)
                 }
             }
         }
@@ -314,10 +314,7 @@ fun CreatorWalletPanel(
                     OutlinedTextField(value = amount, onValueChange = { amount = it.filter(Char::isDigit).take(12) },
                         label = { Text("Amount in minor units") },
                         supportingText = { Text("INR uses paise. Example: 50000 = ₹500.") })
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OutlinedButton(onClick = { method = "india_manual_upi"; currency = "INR" }) { Text("India UPI") }
-                        OutlinedButton(onClick = { method = "international_manual_payoneer"; currency = "USD" }) { Text("Payoneer USD") }
-                    }
+                    Text("Payout method: India UPI (INR)", fontWeight = FontWeight.Medium)
                     Text("Never share your UPI PIN, OTP or account password.")
                 }
             },
