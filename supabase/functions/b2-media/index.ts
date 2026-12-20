@@ -1,3 +1,4 @@
+import { getSupabaseAdminKey } from "../_shared/supabase-admin-key.ts";
 import { S3Client, DeleteObjectCommand, GetObjectCommand, PutObjectCommand } from "npm:@aws-sdk/client-s3@3.750.0";
 import { getSignedUrl } from "npm:@aws-sdk/s3-request-presigner@3.750.0";
 
@@ -80,7 +81,7 @@ Deno.serve(async (request: Request) => {
     if (action === "create_upload_url") {
       stage = "create_upload_url";
       if (!auth.userId) return json(401, { error: "Sign in before uploading media" });
-      const service = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
+      const service = getSupabaseAdminKey();
       if (!service) return json(503, { error: "Upload authorization is not configured" });
       const enforcement = await fetch(
         auth.base + "/rest/v1/account_enforcements?select=status&user_id=eq." + encodeURIComponent(auth.userId) + "&limit=1",
@@ -137,7 +138,7 @@ Deno.serve(async (request: Request) => {
       for (const key of keys) {
         await client.send(new DeleteObjectCommand({ Bucket: bucket, Key: key }));
       }
-      const service = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
+      const service = getSupabaseAdminKey();
       if (service) {
         await fetch(
           auth.base + "/rest/v1/media_assets?post_id=eq." + encodeURIComponent(postId) + "&storage_path=like.b2%3A%2F%2F*",
@@ -155,7 +156,7 @@ Deno.serve(async (request: Request) => {
       if (!key.startsWith(auth.userId + "/posts/") || key.includes("..") || key.startsWith("/")) {
         return json(400, { error: "Invalid upload reference" });
       }
-      const service = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
+      const service = getSupabaseAdminKey();
       if (!service) return json(503, { error: "Upload cleanup is not configured" });
       const headers = { apikey: service, Authorization: "Bearer " + service };
       const [posts, assets] = await Promise.all([
@@ -180,7 +181,7 @@ Deno.serve(async (request: Request) => {
       if (!key.startsWith("b2://") || key.slice(5).startsWith("/") || key.includes("..")) {
         return json(400, { error: "Invalid media reference" });
       }
-      const service = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
+      const service = getSupabaseAdminKey();
       if (!service) return json(503, { error: "Media access is not configured" });
       const guestHeaders = { apikey: service, Authorization: "Bearer " + service };
       const postResponse = await fetch(
