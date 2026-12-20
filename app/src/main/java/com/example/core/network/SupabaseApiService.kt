@@ -446,6 +446,25 @@ interface SupabasePostgrestApi {
     ): Response<ProfileCountsDto>
 
     @GET("rest/v1/user_preferences")
+    suspend fun getMyMessagePrivacy(
+        @Query("user_id") userIdEq: String,
+        @Query("select") select: String = "message_privacy",
+        @Query("limit") limit: Int = 1,
+    ): Response<List<Map<String, String>>>
+
+    @PATCH("rest/v1/user_preferences")
+    suspend fun updateMyMessagePrivacy(
+        @Query("user_id") userIdEq: String,
+        @Body updates: Map<String, String>,
+    ): Response<ResponseBody>
+
+    @POST("rest/v1/rpc/request_private_connection")
+    suspend fun requestPrivateConnection(@Body params: Map<String, String>): Response<String>
+
+    @POST("rest/v1/rpc/respond_private_connection")
+    suspend fun respondPrivateConnection(@Body params: Map<String, Any>): Response<ResponseBody>
+
+    @GET("rest/v1/user_preferences")
     suspend fun getMyNotificationPreferences(
         @Query("user_id") userIdEq: String,
         @Query("select") select: String = "notify_likes,notify_comments,notify_messages,notify_community_updates",
