@@ -191,7 +191,7 @@ fun SettingsScreen(
                 // Privacy & 16+ Safety Controls
                 item {
                     var isPrivate by remember(myProfile) { mutableStateOf(myProfile?.isPrivate ?: false) }
-                    var allowDms by remember(myProfile) { mutableStateOf(myProfile?.allowDmsFrom ?: "following_only") }
+                    var allowDms by remember(uiState.messagePrivacy) { mutableStateOf(uiState.messagePrivacy) }
 
                     SkillectCard(modifier = Modifier.fillMaxWidth()) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -208,7 +208,7 @@ fun SettingsScreen(
                             Column(modifier = Modifier.weight(1f)) {
                                 Text("Private Account", style = MaterialTheme.typography.bodyMedium)
                                 Text(
-                                    "Only approved network connections see private updates.",
+                                    "People must request approval before they can follow and see private updates.",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
@@ -227,7 +227,7 @@ fun SettingsScreen(
                         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             listOf(
                                 "everyone" to "Everyone",
-                                "following_only" to "Following Only",
+                                "mutual_connections" to "Mutual Connections",
                                 "nobody" to "Nobody",
                             ).forEach { (key, label) ->
                                 SkillChip(
