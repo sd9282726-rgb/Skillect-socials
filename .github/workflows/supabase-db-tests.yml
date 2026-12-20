@@ -1,0 +1,54 @@
+name: Supabase Database and Edge Function Tests
+
+on:
+  push:
+    branches:
+      - feature/stage-b-profile-creator-analytics
+  pull_request:
+    branches:
+      - feature/stage-a-content-view-tracking
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: supabase-tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  database-tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Supabase CLI
+        uses: supabase/setup-cli@v1
+        with:
+          version: 2.81.3
+
+      - name: Start isolated local Supabase stack
+        run: supabase start
+
+      - name: Replay all migrations against local database
+        run: supabase db reset
+
+      - name: Run pgTAP database and payout tests
+        run: supabase test db
+
+  edge-function-unit-tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Deno
+        uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+
+      - name: Test Gemini moderation decision handling
+        run: deno test supabase/functions/auto-moderate-video/decision_test.ts
