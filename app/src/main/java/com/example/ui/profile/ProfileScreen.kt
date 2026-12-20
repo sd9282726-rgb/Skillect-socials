@@ -106,6 +106,11 @@ import com.example.core.designsystem.SkillectPrimaryButton
 import com.example.core.designsystem.VerifiedCreatorBadge
 import com.example.core.media.MediaUploadManager
 import com.example.core.media.VideoPlayerBox
+import com.example.ui.feed.CommentsBottomSheet
+import com.example.ui.feed.FeedUiState
+import com.example.ui.feed.FeedViewModel
+import com.example.ui.feed.PostCard
+import com.example.core.network.PostDto
 import com.example.ui.feed.ReportContentDialog
 import com.example.ui.creator.CreatorWalletPanel
 import com.example.ui.auth.OnboardingSkillCatalog
@@ -144,6 +149,9 @@ fun ProfileScreen(
     currentUserId: String,
     uiState: ProfileSettingsUiState,
     viewModel: ProfileSettingsViewModel,
+    feedUiState: FeedUiState,
+    feedViewModel: FeedViewModel,
+    onSearchHashtag: (String) -> Unit = {},
     mediaUploadManager: MediaUploadManager,
     onOpenSettings: () -> Unit,
     onOpenConversation: (conversationId: String, peerName: String) -> Unit = { _, _ -> },
@@ -209,6 +217,8 @@ fun ProfileScreen(
     var showNetworkSheet by remember { mutableStateOf(false) }
     var showPrivateMessageDialog by remember { mutableStateOf(false) }
     var pendingProfileDelete by remember { mutableStateOf<Pair<String, String>?>(null) }
+    var pendingPostReport by remember { mutableStateOf<PostDto?>(null) }
+    var quoteTarget by remember { mutableStateOf<PostDto?>(null) }
 
     LaunchedEffect(selectedTab, isOwnProfile, effectiveCurrentUserId, profile?.id) {
         if (selectedTab == 4 && isOwnProfile) viewModel.refreshSavedContent()
@@ -219,6 +229,10 @@ fun ProfileScreen(
             viewModel.cancelCreatorAnalyticsRefresh()
             viewModel.cancelCreatorWalletRefresh()
         }
+    }
+
+    LaunchedEffect(profile?.id, uiState.isFollowing) {
+        profile?.id?.takeIf { it != currentUserId }?.let { feedViewModel.setFollowStateLocally(it, uiState.isFollowing) }
     }
 
     LaunchedEffect(isOwnProfile) {
@@ -417,7 +431,8 @@ fun ProfileScreen(
                                     modifier = Modifier.testTag("profile_message_button"),
                                 )
                                 SkillectPrimaryButton(
-                                    text = if (uiState.isFollowing) "Disconnect" else "Connect",
+                                    text = if (uiState.isFollowActionPending) "Updating..." else if (uiState.isFollowing) "Disconnect" else "Connect",
+                                    enabled = !uiState.isFollowActionPending,
                                     onClick = {
                                         if (effectiveCurrentUserId.isBlank()) {
                                             onRequireAuth(false, "Sign in to connect with creators and build your network.")
