@@ -131,7 +131,7 @@ Deno.serve(async (request: Request) => {
     : true;
   if (!pushEnabled) return json(200, { sent: 0, skipped: "push preference disabled" });
 
-  const titleByType: Record<string, string> = { like: "New like", comment: "New comment", reply: "New reply", follow: "New connection", message: "New message", community: "Community update" };
+  const titleByType: Record<string, string> = { like: "New like", comment: "New comment", reply: "New reply", follow: "New connection", connection_request: "Connection request", connection_request_accepted: "Connection request approved", message_request: "Message request", message_request_accepted: "Message request accepted", message: "New message", community: "Community update" };
   const title = titleByType[String(record.type || "")] || "Skillect update";
   const body = String(record.message || "You have new activity on Skillect").slice(0, 240);
   let sent = 0;
