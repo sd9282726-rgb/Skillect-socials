@@ -206,23 +206,23 @@ BEGIN
         (v_post_author, NEW.author_id, v_type, NEW.post_id, 'post', v_title,
          left(NEW.content, 120), 'post_comment:' || NEW.id::text || ':' || v_post_author::text)
       ON CONFLICT (event_key) WHERE event_key IS NOT NULL DO NOTHING;
+    END IF;
 
-      IF NEW.parent_comment_id IS NOT NULL THEN
-        SELECT author_id INTO v_parent_author
-        FROM public.post_comments
-        WHERE id = NEW.parent_comment_id;
-        IF v_parent_author IS NOT NULL
-           AND v_parent_author <> NEW.author_id
-           AND v_parent_author <> v_post_author
-           AND NOT public.is_blocked_between(v_parent_author, NEW.author_id) THEN
-          INSERT INTO public.notifications
-            (recipient_id, actor_id, type, entity_id, entity_type, title, body, event_key)
-          VALUES
-            (v_parent_author, NEW.author_id, 'reply', NEW.post_id, 'post',
-             'New reply to your comment', left(NEW.content, 120),
-             'comment_reply:' || NEW.id::text || ':' || v_parent_author::text)
-          ON CONFLICT (event_key) WHERE event_key IS NOT NULL DO NOTHING;
-        END IF;
+    IF NEW.parent_comment_id IS NOT NULL THEN
+      SELECT author_id INTO v_parent_author
+      FROM public.post_comments
+      WHERE id = NEW.parent_comment_id;
+      IF v_parent_author IS NOT NULL
+         AND v_parent_author <> NEW.author_id
+         AND v_parent_author IS DISTINCT FROM v_post_author
+         AND NOT public.is_blocked_between(v_parent_author, NEW.author_id) THEN
+        INSERT INTO public.notifications
+          (recipient_id, actor_id, type, entity_id, entity_type, title, body, event_key)
+        VALUES
+          (v_parent_author, NEW.author_id, 'reply', NEW.post_id, 'post',
+           'New reply to your comment', left(NEW.content, 120),
+           'comment_reply:' || NEW.id::text || ':' || v_parent_author::text)
+        ON CONFLICT (event_key) WHERE event_key IS NOT NULL DO NOTHING;
       END IF;
     END IF;
     RETURN NEW;
