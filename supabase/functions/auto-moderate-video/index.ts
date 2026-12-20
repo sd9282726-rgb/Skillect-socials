@@ -1,4 +1,5 @@
 import { parseModerationDecision } from "./decision.ts";
+import { getSupabaseAdminKey } from "../_shared/supabase-admin-key.ts";
 const cors={"Access-Control-Allow-Origin":"*","Access-Control-Allow-Headers":"authorization, apikey, content-type, x-client-info","Access-Control-Allow-Methods":"POST, OPTIONS"};
 const json=(status:number,body:Record<string,unknown>)=>new Response(JSON.stringify(body),{status,headers:{...cors,"Content-Type":"application/json","Cache-Control":"no-store"}});
 const h=(key:string)=>({apikey:key,Authorization:"Bearer "+key});
@@ -11,7 +12,7 @@ function outputText(v:unknown):string {
 Deno.serve(async(req:Request)=>{
  if(req.method==="OPTIONS")return new Response("ok",{headers:cors});
  if(req.method!=="POST")return json(405,{error:"Method not allowed"});
- const base=Deno.env.get("SUPABASE_URL"),service=Deno.env.get("SUPABASE_SERVICE_ROLE_KEY"),key=Deno.env.get("GEMINI_API_KEY");
+ const base=Deno.env.get("SUPABASE_URL"),service=getSupabaseAdminKey(),key=Deno.env.get("GEMINI_API_KEY");
  if(!base||!service||!key)return json(503,{error:"Automatic video moderation is not configured"});
  if(req.headers.get("Authorization")!=="Bearer "+service)return json(401,{error:"Unauthorized"});
  let x:Record<string,unknown>;try{x=await req.json();}catch{return json(400,{error:"Invalid JSON"});}
