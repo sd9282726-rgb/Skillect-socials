@@ -1200,22 +1200,20 @@ class SkillectRepository(
         amountMinor: Long,
         payoutMethod: String,
         currency: String,
+        upiVpa: String,
     ): Result<CreatorPayoutRequestDto> = guardConfigured {
         if (expectedViewerId.isBlank() || sessionStore.currentSession().userId != expectedViewerId ||
             requireUserId("request a creator payout").isNullOrBlank()
         ) {
             return@guardConfigured Result.failure(AuthenticationRequiredException("request a creator payout"))
         }
-        if (amountMinor <= 0L || payoutMethod != "india_manual_upi" || currency != "INR") {
-            return@guardConfigured Result.failure(IllegalArgumentException("Invalid payout request"))
+        val normalizedVpa = upiVpa.trim()
+        val validVpa = Regex("^[A-Za-z0-9][A-Za-z0-9._-]{1,127}@[A-Za-z0-9][A-Za-z0-9.-]{1,63}$").matches(normalizedVpa)
+        if (amountMinor <= 0L || payoutMethod != "india_manual_upi" || currency != "INR" || !validVpa) {
+            return@guardConfigured Result.failure(IllegalArgumentException("Enter a valid UPI ID and a positive INR payout amount."))
         }
         val response = postgrestApi.createCreatorPayoutRequest(
-            CreateCreatorPayoutRequestDto(
-                creatorId = expectedViewerId,
-                payoutMethod = payoutMethod,
-                amountMinor = amountMinor,
-                currency = currency,
-            ),
+            CreateCreatorPayoutRequestDto(amountMinor = amountMinor, upiVpa = normalizedVpa),
         )
         if (sessionStore.currentSession().userId != expectedViewerId) {
             return@guardConfigured Result.failure(AuthenticationRequiredException("request a creator payout"))
