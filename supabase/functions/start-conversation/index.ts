@@ -98,22 +98,25 @@ Deno.serve(async (request: Request) => {
     ]);
     if (Array.isArray(restrictions) && restrictions.length) return json(403, { error: "Messaging is unavailable for a restricted account" });
     if (Array.isArray(blocked) && blocked.length) return json(403, { error: "Messaging is unavailable because one account has blocked the other" });
-    if (is16To17(recipient.date_of_birth) && (!Array.isArray(targetFollowsSender) || !targetFollowsSender.length)) {
-      return json(403, { error: "This 16–17 account only accepts messages from people it follows" });
+    const isMutual = Array.isArray(targetFollowsSender) && targetFollowsSender.length > 0 &&
+      Array.isArray(senderFollowsTarget) && senderFollowsTarget.length > 0;
+    if (is16To17(recipient.date_of_birth) && !isMutual) {
+      return json(403, { error: "This 16–17 account only accepts messages from mutual connections" });
     }
     const pref = preferences?.[0] || {};
     let messagePrivacy = String(pref.message_privacy || "").toLowerCase();
-    if (!["everyone", "following", "nobody"].includes(messagePrivacy)) {
+    if (messagePrivacy === "following") messagePrivacy = "mutual_connections";
+    if (!["everyone", "mutual_connections", "nobody"].includes(messagePrivacy)) {
       messagePrivacy = pref.allow_message_requests === false ? "nobody" : "everyone";
-    }
-    if (recipient.is_private && (!Array.isArray(senderFollowsTarget) || !senderFollowsTarget.length)) {
-      return json(403, { error: "Follow this private profile before starting a conversation" });
     }
     if (messagePrivacy === "nobody") {
       return json(403, { error: "This person is not accepting new messages" });
     }
-    if (messagePrivacy === "following" && (!Array.isArray(targetFollowsSender) || !targetFollowsSender.length)) {
-      return json(403, { error: "Only people they follow can message them" });
+    if (messagePrivacy === "mutual_connections" && !isMutual) {
+      return json(403, { error: "This person only accepts messages from mutual connections" });
+    }
+    if (recipient.is_private && !isMutual) {
+      return json(403, { error: "Follow this private profile before starting a conversation" });
     }
     const existingIds = [...new Set((ownRows || []).map((row: any) => row.conversation_id))];
     if (existingIds.length) {
