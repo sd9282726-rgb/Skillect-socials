@@ -183,3 +183,15 @@ The following production functions were deployed from the matching source files 
 - Configure `GEMINI_API_KEY` as a Supabase Edge Function secret before deployment. Do not put it in the Android app or commit a real key.
 - Gemini moderation is probabilistic and cannot guarantee detection of every violation. The implementation needs adversarial testing, policy tuning, retry/monitoring, and a verified end-to-end test before release.
 - These function changes are committed to the Stage B branch only. They have not been deployed to Supabase production. No live moderation behaviour has changed.
+
+## Creator monetization foundation (Stage B branch only)
+
+- Migration `20261220103000_creator_monetization_foundation.sql` adds separate records for platform rewards, paid content assignments, creator earnings, 18+ monetization verification, and payout requests.
+- Creator balances use an append-only ledger. Platform reward credits are inserted by trusted server/admin workflows; approving a content assignment creates one credit; marking a payout paid creates one debit with a required transaction reference.
+- Payout requests reserve available balance to prevent concurrent over-withdrawal. Failed/cancelled requests do not debit the creator and release the reservation.
+- Indian payout method is manual UPI; international payout method is manual Payoneer. The schema intentionally has no UPI ID, bank account, card, Payoneer login, PIN, OTP, PAN, Aadhaar, or identity-document fields.
+- Creators can read only their own assignments, ledger entries, and payout requests. They can only insert a fresh pending payout request. Trusted service-role workflows control verification, reward credits, assignment decisions, and payout status.
+- Payout requests are blocked unless the creator's profile date of birth indicates age 18+ and a separate trusted verification record confirms 18+ eligibility. The verification table stores only the decision and audit metadata, not identity documents.
+- Creator Analytics events are explicitly not used as payout evidence. Platform reward criteria and budgets still need a separately reviewed policy; AdMob clicks/views must never be rewarded.
+- This migration is committed to the Stage B branch only. It has **not** been applied to Supabase production. No payout UI, admin operations UI, payment execution, provider integration, or legal/tax workflow has been deployed. Android build and database migration tests remain outstanding.
+
