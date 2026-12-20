@@ -1120,16 +1120,20 @@ class SkillectRepository(
         expectedViewerId: String,
         amountMinor: Long,
         payoutMethod: String,
+        currency: String,
     ): Result<CreatorPayoutRequestDto> = guardConfigured {
         if (expectedViewerId.isBlank() || sessionStore.currentSession().userId != expectedViewerId ||
             requireUserId("request a creator payout").isNullOrBlank()
         ) {
             return@guardConfigured Result.failure(AuthenticationRequiredException("request a creator payout"))
         }
-        if (amountMinor <= 0L || payoutMethod !in setOf("india_manual_upi", "international_manual_payoneer")) {
+        if (amountMinor <= 0L || payoutMethod !in setOf("india_manual_upi", "international_manual_payoneer") ||
+            !currency.matches(Regex("^[A-Z]{3}$")) ||
+            (payoutMethod == "india_manual_upi" && currency != "INR") ||
+            (payoutMethod == "international_manual_payoneer" && currency == "INR")
+        ) {
             return@guardConfigured Result.failure(IllegalArgumentException("Invalid payout request"))
         }
-        val currency = if (payoutMethod == "india_manual_upi") "INR" else "USD"
         val response = postgrestApi.createCreatorPayoutRequest(
             CreateCreatorPayoutRequestDto(
                 creatorId = expectedViewerId,
