@@ -23,6 +23,7 @@ import com.example.core.network.SavedPostDto
 import com.example.core.network.UserPreferences
 import com.example.data.repository.SkillectRepository
 import com.example.data.repository.CreatorWalletData
+import com.example.core.network.AdminCreatorPayoutRequestDto
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
@@ -49,6 +50,10 @@ data class ProfileSettingsUiState(
     val creatorWallet: CreatorWalletData? = null,
     val isLoadingCreatorWallet: Boolean = false,
     val creatorWalletError: String? = null,
+    val isMonetizationAdmin: Boolean = false,
+    val adminCreatorPayouts: List<AdminCreatorPayoutRequestDto> = emptyList(),
+    val isLoadingAdminCreatorPayouts: Boolean = false,
+    val adminCreatorPayoutError: String? = null,
     val savedPosts: List<SavedPostDto> = emptyList(),
     val blockedAccounts: List<BlockRowDto> = emptyList(),
     val networkProfiles: List<ProfileDto> = emptyList(),
@@ -907,22 +912,40 @@ class ProfileSettingsViewModel(
                 auditLogs = emptyList(),
                 moderationAppeals = emptyList(),
                 moderationMedia = emptyList(),
+                isMonetizationAdmin = false,
+                adminCreatorPayouts = emptyList(),
+                isLoadingAdminCreatorPayouts = true,
+                adminCreatorPayoutError = null,
             )
         }
         viewModelScope.launch {
+            // Financial access is checked by the database RPC against profiles.role=admin
+            // and account_status=active; moderator permissions never grant payout access.
+            val payoutQueue = repository.fetchAdminCreatorPayouts()
             val canModerate = repository.currentUserCanModerate()
-            if (!canModerate) {
-                _uiState.update {
-                    it.copy(
-                        isModerator = false,
-                        moderationReports = emptyList(),
-                        auditLogs = emptyList(),
-                        moderationAppeals = emptyList(),
-                        moderationMedia = emptyList(),
-                    )
-                }
-                return@launch
-            }
+            payoutQueue.fold(
+                onSuccess = { rows ->
+                    _uiState.update {
+                        it.copy(
+                            isMonetizationAdmin = true,
+                            adminCreatorPayouts = rows,
+                            isLoadingAdminCreatorPayouts = false,
+                            adminCreatorPayoutError = null,
+                        )
+                    }
+                },
+                onFailure = { error ->
+                    _uiState.update {
+                        it.copy(
+                            isMonetizationAdmin = false,
+                            adminCreatorPayouts = emptyList(),
+                            isLoadingAdminCreatorPayouts = false,
+                            adminCreatorPayoutError = if (canModerate) error.message else null,
+                        )
+                    }
+                },
+            )
+            if (!canModerate) return@launch
             val reports = repository.fetchModerationReports().getOrDefault(emptyList())
             val logs = repository.fetchAuditLogs().getOrDefault(emptyList())
             val appeals = repository.fetchModerationAppeals().getOrDefault(emptyList())
@@ -936,6 +959,34 @@ class ProfileSettingsViewModel(
                     moderationMedia = media,
                 )
             }
+        }
+    }
+
+    fun refreshAdminCreatorPayouts() {
+        viewModelScope.launch {
+            _uiState.update { it.copy(isLoadingAdminCreatorPayouts = true, adminCreatorPayoutError = null) }
+            repository.fetchAdminCreatorPayouts().fold(
+                onSuccess = { rows ->
+                    _uiState.update { it.copy(isMonetizationAdmin = true, adminCreatorPayouts = rows, isLoadingAdminCreatorPayouts = false) }
+                },
+                onFailure = { error ->
+                    _uiState.update { it.copy(isLoadingAdminCreatorPayouts = false, adminCreatorPayoutError = error.message ?: "Payout queue could not be refreshed.") }
+                },
+            )
+        }
+    }
+
+    fun transitionAdminCreatorPayout(requestId: String, nextStatus: String, paymentReference: String?) {
+        viewModelScope.launch {
+            repository.transitionAdminCreatorPayout(requestId, nextStatus, paymentReference).fold(
+                onSuccess = {
+                    _uiState.update { it.copy(statusMessage = "Payout request updated. No money was transferred by Skillect.") }
+                    refreshAdminCreatorPayouts()
+                },
+                onFailure = { error ->
+                    _uiState.update { it.copy(statusMessage = error.message ?: "Payout request could not be updated.") }
+                },
+            )
         }
     }
 
