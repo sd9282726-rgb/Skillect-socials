@@ -5,6 +5,9 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
+import android.util.Base64
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
@@ -48,6 +51,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -69,6 +73,10 @@ import com.example.ui.profile.ProfileSettingsUiState
 import com.example.ui.profile.ProfileSettingsViewModel
 import com.example.ui.creator.CreatorPayoutAdminSection
 import com.example.ui.creator.CreatorPayoutRow
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.ByteArrayOutputStream
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -437,6 +445,63 @@ fun ModerationAdminScreen(
     val isAuthorizedMod = uiState.isModerator
     val isAuthorizedFinancialAdmin = uiState.isMonetizationAdmin
     val uriHandler = LocalUriHandler.current
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var geminiTestLoading by remember { mutableStateOf(false) }
+    var geminiTestResult by remember { mutableStateOf<String?>(null) }
+    var geminiTestError by remember { mutableStateOf<String?>(null) }
+    val geminiVideoPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        if (uri != null && isAuthorizedFinancialAdmin && !geminiTestLoading) {
+            geminiTestLoading = true
+            geminiTestResult = null
+            geminiTestError = null
+            scope.launch {
+                val selectedVideo = withContext(Dispatchers.IO) {
+                    runCatching {
+                        val mimeType = context.contentResolver.getType(uri) ?: "video/mp4"
+                        require(mimeType in setOf("video/mp4", "video/webm", "video/quicktime")) {
+                            "Choose an MP4, WebM, or QuickTime video."
+                        }
+                        val bytes = context.contentResolver.openInputStream(uri)?.use { input ->
+                            val output = ByteArrayOutputStream()
+                            val buffer = ByteArray(16 * 1024)
+                            var total = 0
+                            while (true) {
+                                val count = input.read(buffer)
+                                if (count < 0) break
+                                total += count
+                                require(total <= 8 * 1024 * 1024) { "Video must be 8 MB or smaller." }
+                                output.write(buffer, 0, count)
+                            }
+                            output.toByteArray()
+                        } ?: error("Could not open the selected video.")
+                        require(bytes.isNotEmpty()) { "The selected video is empty." }
+                        mimeType to Base64.encodeToString(bytes, Base64.NO_WRAP)
+                    }
+                }
+                selectedVideo.fold(
+                    onSuccess = { (mimeType, encodedVideo) ->
+                        viewModel.runGeminiModerationTest(mimeType, encodedVideo) { result ->
+                            result.fold(
+                                onSuccess = {
+                                    geminiTestResult = it
+                                    geminiTestLoading = false
+                                },
+                                onFailure = {
+                                    geminiTestError = it.message ?: "Gemini moderation test failed."
+                                    geminiTestLoading = false
+                                },
+                            )
+                        }
+                    },
+                    onFailure = {
+                        geminiTestError = it.message ?: "Could not read the selected video."
+                        geminiTestLoading = false
+                    },
+                )
+            }
+        }
+    }
 
     Box(
         modifier = modifier.fillMaxSize(),
@@ -488,6 +553,36 @@ fun ModerationAdminScreen(
                         onRefresh = viewModel::refreshAdminCreatorPayouts,
                         onAdvancePayout = viewModel::transitionAdminCreatorPayout,
                     )
+                }
+            }
+
+            if (isAuthorizedFinancialAdmin) {
+                item {
+                    SkillectCard(modifier = Modifier.fillMaxWidth()) {
+                        Text("Gemini video moderation test", style = MaterialTheme.typography.titleMedium)
+                        Spacer(modifier = Modifier.height(6.dp))
+                        Text(
+                            "Admin-only test endpoint. The selected video is sent to Gemini for a test decision only; it is not published, saved to Skillect, or added to the live moderation queue.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Spacer(modifier = Modifier.height(10.dp))
+                        TextButton(
+                            enabled = !geminiTestLoading,
+                            onClick = { geminiVideoPicker.launch("video/*") },
+                        ) {
+                            Text(if (geminiTestLoading) "Testing video…" else "Choose video and run test")
+                        }
+                        geminiTestError?.let {
+                            Spacer(modifier = Modifier.height(6.dp))
+                            Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                        }
+                        geminiTestResult?.let {
+                            Spacer(modifier = Modifier.height(8.dp))
+                            Text("Gemini test response", style = MaterialTheme.typography.titleSmall)
+                            Text(it, style = MaterialTheme.typography.bodySmall)
+                        }
+                    }
                 }
             }
 
