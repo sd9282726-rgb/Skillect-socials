@@ -426,14 +426,13 @@ data class SendMessageRequest(
 @JsonClass(generateAdapter = true)
 data class NotificationDto(
     val id: String,
-    @Json(name = "recipient_id") val recipientId: String = "",
+    @Json(name = "user_id") val userId: String = "",
     @Json(name = "actor_id") val actorId: String? = null,
     val type: String = "activity",
     @Json(name = "entity_id") val entityId: String? = null,
     @Json(name = "entity_type") val entityType: String? = null,
-    val title: String = "",
-    val body: String = "",
-    @Json(name = "is_read") val isRead: Boolean = false,
+    val message: String = "",
+    @Json(name = "read") val isRead: Boolean = false,
     @Json(name = "created_at") val createdAt: String = "",
     val actor: ProfileDto? = null,
 )
