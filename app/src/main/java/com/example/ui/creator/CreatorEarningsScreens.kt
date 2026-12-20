@@ -329,3 +329,82 @@ fun CreatorWalletPanel(
         )
     }
 }
+
+/** Admin-only payout queue section. Authorization and transitions are enforced by Supabase RPCs. */
+@Composable
+fun CreatorPayoutAdminSection(
+    payouts: List<CreatorPayoutRow>,
+    isLoading: Boolean,
+    error: String?,
+    onRefresh: () -> Unit,
+    onAdvancePayout: (requestId: String, nextStatus: String, paymentReference: String?) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    var confirmingPaidRequestId by remember { mutableStateOf<String?>(null) }
+    var paymentReference by remember { mutableStateOf("") }
+
+    Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Text("Creator payout queue", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+            TextButton(onClick = onRefresh) { Text("Refresh") }
+        }
+        Text("Admin-only manual review. Approving or processing a request does not transfer money.")
+        if (isLoading) {
+            androidx.compose.material3.CircularProgressIndicator()
+        } else if (error != null) {
+            Text(error, color = MaterialTheme.colorScheme.error)
+        } else if (payouts.isEmpty()) {
+            Text("No creator payout requests.")
+        } else {
+            payouts.forEach { payout ->
+                Card {
+                    Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text("Creator ${payout.creatorLabel}", fontWeight = FontWeight.SemiBold)
+                        Text("${payout.amountLabel} · ${payout.methodLabel}")
+                        Text("Status: ${payout.statusLabel}", style = MaterialTheme.typography.bodySmall)
+                        if (!payout.isTerminal) {
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                OutlinedButton(onClick = { onAdvancePayout(payout.id, "approved", null) }) { Text("Approve") }
+                                OutlinedButton(onClick = { onAdvancePayout(payout.id, "processing", null) }) { Text("Processing") }
+                                Button(onClick = {
+                                    confirmingPaidRequestId = payout.id
+                                    paymentReference = ""
+                                }) { Text("Confirm paid") }
+                            }
+                            Text("Only confirm payment after a successful manual transfer and a valid transaction reference.",
+                                color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    confirmingPaidRequestId?.let { requestId ->
+        AlertDialog(
+            onDismissRequest = { confirmingPaidRequestId = null },
+            title = { Text("Confirm successful manual transfer") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("This records a transfer that has already succeeded outside Skillect. It does not send money.")
+                    OutlinedTextField(
+                        value = paymentReference,
+                        onValueChange = { paymentReference = it.take(200) },
+                        label = { Text("Transaction reference / UTR") },
+                        singleLine = true,
+                    )
+                }
+            },
+            confirmButton = {
+                Button(
+                    enabled = paymentReference.isNotBlank(),
+                    onClick = {
+                        onAdvancePayout(requestId, "paid", paymentReference.trim())
+                        confirmingPaidRequestId = null
+                    },
+                ) { Text("Record payout") }
+            },
+            dismissButton = { TextButton(onClick = { confirmingPaidRequestId = null }) { Text("Cancel") } },
+        )
+    }
+}
