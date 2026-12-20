@@ -233,7 +233,7 @@ $$;
 
 DROP TRIGGER IF EXISTS trg_community_member_change ON public.community_members;
 CREATE TRIGGER trg_community_member_change
-AFTER INSERT OR UPDATE OF status OR DELETE ON public.community_members
+AFTER INSERT OR UPDATE OR DELETE ON public.community_members
 FOR EACH ROW
 EXECUTE FUNCTION public.handle_community_member_change();
 
@@ -378,7 +378,7 @@ $$;
 
 DROP TRIGGER IF EXISTS trg_community_post_notifications ON public.posts;
 CREATE TRIGGER trg_community_post_notifications
-AFTER INSERT OR UPDATE OF moderation_status ON public.posts
+AFTER INSERT OR UPDATE ON public.posts
 FOR EACH ROW
 EXECUTE FUNCTION public.notify_community_post();
 

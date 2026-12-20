@@ -221,6 +221,7 @@ fun NotificationsScreen(
                                         "community_join_approved" -> "Community request approved"
                                         "community_join_rejected" -> "Community request declined"
                                         "community_post" -> "New community post"
+                                        "community" -> notif.title.ifBlank { "Community update" }
                                         else -> when (notif.type.lowercase()) {
                                         "follow", "new_follower" -> "New connection"
                                         "new_message" -> "New message"
