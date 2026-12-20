@@ -298,11 +298,11 @@ returns trigger
 language plpgsql
 security definer
 set search_path = ''
-as $
+as $$
 begin
     raise exception 'Creator earning ledger entries are immutable';
 end;
-$;
+$$;
 
 revoke all on function private.prevent_creator_earning_entry_mutation() from public, anon, authenticated;
 
