@@ -1,7 +1,6 @@
 import { getSupabaseAdminKey } from "../_shared/supabase-admin-key.ts";
 
-import { S3Client, DeleteObjectCommand, HeadObjectCommand, GetObjectCommand } from "npm:@aws-sdk/client-s3@3.750.0";
-import { getSignedUrl } from "npm:@aws-sdk/s3-request-presigner@3.750.0";
+import { S3Client, DeleteObjectCommand, HeadObjectCommand } from "npm:@aws-sdk/client-s3@3.750.0";
 
 const cors = {
   "Access-Control-Allow-Origin": "*",
@@ -76,7 +75,6 @@ Deno.serve(async (request: Request) => {
       return json(503, { error: "Could not verify community access" });
     }
   }
-  const textForScreening = [caption, category, ...tags].filter(Boolean).join("\n");
   if (storageProvider !== "b2" || typeof storagePath !== "string" || !storagePath.startsWith(userId + "/posts/") || storagePath.includes("..") || storagePath.startsWith("/")) return json(400, { error: "Invalid video storage path" });
   const extension = storagePath.split(".").pop()?.toLowerCase();
   const mimeByExt: Record<string, string> = { mp4: "video/mp4", webm: "video/webm", mov: "video/quicktime" };
@@ -126,11 +124,6 @@ Deno.serve(async (request: Request) => {
   if (fileSize === 0) return json(400, { error: "The uploaded video is empty or could not be checked" });
   if (head.ContentType && head.ContentType !== mimeByExt[extension]) return json(415, { error: "Video content type does not match its file extension" });
   const mediaValue = "b2://" + storagePath;
-  const streamUrl = await getSignedUrl(
-    b2.client,
-    new GetObjectCommand({ Bucket: b2.bucket, Key: storagePath }),
-    { expiresIn: 3600 },
-  );
   const assetResponse = await fetch(base + "/rest/v1/media_assets", {
     method: "POST",
     headers: { ...adminHeaders(service), "Content-Type": "application/json", Prefer: "return=representation" },
