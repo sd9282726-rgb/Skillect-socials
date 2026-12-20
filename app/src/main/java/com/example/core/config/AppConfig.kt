@@ -32,8 +32,11 @@ object AppConfig {
             supabaseAnonKey.isNotBlank() &&
             !supabaseAnonKey.contains("YOUR_SUPABASE_ANON_KEY")
 
-    fun postShareUrl(postId: String): String =
-        "${supabaseUrl}/functions/v1/share-post/${android.net.Uri.encode(postId)}"
+    const val APPSTORE_LISTING_URL = "https://www.amazon.com/dp/B0HQ4H71L9"
+
+    // External shares should promote the public Skillect listing, never expose
+    // internal Supabase Edge Function endpoints.
+    fun postShareUrl(postId: String): String = APPSTORE_LISTING_URL
 
     const val MAX_POST_LENGTH = 5000
     const val MAX_COMMENT_LENGTH = 1500
