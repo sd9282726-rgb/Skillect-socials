@@ -57,6 +57,7 @@ fun NotificationsScreen(
     onOpenPost: (String) -> Unit = {},
     onOpenCommunity: (String) -> Unit = {},
     onOpenConversation: (String) -> Unit = {},
+    onOpenMessageRequests: () -> Unit = {},
     onRequireAuth: (createAccount: Boolean, reason: String) -> Unit = { _, _ -> },
     modifier: Modifier = Modifier,
 ) {
@@ -227,6 +228,7 @@ fun NotificationsScreen(
                                         "post" -> notif.entityId?.let(onOpenPost)
                                         "community" -> notif.entityId?.let(onOpenCommunity)
                                         "conversation" -> notif.entityId?.let(onOpenConversation)
+                                        "message_request" -> onOpenMessageRequests()
                                         "profile" -> (notif.entityId ?: notif.actorId)?.let(onOpenProfile)
                                         else -> when (notif.type.lowercase()) {
                                             "follow" -> notif.actorId?.let(onOpenProfile)
@@ -253,6 +255,7 @@ fun NotificationsScreen(
                                 Column(modifier = Modifier.weight(1f)) {
                                     val displayTitle = when (notif.entityType) {
                                         "follow_request" -> "Connection request"
+                                        "message_request" -> "Message request"
                                         "profile" -> if (notif.type == "connection_request_accepted") "Connection request approved" else "Profile update"
                                         "community_join_request" -> "Community join request"
                                         "community_join_approved" -> "Community request approved"
