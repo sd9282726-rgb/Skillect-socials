@@ -232,3 +232,103 @@ fun CreatorMonetizationAdminScreen(
         )
     }
 }
+
+/** Compact wallet panel for the creator analytics tab. */
+@Composable
+fun CreatorWalletPanel(
+    wallet: com.example.data.repository.CreatorWalletData?,
+    isLoading: Boolean,
+    error: String?,
+    onRefresh: () -> Unit,
+    onRequestPayout: (amountMinor: Long, method: String, currency: String) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    var showDialog by remember { mutableStateOf(false) }
+    var amount by remember { mutableStateOf("") }
+    var method by remember { mutableStateOf("india_manual_upi") }
+    var currency by remember { mutableStateOf("INR") }
+
+    Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Text("Creator wallet", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+            TextButton(onClick = onRefresh) { Text("Refresh") }
+        }
+        if (isLoading) {
+            androidx.compose.material3.CircularProgressIndicator()
+        } else if (error != null) {
+            Text(error, color = MaterialTheme.colorScheme.error)
+        } else if (wallet == null) {
+            Text("Your wallet information will appear here when available.")
+        } else {
+            val credits = wallet.earnings.filter { it.balanceStatus == "available" }
+                .groupBy { it.currency }
+                .mapValues { item -> item.value.sumOf { if (it.entryKind == "credit") it.amountMinor else -it.amountMinor } }
+            val reserved = wallet.payouts.filter { it.status == "requested" || it.status == "approved" || it.status == "processing" }
+                .groupBy { it.currency }.mapValues { item -> item.value.sumOf { it.amountMinor } }
+            Card {
+                Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(if (wallet.monetizationStatus.eligible) "Verified 18+ creator" else "18+ verification required",
+                        color = if (wallet.monetizationStatus.eligible) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error)
+                    Text("Available balance", fontWeight = FontWeight.SemiBold)
+                    if (credits.isEmpty()) Text("No approved rewards yet")
+                    credits.forEach { item ->
+                        val available = item.value - (reserved[item.key] ?: 0L)
+                        Text(item.key + " " + String.format(java.util.Locale.US, "%.2f", available / 100.0))
+                    }
+                    Text("Reserved: " + (reserved.entries.joinToString { it.key + " " + it.value }.ifBlank { "None" }),
+                        style = MaterialTheme.typography.bodySmall)
+                }
+            }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                Text("Reward and payout history", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                if (wallet.monetizationStatus.eligible) Button(onClick = { showDialog = true }) { Text("Request payout") }
+            }
+            wallet.earnings.take(10).forEach { entry ->
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Column(Modifier.weight(1f)) {
+                        Text(entry.description, fontWeight = FontWeight.Medium)
+                        Text(entry.earningSource.replace('_', ' ') + " · " + entry.createdAt.take(10),
+                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    Text((if (entry.entryKind == "debit") "−" else "+") + entry.currency + " " + entry.amountMinor)
+                }
+            }
+            wallet.payouts.take(10).forEach { payout ->
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Column(Modifier.weight(1f)) {
+                        Text("Payout request", fontWeight = FontWeight.Medium)
+                        Text(payout.payoutMethod.replace('_', ' ') + " · " + payout.requestedAt.take(10),
+                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    Text(payout.currency + " " + payout.amountMinor + " · " + payout.status)
+                }
+            }
+        }
+    }
+    if (showDialog) {
+        AlertDialog(
+            onDismissRequest = { showDialog = false },
+            title = { Text("Request a payout") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(value = amount, onValueChange = { amount = it.filter(Char::isDigit).take(12) },
+                        label = { Text("Amount in minor units") },
+                        supportingText = { Text("INR uses paise. Example: 50000 = ₹500.") })
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedButton(onClick = { method = "india_manual_upi"; currency = "INR" }) { Text("India UPI") }
+                        OutlinedButton(onClick = { method = "international_manual_payoneer"; currency = "USD" }) { Text("Payoneer USD") }
+                    }
+                    Text("Never share your UPI PIN, OTP or account password.")
+                }
+            },
+            confirmButton = {
+                Button(enabled = (amount.toLongOrNull() ?: 0L) > 0L && wallet?.monetizationStatus?.eligible == true,
+                    onClick = {
+                        amount.toLongOrNull()?.takeIf { it > 0L }?.let { onRequestPayout(it, method, currency) }
+                        showDialog = false
+                    }) { Text("Submit request") }
+            },
+            dismissButton = { TextButton(onClick = { showDialog = false }) { Text("Cancel") } },
+        )
+    }
+}
