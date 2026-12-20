@@ -107,6 +107,7 @@ import com.example.core.designsystem.VerifiedCreatorBadge
 import com.example.core.media.MediaUploadManager
 import com.example.core.media.VideoPlayerBox
 import com.example.ui.feed.ReportContentDialog
+import com.example.ui.creator.CreatorWalletPanel
 import com.example.ui.auth.OnboardingSkillCatalog
 import com.example.ui.auth.OnboardingValidation
 import kotlinx.coroutines.launch
@@ -213,8 +214,10 @@ fun ProfileScreen(
         if (selectedTab == 4 && isOwnProfile) viewModel.refreshSavedContent()
         if (selectedTab == 5 && isOwnProfile) {
             viewModel.refreshCreatorAnalytics()
+            viewModel.refreshCreatorWallet()
         } else {
             viewModel.cancelCreatorAnalyticsRefresh()
+            viewModel.cancelCreatorWalletRefresh()
         }
     }
 
@@ -1028,6 +1031,14 @@ fun ProfileScreen(
                                 analytics = uiState.creatorAnalytics,
                                 isLoading = uiState.isLoadingCreatorAnalytics,
                                 error = uiState.creatorAnalyticsError,
+                            )
+                            Spacer(Modifier.height(18.dp))
+                            CreatorWalletPanel(
+                                wallet = uiState.creatorWallet,
+                                isLoading = uiState.isLoadingCreatorWallet,
+                                error = uiState.creatorWalletError,
+                                onRefresh = viewModel::refreshCreatorWallet,
+                                onRequestPayout = viewModel::requestCreatorWalletPayout,
                             )
                         }
                     }
