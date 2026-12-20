@@ -27,3 +27,8 @@ export function parseModerationDecision(raw: string): ParsedModerationDecision |
     : "Automatic moderation decision";
   return { decision, reason };
 }
+
+/** A safe video is publishable only when its caption has also passed screening. */
+export function canPublishAutomatically(decision: ModerationDecision, captionPendingReview: boolean): boolean {
+  return decision === "safe" && !captionPendingReview;
+}
