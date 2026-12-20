@@ -190,6 +190,7 @@ AS $$
 DECLARE
   v_post_author uuid;
   v_parent_author uuid;
+  v_parent_id uuid;
   v_type text;
 BEGIN
   PERFORM set_config('app.internal_trigger', 'on', true);
@@ -198,7 +199,11 @@ BEGIN
     WHERE id = NEW.post_id RETURNING author_id INTO v_post_author;
     IF v_post_author IS NOT NULL AND v_post_author <> NEW.author_id
        AND NOT NOT EXISTS (SELECT 1 FROM public.blocks b WHERE (b.blocker_id = v_post_author AND b.blocked_id = NEW.author_id) OR (b.blocker_id = NEW.author_id AND b.blocked_id = v_post_author)) THEN
-      v_type := CASE WHEN NEW.parent_id IS NOT NULL THEN 'reply' ELSE 'comment' END;
+      v_parent_id := COALESCE(
+        NULLIF(to_jsonb(NEW)->>'parent_id', '')::uuid,
+        NULLIF(to_jsonb(NEW)->>'parent_comment_id', '')::uuid
+      );
+      v_type := CASE WHEN v_parent_id IS NOT NULL THEN 'reply' ELSE 'comment' END;
       INSERT INTO public.notifications
         (user_id, actor_id, type, entity_id, entity_type, message, event_key)
       VALUES
@@ -207,10 +212,14 @@ BEGIN
       ON CONFLICT (event_key) WHERE event_key IS NOT NULL DO NOTHING;
     END IF;
 
-    IF NEW.parent_id IS NOT NULL THEN
-      SELECT author_id INTO v_parent_author
-      FROM public.comments
-      WHERE id = NEW.parent_id;
+    IF v_parent_id IS NOT NULL THEN
+      IF to_regclass('public.comments') IS NOT NULL THEN
+        EXECUTE 'SELECT author_id FROM public.comments WHERE id = $1'
+          INTO v_parent_author USING v_parent_id;
+      ELSIF to_regclass('public.post_comments') IS NOT NULL THEN
+        EXECUTE 'SELECT author_id FROM public.post_comments WHERE id = $1'
+          INTO v_parent_author USING v_parent_id;
+      END IF;
       IF v_parent_author IS NOT NULL
          AND v_parent_author <> NEW.author_id
          AND v_parent_author IS DISTINCT FROM v_post_author
@@ -339,7 +348,7 @@ BEGIN
     (user_id, actor_id, type, entity_id, entity_type, message, event_key)
   SELECT recipients.user_id, NEW.user_id, 'community', NEW.community_id, 'community',
           'A member requested to join ' || COALESCE(v_name, 'your community') || '.',
-         'community_join_request:' || NEW.community_id::text || ':' || NEW.user_id::text || ':' || recipients.user_id::text || ':' || NEW.joined_at::text
+         'community_join_request:' || NEW.community_id::text || ':' || NEW.user_id::text || ':' || recipients.user_id::text || ':' || NEW.created_at::text
   FROM (
     SELECT c.created_by AS user_id
     FROM public.communities c WHERE c.id = NEW.community_id
@@ -382,7 +391,7 @@ BEGIN
     VALUES
       (NEW.user_id, v_actor, 'community', NEW.community_id, 'community',
         'Your request to join ' || COALESCE(v_name, 'the community') || ' was approved.',
-       'community_join_approved:' || NEW.community_id::text || ':' || NEW.user_id::text || ':' || COALESCE(NEW.joined_at::text, now()::text))
+       'community_join_approved:' || NEW.community_id::text || ':' || NEW.user_id::text || ':' || COALESCE(NEW.created_at::text, now()::text))
     ON CONFLICT (event_key) WHERE event_key IS NOT NULL DO NOTHING;
   END IF;
   RETURN NEW;
@@ -415,7 +424,7 @@ BEGIN
     VALUES
       (OLD.user_id, v_actor, 'community', OLD.community_id, 'community',
         'Your request to join ' || COALESCE(v_name, 'the community') || ' was declined.',
-       'community_join_rejected:' || OLD.community_id::text || ':' || OLD.user_id::text || ':' || OLD.joined_at::text)
+       'community_join_rejected:' || OLD.community_id::text || ':' || OLD.user_id::text || ':' || OLD.created_at::text)
     ON CONFLICT (event_key) WHERE event_key IS NOT NULL DO NOTHING;
   END IF;
   RETURN OLD;
