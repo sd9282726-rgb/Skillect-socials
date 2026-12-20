@@ -21,11 +21,12 @@ This is a country-based payout policy, not a creator-selectable method. A creato
 The international route is **not implemented or connected yet**. Before enabling it, implementation must:
 
 1. Confirm the Payoneer Mass Payout API product, account approval, supported recipient countries, currencies, and minimum/maximum limits for Skillect's account.
-2. Define the recipient onboarding/identifier fields from the actual Payoneer API contract. Do not assume an email address is sufficient; use the recipient identifier and validation required by Payoneer.
-3. Store only the minimum recipient reference and required country/currency metadata, protected by strict creator/admin RLS. Never store Payoneer passwords, API secrets, OTPs, or login credentials in creator profile or payout rows.
-4. Create an authenticated server-side payout workflow with idempotency, request signing, provider response handling, webhook verification, retries, and reconciliation.
-5. Keep payout requests in a pending/processing state until the provider confirms the transfer. Record provider transfer IDs and final status in an auditable ledger; never mark paid merely because a request was submitted.
-6. Keep provider API secrets in Supabase secrets, never in Android or the repository.
+2. Use Payoneer's documented Mass Payout payee-onboarding flow. Skillect generates a stable, unique `payee_id` for each creator in its own system; the creator does not manually invent or type this identifier.
+3. The server calls Payoneer's Create Registration Link API with that `payee_id`, then sends the creator to the returned Payoneer-hosted URL. For creators with an existing Payoneer account, use the documented `already_have_an_account: true` option where supported. Optional prefilled profile fields must be limited to fields the creator has supplied and consented to share.
+4. Track registration and approval using Payoneer's payee-status API and/or verified webhook events. A creator is not payout-ready until Payoneer reports the payee as active. Store the Skillect `payee_id` and the minimum status/reference metadata; never store Payoneer passwords, API secrets, OTPs, or login credentials.
+5. Create an authenticated server-side payout workflow. Submit payout instructions using the active `payee_id`, a unique `client_reference_id`, approved amount, and validated currency. Use the same client reference when safely retrying the same instruction; do not create a new payout identity on retry.
+6. Process provider results asynchronously. Verify webhook authenticity, reconcile status through provider APIs, and keep the request pending/processing until Payoneer confirms the terminal outcome. Record provider transfer identifiers and final status in the auditable ledger; never mark paid merely because submission was accepted.
+7. Keep provider API secrets in Supabase secrets, never in Android or the repository.
 
 ## Current Stage B implementation gap
 
