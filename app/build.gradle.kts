@@ -215,6 +215,38 @@ tasks.configureEach {
       ) {
         "Release build requires valid SUPABASE_URL and SUPABASE_ANON_KEY values in .env."
       }
+
+      val googleServicesFile = rootProject.file("app/google-services.json")
+      val googleServicesJson = if (googleServicesFile.isFile) googleServicesFile.readText() else ""
+      check(
+        googleServicesJson.contains("\"package_name\": \"com.skillect.app\"") &&
+          googleServicesJson.contains("\"project_id\":")
+      ) {
+        "Release build requires app/google-services.json configured for com.skillect.app."
+      }
+
+      val signingPropertiesFile = rootProject.file("keystore.properties")
+      val signingProperties = Properties().apply {
+        if (signingPropertiesFile.isFile) signingPropertiesFile.inputStream().use { load(it) }
+      }
+      val signingStorePath = System.getenv("KEYSTORE_PATH")
+        ?: signingProperties.getProperty("storeFile")
+        ?: "my-upload-key.jks"
+      val signingStorePassword = System.getenv("STORE_PASSWORD")
+        ?: signingProperties.getProperty("storePassword")
+      val signingKeyAlias = System.getenv("KEY_ALIAS")
+        ?: signingProperties.getProperty("keyAlias")
+        ?: "upload"
+      val signingKeyPassword = System.getenv("KEY_PASSWORD")
+        ?: signingProperties.getProperty("keyPassword")
+      check(
+        rootProject.file(signingStorePath).isFile &&
+          !signingStorePassword.isNullOrBlank() &&
+          !signingKeyAlias.isNullOrBlank() &&
+          !signingKeyPassword.isNullOrBlank()
+      ) {
+        "Release build requires a valid upload keystore and signing credentials via environment or keystore.properties."
+      }
     }
   }
 }
