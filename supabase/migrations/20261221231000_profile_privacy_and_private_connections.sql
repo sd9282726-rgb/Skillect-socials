@@ -417,6 +417,10 @@ $$;
 revoke all on function public.respond_private_connection(uuid, boolean) from public, anon;
 grant execute on function public.respond_private_connection(uuid, boolean) to authenticated;
 
+-- Migration-only privileged context for the protected moderation visibility backfill.
+-- The setting is transaction-local and reset immediately after this update.
+select set_config('request.jwt.claim.role', 'service_role', true);
+
 -- Existing unreviewed media must not remain visible while the approval queue is pending.
 update public.posts p
 set moderation_hidden = true
@@ -424,6 +428,8 @@ from public.media_assets a
 where a.post_id = p.id
   and a.status in ('pending', 'quarantined', 'rejected')
   and p.moderation_hidden is distinct from true;
+
+select set_config('request.jwt.claim.role', '', true);
 
 -- A participant may never add another person to an existing private conversation.
 drop policy if exists "Conversation members can add participants" on public.conversation_participants;
