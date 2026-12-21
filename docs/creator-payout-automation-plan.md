@@ -8,8 +8,8 @@ This applies only to Skillect-funded platform rewards. It does not introduce gig
 
 ## Target operator flow
 
-1. Accumulate and validate: the server calculates the payable amount from the append-only reward ledger, checks verified-adult status, verified payout country, payout destination readiness, minimum/maximum limits, currency, holds, duplicate requests, and available bank balance.
-2. Prepare a batch: eligible requests are grouped by payout route/currency and shown in an admin review screen with creator, amount, destination masked by default, eligibility result, exceptions, total batch value, and a downloadable audit record.
+1. Accumulate and validate: the server calculates the payable amount from the append-only reward ledger, checks verified-adult status, verified payout country, payout destination readiness, minimum/maximum limits, currency, holds, duplicate requests, and available bank balance for UPI disbursement.
+2. Prepare a batch: eligible requests are grouped by UPI payout currency (INR) and shown in an admin review screen with creator, amount, destination masked by default, eligibility result, exceptions, total batch value, and a downloadable audit record.
 3. Admin approval gate: an active administrator reviews the batch and explicitly approves or rejects it. Approval is recorded with actor, timestamp, batch contents/hash, and immutable audit history. No money moves before this action.
 4. Automated execution: after approval, a server-side worker submits each payout to the configured bank. The Android app never calls a payout bank directly and never holds bank secrets.
 5. Automated status tracking: signed bank webhooks are verified, deduplicated, and processed idempotently. A scheduled reconciliation job fetches bank status for missing, delayed, or ambiguous events.
@@ -51,9 +51,9 @@ The intended approval design remains one Skillect admin review/approval gate. Af
 - Handle reversals/returns with compensating ledger entries; never rewrite historical ledger rows.
 - Do not calculate rewards from client-reported analytics events. Reward issuance policy and rates must be separately defined and approved.
 
-## International payouts
+## Payout method scope
 
-Payoneer remains paused as previously directed. Do not implement or call Payoneer APIs as part of the India UPI automation work. When resumed, international payouts must use a separate verified-country route, Payoneer recipient onboarding, account activation checks, asynchronous transfer reconciliation, and the same Skillect admin approval gate.
+UPI only. Do not integrate Payoneer, bank transfers, payout aggregators, wallets, or any other payout method. Payoneer remains paused and outside the current scope. Do not add an international payout route unless the owner explicitly changes this UPI-only requirement.
 
 ## Current implementation gap
 
