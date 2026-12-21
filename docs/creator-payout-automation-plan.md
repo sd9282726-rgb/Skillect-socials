@@ -62,12 +62,12 @@ The current Stage B follow-up branch contains legacy manual payout schema/RPC co
 - Creator payout request controls and dialogs are removed from the legacy and current wallet screens.
 - The Android payout request method returns an unavailable message and does not invoke the payout-request RPC.
 - Admin payout queues are read-only in Android; approve, processing, fail, cancel, and confirm-paid controls are removed, and the legacy Android admin transition method also fails closed without invoking its RPC.
-- The underlying legacy manual schema/RPC implementation may still exist in the feature branch and must not be treated as enabled production payout capability.
+- The underlying legacy manual schema and read-only admin queue remain in the feature branch for compatibility/review only. The legacy manual status-transition RPC and creator payout-request RPC have both had execution revoked from `PUBLIC`, `anon`, and `authenticated`; direct clients cannot submit or process payout requests through these endpoints.
 
 The remaining legacy implementation details are:
-- India requests are tagged india_manual_upi. The request guard now also requires a server-controlled verified India payout-country record; the table is service-role-only, and no creator-facing or admin verification workflow currently populates it.
-- The admin queue exposes the UPI VPA to active administrators.
-- The administrator sends the transfer outside Skillect and records the payment reference manually.
+- The retained request schema is tagged `india_manual_upi`; its request RPC is disabled and cannot be called by client roles. Its database guard still documents the adult, trusted-verification, verified-India-country, and balance requirements for any future replacement workflow.
+- The read-only legacy admin queue may expose the UPI VPA to active administrators, but the Android payout admin screen does not provide transfer controls.
+- No administrator can use the legacy transition RPC to record an external manual transfer or mark a request paid.
 - No bank payout API, transfer worker, signed bank webhook, automated reconciliation, or admin-approved batch execution exists.
 
 Do not represent the current implementation as automated. This plan is a design record only; it does not enable payments or change production.
