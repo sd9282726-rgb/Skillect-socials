@@ -1,5 +1,16 @@
 # Creator payout routing
 
+## Non-negotiable treasury funding rule — owner instruction, 21 December 2026
+
+**Skillect must never initiate, schedule, authorize, or automate a debit, transfer, mandate, or payment from the owner's personal bank account.** There must be no bank-login integration, open-banking payment initiation, UPI collect request, e-mandate, standing instruction, or bank-transfer API connected to the owner's account.
+
+The owner personally initiates every transfer from their bank to the approved Decentro and Payoneer funding accounts using their own bank app/site. Skillect may calculate and display the required funding amounts, show provider-specific transfer instructions/reference details supplied by the provider, and record a funding confirmation after the owner confirms the transfer. It must never press the bank's send/confirm button or initiate that transfer through an API.
+
+After funds have actually arrived in the provider's approved prefunded balance, the existing server-side payout automation may submit approved creator payouts from that provider balance, subject to provider terms, account approval, configured limits, and reconciliation. This is a separate provider-to-creator disbursement—not a debit from the owner's personal bank account. If the provider's product would pull funds directly from the owner's bank for an individual payout, that route must remain disabled and must not be used.
+
+The locker is an accounting/orchestration dashboard, not a bank, wallet, or custodian. A recorded funding confirmation is an audit record, not proof of settlement unless independently reconciled against provider balance/transaction data. No payout execution may be enabled until the provider confirms that the funding arrangement is prefunded and does not automatically debit the owner's bank.
+
+
 ## Owner-approved policy — 21 December 2026
 
 Payout routing is determined only by a server-controlled, verified country-of-residence record:
