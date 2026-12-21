@@ -310,7 +310,14 @@ async function moderateImage(
         body: JSON.stringify({ moderation_hidden: true }),
       });
       if (!hidden.ok) throw new Error("Could not hide the post after an explicit content violation");
-      await storage.client.send(new DeleteObjectCommand({ Bucket: bucket, Key: objectKey }));
+      try {
+        await storage.client.send(new DeleteObjectCommand({ Bucket: bucket, Key: objectKey }));
+      } catch (error) {
+        // Rejected assets are no longer playable; log storage cleanup for retry.
+        console.error("rejected_image_object_cleanup_failed", {
+          error_name: error instanceof Error ? error.name : "UnknownError",
+        });
+      }
       const rejected = await fetch(base + "/rest/v1/media_assets?id=eq." + assetId, {
         method: "PATCH", headers: { ...admin, "Content-Type": "application/json" },
         body: JSON.stringify({
