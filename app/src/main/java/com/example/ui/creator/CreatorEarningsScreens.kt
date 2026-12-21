@@ -92,16 +92,16 @@ fun CreatorWalletScreen(
             }
         }
         item {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Button(
-                    onClick = { showPayoutDialog = true },
-                    enabled = summary.payoutEnabled && summary.isVerifiedAdult,
-                    modifier = Modifier.weight(1f),
-                ) { Text("Request payout") }
-                OutlinedButton(onClick = {}, enabled = false) { Text("History") }
-            }
-            if (!summary.isVerifiedAdult) {
-                Text("Creator earnings and withdrawals are available only after verified 18+ eligibility.", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text("Reward and payout history", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                Text(
+                    "UPI payouts are temporarily unavailable while Skillect completes verified payout-country onboarding and its automated direct-bank payout setup. Your rewards balance remains visible.",
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = MaterialTheme.typography.bodySmall,
+                )
+                if (!summary.isVerifiedAdult) {
+                    Text("Creator rewards and withdrawals are available only after verified 18+ eligibility.", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                }
             }
         }
         item { Text("Earning history", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold) }
@@ -123,38 +123,7 @@ fun CreatorWalletScreen(
         }
     }
 
-    if (showPayoutDialog) {
-        AlertDialog(
-            onDismissRequest = { showPayoutDialog = false },
-            title = { Text("Request a payout") },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text("Choose the manual payout route. Skillect will never ask for your UPI PIN, OTP or account password.")
-                    OutlinedTextField(
-                        value = amountText,
-                        onValueChange = { amountText = it.filter(Char::isDigit).take(12) },
-                        label = { Text("Amount in paise") },
-                        supportingText = { Text("Enter paise for INR payouts (for example 50000 = ₹500).") },
-                        singleLine = true,
-                    )
-                    OutlinedTextField(value = upiVpa, onValueChange = { upiVpa = it.trim().take(200) }, label = { Text("UPI ID") }, supportingText = { Text("Example: name@bank. Never share your UPI PIN or OTP.") }, singleLine = true)
-                    Text("Payout method: India UPI", fontWeight = FontWeight.SemiBold)
-                    Text("International payouts are not available yet.", style = MaterialTheme.typography.bodySmall)
-                    Text("Your payout request reserves the amount while it is reviewed. A failed request releases the reservation.", style = MaterialTheme.typography.bodySmall)
-                }
-            },
-            confirmButton = {
-                Button(
-                    onClick = {
-                        amountText.toLongOrNull()?.takeIf { it > 0 }?.let { onRequestPayout(it, method, upiVpa.trim()) }
-                        showPayoutDialog = false
-                    },
-                    enabled = (amountText.toLongOrNull() ?: 0L) > 0L && Regex("^[A-Za-z0-9][A-Za-z0-9._-]{1,127}@[A-Za-z0-9][A-Za-z0-9.-]{1,63}$").matches(upiVpa.trim()),
-                ) { Text("Submit request") }
-            },
-            dismissButton = { TextButton(onClick = { showPayoutDialog = false }) { Text("Cancel") } },
-        )
-    }
+
 }
 
 /**
@@ -189,15 +158,11 @@ fun CreatorMonetizationAdminScreen(
                     if (payout.upiVpa.isNotBlank()) Text("UPI ID: ${payout.upiVpa}", style = MaterialTheme.typography.bodySmall)
                     Text("Status: ${payout.statusLabel}", style = MaterialTheme.typography.bodySmall)
                     if (!payout.isTerminal) {
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            OutlinedButton(onClick = { onAdvancePayout(payout.id, "approved", null) }) { Text("Approve") }
-                            OutlinedButton(onClick = { onAdvancePayout(payout.id, "processing", null) }) { Text("Processing") }
-                            Button(onClick = {
-                                confirmingPaidRequestId = payout.id
-                                paymentReference = ""
-                            }) { Text("Confirm paid") }
-                        }
-                        Text("Confirm paid must be called only after a successful external transfer and provider reference or UTR are recorded.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+                        Text(
+                            "Manual payout actions are disabled. Payout processing will resume only after the approved automated direct-bank UPI workflow is available.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.error,
+                        )
                     }
                 }
             }
