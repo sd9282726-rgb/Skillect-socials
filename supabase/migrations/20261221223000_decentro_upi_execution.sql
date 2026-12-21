@@ -11,6 +11,7 @@ update private.creator_payout_batch_items
    and provider_payment_id is null;
 
 alter table private.creator_payout_batch_items
+    add column if not exists last_status_checked_at timestamptz,
     add column if not exists bank_reference_number text,
     add column if not exists provider_status_description text,
     add column if not exists provider_response_sha256 text;
@@ -367,19 +368,34 @@ begin
     end if;
 
     return query
-    select item.client_reference_id,
-           item.provider_payment_id,
-           item.status,
-           item.provider_status
-      from private.creator_payout_batch_items item
-      join private.creator_payout_batches batch
-        on batch.id = item.batch_id
-     where batch.payout_route = 'india_upi'
-       and batch.currency = 'INR'
-       and item.status in ('submitting', 'pending', 'reconciliation_required')
-       and coalesce(item.provider_status, '') not in ('SUCCESS', 'FAILURE')
-     order by coalesce(item.submitted_at, item.created_at), item.id
-     limit least(greatest(coalesce(p_limit, 50), 1), 50);
+    with candidates as (
+        select item.id
+          from private.creator_payout_batch_items item
+          join private.creator_payout_batches batch
+            on batch.id = item.batch_id
+         where batch.payout_route = 'india_upi'
+           and batch.currency = 'INR'
+           and item.status in ('submitting', 'pending', 'reconciliation_required')
+           and coalesce(item.provider_status, '') not in ('SUCCESS', 'FAILURE')
+           and (item.last_status_checked_at is null
+                or item.last_status_checked_at < now() - interval '2 minutes')
+         order by coalesce(item.submitted_at, item.created_at), item.id
+         for update of item skip locked
+         limit least(greatest(coalesce(p_limit, 50), 1), 50)
+    ),
+    marked as (
+        update private.creator_payout_batch_items item
+           set last_status_checked_at = now()
+          from candidates
+         where item.id = candidates.id
+        returning item.client_reference_id, item.provider_payment_id,
+                  item.status, item.provider_status
+    )
+    select marked.client_reference_id,
+           marked.provider_payment_id,
+           marked.status,
+           marked.provider_status
+      from marked;
 end;
 $$;
 
