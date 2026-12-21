@@ -226,7 +226,6 @@ fun ProfileScreen(
         if (selectedTab == 4 && isOwnProfile) viewModel.refreshSavedContent()
         if (selectedTab == 5 && isOwnProfile) {
             viewModel.refreshCreatorAnalytics()
-            viewModel.refreshCreatorWallet()
         } else {
             viewModel.cancelCreatorAnalyticsRefresh()
             viewModel.cancelCreatorWalletRefresh()
