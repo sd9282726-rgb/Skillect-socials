@@ -57,3 +57,11 @@ These changes are present on the Stage B follow-up branch and remain subject to 
 5. Validate in bank sandbox and a controlled live pilot before enabling the India route. Keep all non-UPI payout methods disabled unless the owner explicitly changes the UPI-only requirement.
 
 No production migrations, provider calls, or payment transfers are performed by this design note.
+
+
+## Owner decision — no bank integration
+
+The product owner has rejected adding a bank connection to Skillect. Do not build, request, configure, or store bank-account access, bank credentials, bank API keys, certificates, account numbers, or IFSC details. Do not ask the owner to identify a bank. This decision overrides any earlier design text in this document that proposed a direct-bank integration.
+
+UPI may remain the only named payout destination/method in product requirements, but a UPI ID alone cannot initiate an outbound payment. Therefore creator UPI payouts must remain disabled. Do not substitute manual transfers, UPI intent/deep links, Razorpay, any payout aggregator, or Payoneer. Revisit only if the owner explicitly changes this decision and approves a safe execution design.
+
