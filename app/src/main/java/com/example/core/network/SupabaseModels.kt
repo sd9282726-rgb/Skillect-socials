@@ -712,3 +712,19 @@ data class CreatorPayoutBatchDto(
     @Json(name = "last_decision") val lastDecision: String? = null,
     @Json(name = "last_reason_code") val lastReasonCode: String? = null,
 )
+
+
+@JsonClass(generateAdapter = true)
+data class CreatorPayoutBatchItemDto(
+    @Json(name = "batch_item_id") val batchItemId: String,
+    @Json(name = "creator_id") val creatorId: String,
+    val username: String,
+    @Json(name = "display_name") val displayName: String,
+    @Json(name = "amount_minor") val amountMinor: Long,
+    val currency: String,
+    @Json(name = "item_status") val itemStatus: String,
+    @Json(name = "provider_status") val providerStatus: String? = null,
+    @Json(name = "bank_reference_number") val bankReferenceNumber: String? = null,
+    @Json(name = "submitted_at") val submittedAt: String? = null,
+    @Json(name = "settled_at") val settledAt: String? = null,
+)
