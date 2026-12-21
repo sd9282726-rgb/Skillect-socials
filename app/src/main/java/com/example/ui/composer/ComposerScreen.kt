@@ -79,7 +79,7 @@ fun ComposerScreen(
     communityId: String?,
     repository: SkillectRepository,
     mediaUploadManager: MediaUploadManager,
-    onPostCreated: () -> Unit,
+    onPostCreated: (successMessage: String?) -> Unit,
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -253,7 +253,7 @@ fun ComposerScreen(
                                 repository.createVideoPost(storagePath, content.trim(), mediaTags, category, communityId).fold(
                                     onSuccess = {
                                         isSubmitting = false
-                                        onPostCreated()
+                                        onPostCreated("Your video is being checked and will appear in Shorts after it passes safety review.")
                                     },
                                     onFailure = { err ->
                                         isSubmitting = false
@@ -262,9 +262,9 @@ fun ComposerScreen(
                                 )
                             } else if (selectedMime.startsWith("image/") && selectedUri != null) {
                                 mediaUploadManager.uploadImagePost(selectedUri, content.trim(), mediaTags, category, communityId).fold(
-                                    onSuccess = {
+                                    onSuccess = { result ->
                                         isSubmitting = false
-                                        onPostCreated()
+                                        onPostCreated(result.message ?: "Your image is being checked and will appear after it passes safety review.")
                                     },
                                     onFailure = { err ->
                                         isSubmitting = false
@@ -286,7 +286,7 @@ fun ComposerScreen(
                                 repository.createPost(req, validPolls).fold(
                                     onSuccess = {
                                         isSubmitting = false
-                                        onPostCreated()
+                                        onPostCreated(null)
                                     },
                                     onFailure = { err ->
                                         isSubmitting = false
