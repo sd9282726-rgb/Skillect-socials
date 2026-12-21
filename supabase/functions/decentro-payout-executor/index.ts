@@ -138,8 +138,8 @@ Deno.serve(async (request: Request) => {
 
     if (!batch) return json(200, { claimed: false, reason: "no_approved_india_upi_batch" });
     if (batch.blocked) return json(409, { claimed: false, batch_id: batch.batch_id, reason: batch.blocked });
-    if (!Array.isArray(batch.items) || batch.items.length !== batch.item_count || batch.items.length > 100) {
-      return json(409, { claimed: true, batch_id: batch.batch_id, error: "Batch item count is invalid or exceeds the executor safety limit" });
+    if (!Array.isArray(batch.items) || batch.items.length !== batch.item_count || batch.items.length > 10) {
+      return json(409, { claimed: true, batch_id: batch.batch_id, error: "Batch item count is invalid or exceeds the 10-item executor safety limit" });
     }
 
     const endpoint = environment === "staging"
@@ -182,7 +182,7 @@ Deno.serve(async (request: Request) => {
             "Content-Type": "application/json",
           },
           body: JSON.stringify(payload),
-          signal: AbortSignal.timeout(20_000),
+          signal: AbortSignal.timeout(8_000),
         });
         rawResponse = await response.text();
         httpOk = response.ok;
