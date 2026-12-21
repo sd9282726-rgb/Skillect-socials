@@ -149,7 +149,7 @@ fun CreatorMonetizationAdminScreen(
                 Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text(payout.creatorLabel, fontWeight = FontWeight.SemiBold)
                     Text("${payout.amountLabel} · ${payout.methodLabel}")
-                    if (payout.upiVpa.isNotBlank()) Text("UPI ID: ${payout.upiVpa}", style = MaterialTheme.typography.bodySmall)
+
                     Text("Status: ${payout.statusLabel}", style = MaterialTheme.typography.bodySmall)
                     if (!payout.isTerminal) {
                         Text(
