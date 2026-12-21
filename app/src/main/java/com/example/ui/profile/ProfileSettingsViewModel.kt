@@ -106,6 +106,7 @@ class ProfileSettingsViewModel(
     private var creatorWalletJob: Job? = null
     private val creatorWalletRequestGeneration = AtomicLong(0L)
     private val creatorAnalyticsRequestGeneration = AtomicLong(0L)
+    private val adminCreatorPayoutRequestGeneration = AtomicLong(0L)
     private val profileCache = mutableMapOf<String, ProfileDto>()
     private val profileSectionsCache = mutableMapOf<String, CachedProfileSections>()
     private val networkListCache = mutableMapOf<Pair<String, Boolean>, List<ProfileDto>>()
@@ -246,6 +247,7 @@ class ProfileSettingsViewModel(
 
     fun clearCreatorAnalyticsForAccountChange() {
         cancelCreatorWalletRefresh()
+        adminCreatorPayoutRequestGeneration.incrementAndGet()
         _uiState.update {
             it.copy(
                 creatorWallet = null,
@@ -1069,14 +1071,47 @@ class ProfileSettingsViewModel(
     }
 
     fun refreshAdminCreatorPayouts() {
+        val requestedAdminId = repository.sessionStore.currentSession().userId
+        val generation = adminCreatorPayoutRequestGeneration.incrementAndGet()
+        if (requestedAdminId.isBlank()) {
+            _uiState.update {
+                it.copy(
+                    isMonetizationAdmin = false,
+                    adminCreatorPayouts = emptyList(),
+                    isLoadingAdminCreatorPayouts = false,
+                    adminCreatorPayoutError = "Sign in as an administrator to view creator payouts.",
+                )
+            }
+            return
+        }
         viewModelScope.launch {
             _uiState.update { it.copy(isLoadingAdminCreatorPayouts = true, adminCreatorPayoutError = null) }
             repository.fetchAdminCreatorPayouts().fold(
                 onSuccess = { rows ->
-                    _uiState.update { it.copy(isMonetizationAdmin = true, adminCreatorPayouts = rows, isLoadingAdminCreatorPayouts = false) }
+                    if (adminCreatorPayoutRequestGeneration.get() == generation &&
+                        repository.sessionStore.currentSession().userId == requestedAdminId
+                    ) {
+                        _uiState.update {
+                            it.copy(
+                                isMonetizationAdmin = true,
+                                adminCreatorPayouts = rows,
+                                isLoadingAdminCreatorPayouts = false,
+                                adminCreatorPayoutError = null,
+                            )
+                        }
+                    }
                 },
                 onFailure = { error ->
-                    _uiState.update { it.copy(isLoadingAdminCreatorPayouts = false, adminCreatorPayoutError = error.message ?: "Payout queue could not be refreshed.") }
+                    if (adminCreatorPayoutRequestGeneration.get() == generation &&
+                        repository.sessionStore.currentSession().userId == requestedAdminId
+                    ) {
+                        _uiState.update {
+                            it.copy(
+                                isLoadingAdminCreatorPayouts = false,
+                                adminCreatorPayoutError = error.message ?: "Payout queue could not be refreshed.",
+                            )
+                        }
+                    }
                 },
             )
         }
