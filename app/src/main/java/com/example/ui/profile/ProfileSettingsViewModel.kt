@@ -1010,8 +1010,9 @@ class ProfileSettingsViewModel(
             )
         }
         viewModelScope.launch {
-            // Financial access is checked by the database RPC against profiles.role=admin
-            // and account_status=active; moderator permissions never grant payout access.
+            // The database RPC requires the signed-in JWT app_metadata role to be admin
+            // and rejects accounts with an account_enforcements record. Moderator permissions
+            // never grant payout access; this client-side check is only for displaying the queue.
             val payoutQueue = repository.fetchAdminCreatorPayouts()
             val canModerate = repository.currentUserCanModerate()
             payoutQueue.fold(
