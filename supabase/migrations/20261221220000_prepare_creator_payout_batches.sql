@@ -53,18 +53,21 @@ declare
     v_batch record;
     v_started_at timestamptz := transaction_timestamp();
 begin
-    if auth.uid() is null or not exists (
-        select 1
-          from public.profiles admin_profile
-         where admin_profile.id = auth.uid()
-           and coalesce(auth.jwt() -> 'app_metadata' ->> 'role', '') = 'admin'
-           and not exists (
+    if coalesce(auth.role(), '') <> 'service_role'
+       and (
+           auth.uid() is null or not exists (
                select 1
-                 from public.account_enforcements enforcement
-                where enforcement.user_id = (select auth.uid())
+                 from public.profiles admin_profile
+                where admin_profile.id = auth.uid()
+                  and coalesce(auth.jwt() -> 'app_metadata' ->> 'role', '') = 'admin'
+                  and not exists (
+                      select 1
+                        from public.account_enforcements enforcement
+                       where enforcement.user_id = (select auth.uid())
+                  )
            )
-    ) then
-        raise exception 'Only active administrators can prepare creator payout batches';
+       ) then
+        raise exception 'Only active administrators or the trusted payout worker can prepare creator payout batches';
     end if;
 
     -- Serialize batch preparation so two admins cannot allocate the same ledger entries.
@@ -263,7 +266,7 @@ end;
 $$;
 
 revoke all on function public.prepare_creator_payout_batches() from public, anon;
-grant execute on function public.prepare_creator_payout_batches() to authenticated;
+grant execute on function public.prepare_creator_payout_batches() to authenticated, service_role;
 
 comment on function public.prepare_creator_payout_batches() is
     'Creates review-only payout batches from unallocated platform reward credits for verified, unrestricted, adult creators with active provider destinations and an explicitly enabled corridor. Does not approve or submit payments.';
