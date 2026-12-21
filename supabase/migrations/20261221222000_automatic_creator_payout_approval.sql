@@ -301,3 +301,108 @@ comment on table private.creator_payout_auto_approval_config is
     'Single-row automatic payout approval policy. Disabled by default; enabling requires explicit active-admin configuration of per-item, per-batch, and item-count limits.';
 comment on function public.auto_approve_creator_payout_batches() is
     'Service-role worker approves only batches passing configured caps, exact totals, creator eligibility, destination, and enabled corridor checks. Exceptions are logged as held. Does not submit transfers or mark creators paid.';
+
+
+create or replace function public.get_creator_payout_automation_status()
+returns table (
+    auto_approval_enabled boolean,
+    max_item_amount_minor bigint,
+    max_batch_amount_minor bigint,
+    max_batch_items integer,
+    batches_waiting_for_review bigint,
+    last_decision_at timestamptz
+)
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+    if auth.uid() is null or not exists (
+        select 1
+          from public.profiles admin_profile
+         where admin_profile.id = auth.uid()
+           and coalesce(auth.jwt() -> 'app_metadata' ->> 'role', '') = 'admin'
+           and not exists (
+               select 1 from public.account_enforcements enforcement
+                where enforcement.user_id = (select auth.uid())
+           )
+    ) then
+        raise exception 'Only active administrators can view payout automation settings';
+    end if;
+
+    return query
+    select coalesce(config.enabled, false),
+           config.max_item_amount_minor,
+           config.max_batch_amount_minor,
+           config.max_batch_items,
+           (select count(*)::bigint
+              from private.creator_payout_batches batch
+             where batch.status = 'awaiting_admin_approval'),
+           (select max(event.created_at)
+              from private.creator_payout_auto_approval_events event)
+      from (select true as singleton) seed
+      left join private.creator_payout_auto_approval_config config
+        on config.singleton = seed.singleton;
+end;
+$$;
+
+revoke all on function public.get_creator_payout_automation_status() from public, anon;
+grant execute on function public.get_creator_payout_automation_status() to authenticated;
+
+create or replace function public.admin_list_creator_payout_batches(p_limit integer default 50)
+returns table (
+    batch_id uuid,
+    payout_route text,
+    currency text,
+    status text,
+    approval_mode text,
+    item_count integer,
+    total_amount_minor bigint,
+    created_at timestamptz,
+    approved_at timestamptz,
+    last_decision text,
+    last_reason_code text
+)
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+    if auth.uid() is null or not exists (
+        select 1
+          from public.profiles admin_profile
+         where admin_profile.id = auth.uid()
+           and coalesce(auth.jwt() -> 'app_metadata' ->> 'role', '') = 'admin'
+           and not exists (
+               select 1 from public.account_enforcements enforcement
+                where enforcement.user_id = (select auth.uid())
+           )
+    ) then
+        raise exception 'Only active administrators can view creator payout batches';
+    end if;
+
+    return query
+    select batch.id, batch.payout_route, batch.currency, batch.status,
+           batch.approval_mode, batch.item_count, batch.total_amount_minor,
+           batch.created_at, batch.approved_at,
+           latest.decision, latest.reason_code
+      from private.creator_payout_batches batch
+      left join lateral (
+          select event.decision, event.reason_code
+            from private.creator_payout_auto_approval_events event
+           where event.batch_id = batch.id
+           order by event.created_at desc
+           limit 1
+      ) latest on true
+     order by batch.created_at desc
+     limit least(greatest(coalesce(p_limit, 50), 1), 100);
+end;
+$$;
+
+revoke all on function public.admin_list_creator_payout_batches(integer) from public, anon;
+grant execute on function public.admin_list_creator_payout_batches(integer) to authenticated;
+
+comment on table private.creator_payout_batches is
+    'Private creator payout batches; routine batches may be approved automatically under configured caps, while exceptions remain held for active-admin review.';
+comment on table private.creator_payout_auto_approval_events is
+    'Audit history of automatic payout approval decisions, including batches held for manual review.';
