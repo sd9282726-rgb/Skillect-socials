@@ -23,7 +23,7 @@ async function callRpc<T>(base: string, key: string, name: string): Promise<T> {
     method: "POST",
     headers: {
       apikey: key,
-      Authorization: "Bearer " + key,
+      ...(key.startsWith("sb_secret_") ? {} : { Authorization: "Bearer " + key }),
       "Content-Type": "application/json",
     },
     body: "{}",
