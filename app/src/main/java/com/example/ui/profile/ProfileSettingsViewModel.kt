@@ -1088,7 +1088,11 @@ class ProfileSettingsViewModel(
         viewModelScope.launch {
             _uiState.update { it.copy(isLoadingCreatorPayoutAutomation = true, creatorPayoutAutomationError = null) }
             val status = repository.fetchCreatorPayoutAutomationStatus()
-            val batches = if (status.isSuccess) repository.fetchCreatorPayoutBatches() else Result.failure(status.exceptionOrNull() ?: IllegalStateException("Not authorized"))
+            val batches: Result<List<CreatorPayoutBatchDto>> = if (status.isSuccess) {
+                repository.fetchCreatorPayoutBatches()
+            } else {
+                Result.failure(status.exceptionOrNull() ?: IllegalStateException("Not authorized"))
+            }
             if (repository.sessionStore.currentSession().userId != requestedAdminId) return@launch
             status.fold(
                 onSuccess = { value ->
