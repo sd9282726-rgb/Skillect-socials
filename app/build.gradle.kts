@@ -191,8 +191,24 @@ tasks.configureEach {
       val config = Properties().apply {
         configFile.inputStream().use { load(it) }
       }
-      val supabaseUrl = config.getProperty("SUPABASE_URL").orEmpty()
+      val supabaseUrl = config.getProperty("SUPABASE_URL").orEmpty().trim().trimEnd('/')
       val supabaseKey = config.getProperty("SUPABASE_ANON_KEY").orEmpty()
+      val projectConfigFile = rootProject.file("supabase/config.toml")
+      check(projectConfigFile.isFile) {
+        "Release build requires supabase/config.toml so the backend project can be verified."
+      }
+      val expectedProjectRef = Regex("""(?m)^\s*project_id\s*=\s*"([a-z0-9]+)"\s*$""")
+        .find(projectConfigFile.readText())
+        ?.groupValues
+        ?.getOrNull(1)
+        .orEmpty()
+      check(expectedProjectRef.isNotBlank()) {
+        "Could not read project_id from supabase/config.toml."
+      }
+      val expectedSupabaseUrl = "https://$expectedProjectRef.supabase.co"
+      check(supabaseUrl == expectedSupabaseUrl) {
+        "Release SUPABASE_URL must target $expectedSupabaseUrl from supabase/config.toml. Refusing to build an APK pointed at a different or empty database."
+      }
       val admobAppId = config.getProperty("ADMOB_APP_ID", "").trim()
       val admobNativeUnitId = config.getProperty("ADMOB_NATIVE_AD_UNIT_ID", "").trim()
       val admobTestMode = config.getProperty("ADMOB_TEST_MODE", "").trim()
