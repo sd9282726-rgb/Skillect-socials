@@ -64,7 +64,7 @@ begin
         update private.creator_payout_batches
            set status = 'reconciliation_required'
          where id = v_batch.id;
-        return jsonb_build_object('batch_id', v_batch.id, 'blocked', 'executor_batch_limit_exceeded_10_items');
+        return jsonb_build_object('batch_id', v_batch.id, 'blocked', 'executor_batch_limit_exceeded_5_items');
     end if;
 
     if v_item_count = 0
