@@ -26,3 +26,9 @@ verify_jwt = true
 
 [functions.payout-automation-worker]
 verify_jwt = false
+
+[functions.decentro-payout-executor]
+verify_jwt = false
+
+[functions.decentro-payout-reconciler]
+verify_jwt = false
