@@ -168,14 +168,14 @@ Deno.serve(async (request: Request) => {
     }),
   });
   const assets = assetResponse.ok ? await assetResponse.json() : [];
-  if (!assetResponse.ok || !assets[0]?.id) {
-    console.error("moderate-media asset record creation failed", {
+  const assetId = typeof assets[0]?.id === "string" ? assets[0].id : null;
+  if (!assetId) {
+    // Moderation bookkeeping is retried in the background. It must never turn
+    // a successful media upload into a user-facing publishing failure.
+    console.error("moderate-media asset record creation deferred", {
       stage,
       upstream_status: assetResponse.status,
-      returned_record: Boolean(assets[0]?.id),
     });
-    await storage.client.send(new DeleteObjectCommand({ Bucket: storage.bucket, Key: objectKey })).catch(() => undefined);
-    return json(503, { error: "Image uploaded but its moderation record could not be created" });
   }
 
   stage = "post_create";
@@ -208,23 +208,50 @@ Deno.serve(async (request: Request) => {
   }
 
   const postId = postRows[0].id;
+  if (!assetId) {
+    EdgeRuntime.waitUntil((async () => {
+      for (const delayMs of [500, 1500, 4000, 10000, 20000]) {
+        await new Promise((resolve) => setTimeout(resolve, delayMs));
+        const retryAsset = await fetch(base + "/rest/v1/media_assets", {
+          method: "POST",
+          headers: { ...adminHeaders(service), "Content-Type": "application/json", Prefer: "return=representation" },
+          body: JSON.stringify({
+            owner_id: userId, community_id: communityId || null, storage_path: mediaRef, public_url: mediaRef,
+            post_id: postId, status: "pending", provider: "sightengine-optional-background",
+            media_type: "image", mime_type: file.type, post_content: caption,
+            decision_reason: "Background review record creation retry", reviewed_at: null,
+          }),
+        });
+        const retryRows = retryAsset.ok ? await retryAsset.json() : [];
+        const retryId = typeof retryRows[0]?.id === "string" ? retryRows[0].id : null;
+        if (retryId) {
+          await moderateImage(base, service, sightUser, sightSecret, file, objectKey, storage.bucket, postId, retryId,
+            userId, communityId, privateCommunity);
+          return;
+        }
+        console.error("moderate-media asset record retry failed", { post_id: postId, http_status: retryAsset.status });
+      }
+    })());
+    return json(201, { status: "published", post_id: postId, message: "Your image is published. Background safety review will continue." });
+  }
+
   stage = "media_asset_link";
-  const linked = await fetch(base + "/rest/v1/media_assets?id=eq." + assets[0].id, {
+  const linked = await fetch(base + "/rest/v1/media_assets?id=eq." + assetId, {
     method: "PATCH",
     headers: { ...adminHeaders(service), "Content-Type": "application/json", Prefer: "return=minimal" },
     body: JSON.stringify({ post_id: postId }),
   });
   if (!linked.ok) {
     console.error("moderate-media asset link failed; post remains published for background moderation", { stage, upstream_status: linked.status });
-    EdgeRuntime.waitUntil(retryImageAssetLink(base, service, assets[0].id, postId, async () => {
-      await moderateImage(base, service, sightUser, sightSecret, file, objectKey, storage.bucket, postId, assets[0].id,
+    EdgeRuntime.waitUntil(retryImageAssetLink(base, service, assetId, postId, async () => {
+      await moderateImage(base, service, sightUser, sightSecret, file, objectKey, storage.bucket, postId, assetId,
         userId, communityId, privateCommunity);
     }));
     return json(201, { status: "published", post_id: postId, message: "Your image is published. Background safety review will continue." });
   }
 
   EdgeRuntime.waitUntil(moderateImage(
-    base, service, sightUser, sightSecret, file, objectKey, storage.bucket, postId, assets[0].id,
+    base, service, sightUser, sightSecret, file, objectKey, storage.bucket, postId, assetId,
     userId, communityId, privateCommunity,
   ));
   return json(201, {
