@@ -90,8 +90,9 @@ begin
     if p_enabled is null
        or p_max_item_amount_minor is null or p_max_item_amount_minor <= 0
        or p_max_batch_amount_minor is null or p_max_batch_amount_minor <= 0
+       or p_max_item_amount_minor > p_max_batch_amount_minor
        or p_max_batch_items is null or p_max_batch_items <= 0 then
-        raise exception 'Automatic approval requires positive item, batch, and item-count limits';
+        raise exception 'Automatic approval requires positive limits and a per-item limit no greater than the batch limit';
     end if;
 
     insert into private.creator_payout_auto_approval_config (
