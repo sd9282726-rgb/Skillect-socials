@@ -13,7 +13,7 @@ Creators cannot choose or override a payout route, currency, or provider. Editab
 
 1. The server calculates eligible amounts from the append-only reward ledger and verifies age, country, available balance, destination readiness, and account standing.
 2. The server prepares batches by route and settlement currency.
-3. One active Skillect administrator reviews and approves each batch. The approval records the actor, timestamp, and immutable batch content hash.
+3. One active Skillect administrator reviews and approves each batch. The approval records the actor and timestamp after rechecking creator eligibility, destination readiness, corridor enablement, and batch totals.
 4. The server submits approved items to the provider. The Android client never holds provider secrets or executes transfers.
 5. Provider events and status queries are verified, deduplicated, and reconciled against stable client references.
 6. Only a provider-confirmed terminal success creates the payout debit in the immutable creator ledger. Queued or accepted requests are not considered paid.
@@ -65,8 +65,10 @@ The server-generated `payee_id` is stable and is used for Payoneer-hosted onboar
 - Added private server-only records for Payoneer payee mappings, payout obligations, batch headers/items, and provider event deduplication.
 - Added `supabase/functions/payoneer-onboarding/index.ts` to authenticate the creator, enforce verified non-India country and adult eligibility, generate a stable Skillect `payee_id`, and request a Payoneer-hosted registration link.
 - The Payoneer onboarding function requires `PAYONEER_PROGRAM_ID`, `PAYONEER_API_TOKEN`, and `PAYONEER_API_BASE_URL` in Supabase Edge Function Secrets. It has not been deployed or exercised against a Payoneer account.
-- Payoneer active-payee status sync, admin batch preparation/approval UI and RPCs, payout submission, authenticated webhooks, scheduled reconciliation, and production corridor configuration are not yet implemented.
-- Decentro has been selected as the India UPI provider, but its Edge Function integration, provider event verification, admin batch approval/submission, and reconciliation are not implemented. UPI execution remains disabled.
+- Added source-only `prepare_creator_payout_batches()` and `approve_creator_payout_batch(uuid)` admin RPCs. Preparation allocates unallocated platform-reward ledger entries once and creates review-only batches; approval revalidates the batch and records one active-admin approval. Neither RPC submits a payment.
+- Added a private provider/country/currency corridor allowlist. All corridors start disabled; they must be explicitly enabled only after Skillect's provider onboarding, limits, currency support, and funding arrangements are confirmed.
+- The admin batch review UI, payout submission, authenticated webhooks, scheduled reconciliation, provider-confirmed ledger settlement, and production corridor configuration are not yet implemented.
+- Decentro has been selected as the India UPI provider. Its live payout submission adapter, authenticated provider event verification, status polling, reconciliation, and settlement ledger writer are not implemented. UPI execution remains disabled.
 - The migration and function are source-only on the feature branch. They have not been applied to production or deployed.
 
 ## Provider documentation
