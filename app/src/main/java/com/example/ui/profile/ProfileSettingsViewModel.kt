@@ -782,6 +782,32 @@ class ProfileSettingsViewModel(
         }
     }
 
+    fun cancelPrivateConnectionRequest(targetUserId: String) {
+        if (_uiState.value.isFollowActionPending || !_uiState.value.isFollowRequestPending) return
+        _uiState.update { it.copy(isFollowActionPending = true, statusMessage = null) }
+        viewModelScope.launch {
+            repository.cancelPrivateConnectionRequest(targetUserId).fold(
+                onSuccess = {
+                    _uiState.update {
+                        it.copy(
+                            isFollowActionPending = false,
+                            isFollowRequestPending = false,
+                            statusMessage = "Connection request canceled.",
+                        )
+                    }
+                },
+                onFailure = { error ->
+                    _uiState.update {
+                        it.copy(
+                            isFollowActionPending = false,
+                            statusMessage = error.message ?: "Could not cancel the connection request.",
+                        )
+                    }
+                },
+            )
+        }
+    }
+
     fun toggleFollow(targetUserId: String) {
         val before = _uiState.value
         if (before.isFollowActionPending) return
