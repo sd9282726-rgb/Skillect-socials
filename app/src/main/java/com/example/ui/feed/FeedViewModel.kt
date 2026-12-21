@@ -72,7 +72,7 @@ class FeedViewModel(
     private val commentsCache = mutableMapOf<String, List<CommentDto>>()
 
     init {
-        refreshAll()
+        // Initial loading is coordinated by SkillectApp after the first identity is known.
         viewModelScope.launch {
             repository.realtimeClient.events.collect { event ->
                 if (event is RealtimeEvent.FeedUpdated) {
