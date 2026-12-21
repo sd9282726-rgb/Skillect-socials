@@ -146,14 +146,14 @@ fun SkillectApp(
     val navController = rememberNavController()
     val snackbarHostState = remember { SnackbarHostState() }
 
-    val currentUserId = if (authState.isAuthenticated) {
-        authState.currentProfile?.id ?: profileState.myProfile?.id ?: ""
-    } else {
-        ""
-    }
+    // AuthViewModel exposes the session user ID before profile hydration completes.
+    // Never infer identity from ProfileSettingsViewModel's possibly stale previous-account profile.
+    val currentUserId = if (authState.isAuthenticated) authState.currentUserId else ""
 
+    val currentAccountProfile = authState.currentProfile?.takeIf { it.id == currentUserId }
+        ?: profileState.myProfile?.takeIf { it.id == currentUserId }
     val isAdultForAds = currentUserId.isNotBlank() &&
-        ((authState.currentProfile ?: profileState.myProfile)?.birthDate?.let { com.example.core.config.AppConfig.calculateAgeYears(it) } ?: 0) >= 18
+        (currentAccountProfile?.birthDate?.let { com.example.core.config.AppConfig.calculateAgeYears(it) } ?: 0) >= 18
     val showFeedAds = isAdultForAds && adsCanRequest && adsSdkReady
 
     LaunchedEffect(isAdultForAds) {
