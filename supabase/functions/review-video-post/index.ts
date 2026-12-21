@@ -83,6 +83,19 @@ Deno.serve(async (request: Request) => {
       }),
     });
     if (!rejected.ok) return json(503, { error: "Video was removed but the moderation decision could not be saved" });
+    const notified = await fetch(base + "/rest/v1/notifications", {
+      method: "POST",
+      headers: { ...h(service), "Content-Type": "application/json", Prefer: "return=minimal" },
+      body: JSON.stringify({
+        user_id: asset.owner_id,
+        actor_id: null,
+        type: "moderation_removed",
+        entity_type: "post",
+        entity_id: asset.post_id,
+        message: "Your video was removed because it was found to contain inappropriate content.",
+      }),
+    });
+    if (!notified.ok) console.error("moderator_video_removal_notification_failed", { http_status: notified.status });
 
   }
 
@@ -240,6 +253,19 @@ Deno.serve(async (request: Request) => {
     }),
   });
   if (!rejected.ok) return json(503, { error: "Could not save moderator rejection" });
+  const notified = await fetch(base + "/rest/v1/notifications", {
+    method: "POST",
+    headers: { ...h(service), "Content-Type": "application/json", Prefer: "return=minimal" },
+    body: JSON.stringify({
+      user_id: asset.owner_id,
+      actor_id: null,
+      type: "moderation_removed",
+      entity_type: "post",
+      entity_id: asset.post_id,
+      message: "Your media was removed because it was found to contain inappropriate content.",
+    }),
+  });
+  if (!notified.ok) console.error("moderator_media_removal_notification_failed", { http_status: notified.status });
   await fetch(base + "/storage/v1/object/" + destinationBucket + "/" + encodedDestination, { method: "DELETE", headers: h(service) });
   await fetch(base + "/storage/v1/object/media-quarantine/" + path, { method: "DELETE", headers: h(service) });
 
