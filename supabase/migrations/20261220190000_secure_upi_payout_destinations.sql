@@ -65,8 +65,9 @@ begin
 end;
 $$;
 
-revoke all on function public.request_creator_payout(bigint, text) from public, anon;
-grant execute on function public.request_creator_payout(bigint, text) to authenticated;
+-- Payout intake is also disabled until direct-bank UPI automation is approved
+-- and implemented. Do not leave a callable manual-request endpoint exposed.
+revoke all on function public.request_creator_payout(bigint, text) from public, anon, authenticated;
 
 drop function if exists public.admin_list_creator_payout_requests();
 create function public.admin_list_creator_payout_requests()
