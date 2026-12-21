@@ -486,7 +486,9 @@ interface SupabasePostgrestApi {
     ): Response<ResponseBody>
 
     @POST("rest/v1/rpc/get_my_profile_birth_date")
-    suspend fun getMyProfileBirthDate(): Response<String>
+    suspend fun getMyProfileBirthDate(
+        @Body body: Map<String, String> = emptyMap(),
+    ): Response<String>
 
     @POST("rest/v1/rpc/request_private_connection")
     suspend fun requestPrivateConnection(@Body params: Map<String, String>): Response<String>
