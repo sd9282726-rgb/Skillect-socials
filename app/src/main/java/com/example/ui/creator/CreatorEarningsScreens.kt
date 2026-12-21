@@ -27,6 +27,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import com.example.core.network.CreatorPayoutBatchItemDto
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 
@@ -294,11 +295,15 @@ fun CreatorPayoutAdminSection(
 fun CreatorPayoutAutomationAdminSection(
     status: com.example.core.network.CreatorPayoutAutomationStatusDto?,
     batches: List<com.example.core.network.CreatorPayoutBatchDto>,
+    batchItems: List<CreatorPayoutBatchItemDto>,
+    selectedBatchId: String?,
+    isLoadingBatchItems: Boolean,
     isLoading: Boolean,
     isSaving: Boolean,
     error: String?,
     onRefresh: () -> Unit,
     onSavePolicy: (enabled: Boolean, maxItemAmountMinor: Long, maxBatchAmountMinor: Long, maxBatchItems: Int) -> Unit,
+    onLoadBatchItems: (String) -> Unit,
     onApproveHeldBatch: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -321,7 +326,7 @@ fun CreatorPayoutAutomationAdminSection(
                     fontWeight = FontWeight.SemiBold,
                 )
                 Text(
-                    "When enabled, routine batches can be approved automatically within these limits. When disabled, prepared batches stay in the admin review queue. Batches that fail checks remain held. Provider transfers are not connected yet, and approval does not send money.",
+                    "When enabled, routine batches can be approved automatically within these limits. When disabled, prepared batches stay in the admin review queue. Batches that fail checks remain held. Decentro execution is implemented in source but remains disabled until provider onboarding and deployment. Approval alone never sends money.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -407,11 +412,14 @@ fun CreatorPayoutAutomationAdminSection(
                                 Text("Review reason: ${it.replace('_', ' ')}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
                             }
                         }
-                        if (batch.status == "awaiting_admin_approval") {
-                            OutlinedButton(
-                                onClick = { selectedBatch = batch },
-                                enabled = !isSaving,
-                            ) { Text("Review and approve batch") }
+                        OutlinedButton(
+                            onClick = {
+                                selectedBatch = batch
+                                onLoadBatchItems(batch.batchId)
+                            },
+                            enabled = !isSaving && selectedBatchId != batch.batchId,
+                        ) {
+                            Text(if (batch.status == "awaiting_admin_approval") "Review recipients and approve" else "View recipients")
                         }
                     }
                 }
@@ -423,23 +431,55 @@ fun CreatorPayoutAutomationAdminSection(
     selectedBatch?.let { batch ->
         AlertDialog(
             onDismissRequest = { selectedBatch = null },
-            title = { Text("Approve payout batch?") },
+            title = { Text(if (batch.status == "awaiting_admin_approval") "Review payout batch" else "Payout batch details") },
             text = {
-                Text(
-                    "You are approving ${batch.itemCount} creator payouts totalling ${batch.totalAmountMinor} ${batch.currency} minor units. This records approval only. It does not submit transfers or mark creators as paid.",
-                )
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        "${batch.itemCount} creator payouts · ${batch.totalAmountMinor} ${batch.currency} minor units",
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                    if (isLoadingBatchItems && selectedBatchId == batch.batchId) {
+                        CircularProgressIndicator()
+                    } else if (selectedBatchId != batch.batchId || batchItems.isEmpty()) {
+                        Text("No recipient details were returned. Refresh or check administrator access.")
+                    } else {
+                        LazyColumn(
+                            modifier = Modifier.height(260.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            items(batchItems, key = { it.batchItemId }) { item ->
+                                Column(Modifier.fillMaxWidth()) {
+                                    Text("@${item.username} · ${item.displayName}", fontWeight = FontWeight.SemiBold)
+                                    Text("${item.amountMinor} ${item.currency} minor units · ${item.itemStatus.replace('_', ' ')}")
+                                    item.providerStatus?.let { Text("Provider: ${it.lowercase()}") }
+                                    item.bankReferenceNumber?.let { Text("Bank reference: $it") }
+                                }
+                            }
+                        }
+                    }
+                    if (batch.status == "awaiting_admin_approval") {
+                        Text(
+                            "Approval records authorization only. No transfer is submitted and no creator is marked paid.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
             },
             confirmButton = {
-                Button(
-                    onClick = {
-                        onApproveHeldBatch(batch.batchId)
-                        selectedBatch = null
-                    },
-                    enabled = !isSaving,
-                ) { Text("Approve batch") }
+                if (batch.status == "awaiting_admin_approval") {
+                    Button(
+                        onClick = {
+                            onApproveHeldBatch(batch.batchId)
+                            selectedBatch = null
+                        },
+                        enabled = !isSaving && !isLoadingBatchItems &&
+                            selectedBatchId == batch.batchId && batchItems.size == batch.itemCount,
+                    ) { Text("Approve batch") }
+                }
             },
             dismissButton = {
-                TextButton(onClick = { selectedBatch = null }) { Text("Cancel") }
+                TextButton(onClick = { selectedBatch = null }) { Text("Close") }
             },
         )
     }
