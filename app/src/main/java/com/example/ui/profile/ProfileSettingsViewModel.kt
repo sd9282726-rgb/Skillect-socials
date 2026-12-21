@@ -213,7 +213,7 @@ class ProfileSettingsViewModel(
         upiVpa: String,
         onResult: (String?) -> Unit,
     ) {
-        val message = "UPI payouts are temporarily unavailable until verified-country onboarding and automated direct-bank batch payouts are ready."
+        val message = "UPI payouts are currently unavailable. No payout execution method has been approved, so withdrawals remain disabled."
         _uiState.update { it.copy(statusMessage = message) }
         onResult(message)
     }
@@ -1118,7 +1118,7 @@ class ProfileSettingsViewModel(
         onResult: (String?) -> Unit,
     ) {
         // Fail closed even if a legacy caller still invokes this method.
-        val message = "Manual payout status changes are disabled. Only bank-confirmed automated direct-bank UPI batch processing will be enabled."
+        val message = "UPI payouts are disabled. Manual payout changes and bank integrations are not supported."
         _uiState.update { it.copy(statusMessage = message) }
         onResult(message)
     }
