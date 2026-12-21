@@ -192,7 +192,7 @@ Deno.serve(async (request: Request) => {
       tags,
       ...(category ? { category } : {}),
       ...(communityId ? { community_id: communityId } : {}),
-      moderation_hidden: true,
+      moderation_hidden: false,
     }),
   });
   const postRows = postResponse.ok ? await postResponse.json() : [];
@@ -221,7 +221,12 @@ Deno.serve(async (request: Request) => {
       headers: { ...adminHeaders(service), "Content-Type": "application/json" },
       body: JSON.stringify({ moderation_hidden: true }),
     });
-    return json(503, { error: "Post remains hidden because its moderation record could not be linked" });
+    console.error("moderate-media asset link failed; post remains published for background moderation", { stage, upstream_status: linked.status });
+    EdgeRuntime.waitUntil(retryImageAssetLink(base, service, assets[0].id, postId, async () => {
+      await moderateImage(base, service, sightUser, sightSecret, file, objectKey, storage.bucket, postId, assets[0].id,
+        userId, communityId, privateCommunity);
+    }));
+    return json(201, { status: "published", post_id: postId, message: "Your image is published. Background safety review will continue." });
   }
 
   EdgeRuntime.waitUntil(moderateImage(
@@ -229,9 +234,9 @@ Deno.serve(async (request: Request) => {
     userId, communityId, privateCommunity,
   ));
   return json(201, {
-    status: "pending_moderation",
+    status: "published",
     post_id: postId,
-    message: "Your image is being checked and will appear after it passes safety review.",
+    message: "Your image is published. Background safety review is running.",
   });
   } catch (error) {
     console.error("moderate-media request failed", {
@@ -241,6 +246,21 @@ Deno.serve(async (request: Request) => {
     return json(503, { error: "Media upload could not be completed" });
   }
 });
+
+async function retryImageAssetLink(
+  base: string, service: string, assetId: string, postId: string, runReview: () => Promise<void>,
+) {
+  for (const delayMs of [250, 750, 1500, 3000]) {
+    await new Promise((resolve) => setTimeout(resolve, delayMs));
+    const linked = await fetch(base + "/rest/v1/media_assets?id=eq." + assetId, {
+      method: "PATCH",
+      headers: { ...adminHeaders(service), "Content-Type": "application/json", Prefer: "return=minimal" },
+      body: JSON.stringify({ post_id: postId }),
+    });
+    if (linked.ok) { await runReview(); return; }
+  }
+  console.error("image_moderation_asset_link_retry_exhausted", { post_id: postId, asset_id: assetId });
+}
 
 async function moderateImage(
   base: string,
@@ -296,7 +316,7 @@ async function moderateImage(
         body: JSON.stringify({ moderation_hidden: true }),
       });
       await storage.client.send(new DeleteObjectCommand({ Bucket: bucket, Key: objectKey })).catch(() => undefined);
-      await fetch(base + "/rest/v1/media_assets?id=eq." + assetId, {
+      const rejected = await fetch(base + "/rest/v1/media_assets?id=eq." + assetId, {
         method: "PATCH", headers: { ...admin, "Content-Type": "application/json" },
         body: JSON.stringify({
           status: "rejected",
@@ -304,6 +324,21 @@ async function moderateImage(
           decision_reason: "Automated screening flagged sexual or highly suggestive content",
         }),
       });
+      if (rejected.ok) {
+        const notified = await fetch(base + "/rest/v1/notifications", {
+          method: "POST",
+          headers: { ...admin, "Content-Type": "application/json", Prefer: "return=minimal" },
+          body: JSON.stringify({
+            user_id: userId,
+            actor_id: null,
+            type: "moderation_removed",
+            entity_type: "post",
+            entity_id: postId,
+            message: "Your photo was removed because it was found to contain inappropriate content.",
+          }),
+        });
+        if (!notified.ok) console.error("image_moderation_notification_failed", { http_status: notified.status });
+      }
       return;
     }
 
@@ -355,15 +390,10 @@ async function moderateImage(
       method: "PATCH",
       headers: { ...admin, "Content-Type": "application/json", Prefer: "return=minimal" },
       body: JSON.stringify({
-        status: "quarantined",
+        status: "pending",
         reviewed_at: null,
-        decision_reason: "Background screening unavailable; moderator review required",
+        decision_reason: "Background screening unavailable; post remains published and visible",
       }),
-    });
-    await fetch(base + "/rest/v1/posts?id=eq." + postId, {
-      method: "PATCH",
-      headers: { ...admin, "Content-Type": "application/json", Prefer: "return=minimal" },
-      body: JSON.stringify({ moderation_hidden: true }),
     });
   }
 }
