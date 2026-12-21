@@ -115,7 +115,7 @@ interface SupabasePostgrestApi {
 
     @GET("rest/v1/profiles")
     suspend fun getProfiles(
-        @Query("select") select: String = "*",
+        @Query("select") select: String = "id,display_name,username,avatar_url,cover_url,bio,location,website,skills,interests,country,onboarded,is_private,created_at,updated_at,followers_count,following_count",
         @Query("id") idFilter: String? = null,
         @Query("username") usernameFilter: String? = null,
         @Query("or") orFilter: String? = null,
@@ -240,7 +240,7 @@ interface SupabasePostgrestApi {
 
     @GET("rest/v1/posts")
     suspend fun getPosts(
-        @Query("select") select: String = "*,author:profiles!posts_author_id_fkey(*)",
+        @Query("select") select: String = "*,author:profiles!posts_author_id_fkey(id,display_name,username,avatar_url,cover_url,bio,location,website,skills,interests,country,onboarded,is_private,created_at,updated_at,followers_count,following_count)",
         @Query("id") idFilter: String? = null,
         @Query("author_id") authorIdFilter: String? = null,
         @Query("community_id") communityIdFilter: String? = null,
@@ -318,7 +318,7 @@ interface SupabasePostgrestApi {
     suspend fun getCommunityMembers(
         @Query("community_id") communityIdEq: String? = null,
         @Query("user_id") userIdEq: String? = null,
-        @Query("select") select: String = "*,profile:profiles(*)",
+        @Query("select") select: String = "*,profile:profiles!community_members_user_id_fkey(id,display_name,username,avatar_url,cover_url,bio,location,website,skills,interests,country,onboarded,is_private,created_at,updated_at,followers_count,following_count)",
     ): Response<List<CommunityMemberDto>>
 
     @Headers("Prefer: resolution=ignore-duplicates")
@@ -349,7 +349,7 @@ interface SupabasePostgrestApi {
 
     @GET("rest/v1/projects")
     suspend fun getProjects(
-        @Query("select") select: String = "*,owner:profiles(*)",
+        @Query("select") select: String = "*,owner:profiles!projects_author_id_fkey(id,display_name,username,avatar_url,cover_url,bio,location,website,skills,interests,country,onboarded,is_private,created_at,updated_at,followers_count,following_count)",
         @Query("author_id") ownerIdEq: String? = null,
         @Query("order") order: String = "created_at.desc",
     ): Response<List<ProjectDto>>
@@ -410,7 +410,7 @@ interface SupabasePostgrestApi {
     suspend fun getIncomingFollowRequests(
         @Query("target_id") targetIdEq: String,
         @Query("status") statusEq: String = "eq.pending",
-        @Query("select") select: String = "*,requester:profiles!follow_requests_requester_id_fkey(*)",
+        @Query("select") select: String = "*,requester:profiles!follow_requests_requester_id_fkey(id,display_name,username,avatar_url,cover_url,bio,location,website,skills,interests,country,onboarded,is_private,created_at,updated_at,followers_count,following_count)",
         @Query("order") order: String = "created_at.desc",
         @Query("limit") limit: Int = 50,
     ): Response<List<FollowRequestDto>>
@@ -424,11 +424,18 @@ interface SupabasePostgrestApi {
         @Query("limit") limit: Int = 1,
     ): Response<List<Map<String, String>>>
 
+    @DELETE("rest/v1/follow_requests")
+    suspend fun cancelOutgoingFollowRequest(
+        @Query("requester_id") requesterIdEq: String,
+        @Query("target_id") targetIdEq: String,
+        @Query("status") statusEq: String = "eq.pending",
+    ): Response<ResponseBody>
+
     @GET("rest/v1/message_requests")
     suspend fun getIncomingMessageRequests(
         @Query("recipient_id") recipientIdEq: String,
         @Query("status") statusEq: String = "eq.pending",
-        @Query("select") select: String = "*,sender:profiles!message_requests_sender_id_fkey(*)",
+        @Query("select") select: String = "*,sender:profiles!message_requests_sender_id_fkey(id,display_name,username,avatar_url,cover_url,bio,location,website,skills,interests,country,onboarded,is_private,created_at,updated_at,followers_count,following_count)",
         @Query("order") order: String = "created_at.desc",
         @Query("limit") limit: Int = 50,
     ): Response<List<MessageRequestDto>>
@@ -445,7 +452,7 @@ interface SupabasePostgrestApi {
 
     @GET("rest/v1/conversations")
     suspend fun getConversations(
-        @Query("select") select: String = "*,participants:conversation_participants(*,profile:profiles(*)),read_markers:conversation_reads(*)",
+        @Query("select") select: String = "*,participants:conversation_participants(*,profile:profiles!conversation_participants_user_id_fkey(id,display_name,username,avatar_url,cover_url,bio,location,website,skills,interests,country,onboarded,is_private,created_at,updated_at,followers_count,following_count)),read_markers:conversation_reads(*)",
         @Query("order") order: String = "created_at.desc",
     ): Response<List<ConversationDto>>
 
@@ -477,6 +484,9 @@ interface SupabasePostgrestApi {
     suspend fun updateMyMessagePrivacy(
         @Body params: Map<String, String>,
     ): Response<ResponseBody>
+
+    @POST("rest/v1/rpc/get_my_profile_birth_date")
+    suspend fun getMyProfileBirthDate(): Response<String>
 
     @POST("rest/v1/rpc/request_private_connection")
     suspend fun requestPrivateConnection(@Body params: Map<String, String>): Response<String>
@@ -521,7 +531,7 @@ interface SupabasePostgrestApi {
     @GET("rest/v1/saved_posts")
     suspend fun getSavedPosts(
         @Query("user_id") userIdEq: String,
-        @Query("select") select: String = "user_id,post_id,collection_id,post:posts!saved_posts_post_id_fkey(*,author:profiles!posts_author_id_fkey(*))",
+        @Query("select") select: String = "user_id,post_id,collection_id,post:posts!saved_posts_post_id_fkey(*,author:profiles!posts_author_id_fkey(id,display_name,username,avatar_url,cover_url,bio,location,website,skills,interests,country,onboarded,is_private,created_at,updated_at,followers_count,following_count))",
     ): Response<List<SavedPostDto>>
 
     @Headers("Prefer: resolution=merge-duplicates")
