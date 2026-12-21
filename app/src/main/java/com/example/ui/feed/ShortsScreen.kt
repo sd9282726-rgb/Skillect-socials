@@ -145,7 +145,20 @@ fun ShortsScreen(
                         modifier = Modifier.fillMaxSize().background(Color.Black).padding(20.dp),
                         contentAlignment = Alignment.Center,
                     ) {
-                        SkillectNativeAd(modifier = Modifier.fillMaxWidth())
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(16.dp),
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            // Native Advanced ad is a normal swipe-through Shorts page.
+                            // No forced click, countdown, interstitial, or blocking dialog.
+                            SkillectNativeAd(modifier = Modifier.fillMaxWidth())
+                            Text(
+                                text = "Swipe up to continue",
+                                color = Color.White.copy(alpha = 0.72f),
+                                style = MaterialTheme.typography.labelMedium,
+                            )
+                        }
                     }
                 } else {
                 val adsBeforePage = if (showAds) (page + 1) / 9 else 0
