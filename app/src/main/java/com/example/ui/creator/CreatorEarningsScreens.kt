@@ -393,12 +393,19 @@ fun CreatorPayoutAutomationAdminSection(
                         Text("${batch.payoutRoute.replace('_', ' ')} · ${batch.currency}", fontWeight = FontWeight.SemiBold)
                         Text("Total: ${batch.totalAmountMinor} minor units")
                         Text("${batch.itemCount} creators · ${batch.status.replace('_', ' ')}")
+                        val decisionLabel = when {
+                            batch.status == "awaiting_admin_approval" -> batch.lastDecision ?: "pending"
+                            batch.approvalMode == "manual" -> "manual approval recorded"
+                            else -> "automatic approval recorded"
+                        }
                         Text(
-                            "Approval: ${batch.approvalMode} · Decision: ${batch.lastDecision ?: "pending"}",
+                            "Approval: ${batch.approvalMode} · Decision: $decisionLabel",
                             style = MaterialTheme.typography.bodySmall,
                         )
-                        batch.lastReasonCode?.let {
-                            Text("Review reason: ${it.replace('_', ' ')}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+                        if (batch.status == "awaiting_admin_approval") {
+                            batch.lastReasonCode?.let {
+                                Text("Review reason: ${it.replace('_', ' ')}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+                            }
                         }
                         if (batch.status == "awaiting_admin_approval") {
                             OutlinedButton(
