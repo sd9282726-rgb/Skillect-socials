@@ -185,13 +185,18 @@ Deno.serve(async (request: Request) => {
       if (!service) return json(503, { error: "Media access is not configured" });
       const guestHeaders = { apikey: service, Authorization: "Bearer " + service };
       const postResponse = await fetch(
-        auth.base + "/rest/v1/posts?select=id,author_id,image_url,media_urls,community_id,moderation_hidden&id=eq." + encodeURIComponent(postId) + "&limit=1",
+        auth.base + "/rest/v1/posts?select=id,author_id,image_url,media_urls,community_id,moderation_hidden,moderation_status&id=eq." + encodeURIComponent(postId) + "&limit=1",
         { headers: auth.userId ? { apikey: auth.anon, Authorization: auth.authorization } : guestHeaders },
       );
       if (!postResponse.ok) return json(403, { error: "Post access denied" });
       const rows = await postResponse.json();
       const post = Array.isArray(rows) ? rows[0] : null;
       if (!post || post.moderation_hidden) return json(404, { error: "Media is not available" });
+      // This lookup uses the service role for guests, so it must repeat the
+      // public moderation gate that Postgres RLS normally enforces.
+      if (!auth.userId && post.moderation_status !== "approved") {
+        return json(404, { error: "Media is not available" });
+      }
       if (!auth.userId) {
         const profileResponse = await fetch(
           auth.base + "/rest/v1/profiles?select=is_private&id=eq." + encodeURIComponent(post.author_id) + "&limit=1",
