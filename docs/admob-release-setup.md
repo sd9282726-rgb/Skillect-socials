@@ -1,27 +1,27 @@
 # AdMob release configuration
 
-This note covers the Android AdMob configuration in Stage B. It does not activate ads, change the production app, or supply production identifiers.
+This note covers the Android AdMob configuration in Stage B. The owner has supplied Skillect production identifiers. Committing these public AdMob IDs does not activate live serving, build a release, or change the production app.
 
-## Required owner-supplied values
+## Configured Skillect values
 
 The Android release build reads these values from the ignored repository-root `.env` file:
 
 ```properties
-ADMOB_APP_ID=ca-app-pub-XXXXXXXXXXXXXXXX~YYYYYYYYYY
-ADMOB_NATIVE_AD_UNIT_ID=ca-app-pub-XXXXXXXXXXXXXXXX/YYYYYYYYYY
-ADMOB_TEST_MODE=false
+ADMOB_APP_ID=ca-app-pub-9242121456218968~2628220532
+ADMOB_NATIVE_AD_UNIT_ID=ca-app-pub-9242121456218968/2945107277
+ADMOB_TEST_MODE=true
 ```
 
 - `ADMOB_APP_ID` is the AdMob **app ID**. It uses a tilde (`~`) before the final numeric identifier and is placed in the Android manifest metadata.
 - `ADMOB_NATIVE_AD_UNIT_ID` is the **native ad unit ID**. It uses a slash (`/`) before the final numeric identifier and is used when requesting native ads.
-- `ADMOB_TEST_MODE=false` is required for a release build. Keep test mode enabled during development and validation.
+- `ADMOB_TEST_MODE=true` is retained for now. The owner supplied production IDs, but live ad serving/release activation is a separate step and is not being enabled without explicit approval.
 
 The root `.env` file is git-ignored. Do not commit it, paste credentials into source files, or put server-side credentials in Android configuration.
 
 ## Before setting test mode to false
 
 1. In the AdMob account that owns the Skillect Android app, open the app's app settings and copy its exact Android App ID.
-2. Open the native ad unit configured for Skillect and copy its exact native ad unit ID. Do not substitute a banner, interstitial, rewarded, or another app's unit.
+2. The supplied unit is the **Native Advanced** ad unit. It is used for native placements in both Feed and Shorts; do not substitute a banner, interstitial, rewarded, or another app's unit.
 3. Confirm that both IDs belong to the intended Skillect AdMob app and are production identifiers, not Google's sample IDs or temporary test IDs.
 4. Add the three values to the local root `.env` file. Keep the repository's `.env.example` as a template only.
 5. Confirm the app's consent flow and privacy-options entry point are configured for the intended release regions and policy requirements.
@@ -40,6 +40,6 @@ This format check cannot prove that an ID belongs to Skillect, is active, or is 
 
 ## Current status
 
-The Stage B `.env.example` uses Google’s official sample App ID and native ad unit ID with test mode enabled. These are development-only values and are explicitly rejected by the release guard. Replace them with the exact IDs copied from the Skillect app in the owner’s AdMob account before release.
+The Stage B `.env.example` and Gradle fallback now contain the owner-supplied Skillect App ID and Native Advanced ad unit ID. The same native unit is used in Feed and Shorts. `ADMOB_TEST_MODE=true` remains in place; production live serving is not enabled yet. The release guard still requires an explicit `.env` with `ADMOB_TEST_MODE=false` before a release build.
 
-Native ad rendering and the existing UMP consent gate are already integrated in the Android client. Local and CI builds now use Google sample IDs, and the release guard rejects sample IDs. Production activation still requires the account owner to supply and verify Skillect’s two production IDs. No AdMob account changes, release builds, or deployments are performed by this document.
+Native ad rendering and the existing UMP consent gate are already integrated in the Android client. Local and CI builds now use Google sample IDs, and the release guard rejects sample IDs. Production release activation still requires an explicit owner decision to turn test mode off and complete the release prerequisites. No AdMob account changes, release builds, or deployments are performed by this document.
