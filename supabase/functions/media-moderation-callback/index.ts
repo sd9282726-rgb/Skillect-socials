@@ -38,24 +38,19 @@ Deno.serve(async (request: Request) => {
   if (!asset) return json(404, { error: "Unknown moderation callback" });
   if (asset.provider_reference && asset.provider_reference !== mediaId) return json(409, { error: "Media identifier mismatch" });
   const violation = findUnsafe(payload.data ?? payload), finished = status === "finished", failed = status === "failure" || status === "stopped";
-  if (violation || failed) {
-    const reason = violation ? "Automated screening detected prohibited sexual content: " + violation : "Automated video screening ended with status " + status + "; moderator review required";
-    if ((violation || failed) && asset.post_id) {
+  if (violation) {
+    const reason = "Automated screening detected inappropriate sexual content: " + violation;
+    if (asset.post_id) {
       const hidden = await fetch(base + "/rest/v1/posts?id=eq." + asset.post_id, {
         method: "PATCH",
         headers: { ...headers(service), "Content-Type": "application/json", Prefer: "return=minimal" },
         body: JSON.stringify({ moderation_hidden: true }),
       });
-      if (!hidden.ok) return json(503, { error: "Could not hide video requiring moderator review" });
+      if (!hidden.ok) return json(503, { error: "Could not hide video containing prohibited content" });
     }
-    await fetch(base + "/rest/v1/media_assets?id=eq." + asset.id, { method: "PATCH", headers: { ...headers(service), "Content-Type": "application/json", Prefer: "return=minimal" }, body: JSON.stringify({
-      provider_reference: mediaId,
-      ...(violation ? { status: "rejected", reviewed_at: new Date().toISOString(), callback_token: null } : { status: "quarantined" }),
-      decision_reason: reason
-    }) });
     const quarantinePrefix = "media-quarantine/";
     const storedPath = String(asset.storage_path || "");
-    if (violation && storedPath.startsWith("b2://")) {
+    if (storedPath.startsWith("b2://")) {
       const objectKey = storedPath.slice(5);
       if (objectKey.startsWith(asset.owner_id + "/posts/") && !objectKey.includes("..")) {
         try {
@@ -64,25 +59,68 @@ Deno.serve(async (request: Request) => {
         } catch { return json(503, { error: "Could not remove rejected B2 video" }); }
       }
     }
-    if (violation && storedPath.startsWith(quarantinePrefix)) {
+    if (storedPath.startsWith(quarantinePrefix)) {
       const quarantinedPath = storedPath.slice(quarantinePrefix.length).split("/").map(encodeURIComponent).join("/");
       await fetch(base + "/storage/v1/object/media-quarantine/" + quarantinedPath, { method: "DELETE", headers: headers(service) });
     }
+    const notification = await fetch(base + "/rest/v1/notifications", {
+      method: "POST",
+      headers: { ...headers(service), "Content-Type": "application/json", Prefer: "return=minimal" },
+      body: JSON.stringify({
+        user_id: asset.owner_id,
+        actor_id: null,
+        type: "moderation_removed",
+        entity_type: "post",
+        entity_id: asset.post_id,
+        message: "Your video was removed because it was found to contain inappropriate content.",
+      }),
+    });
+    if (!notification.ok) console.error("video_moderation_removal_notification_failed", { http_status: notification.status });
+    const rejected = await fetch(base + "/rest/v1/media_assets?id=eq." + asset.id, {
+      method: "PATCH",
+      headers: { ...headers(service), "Content-Type": "application/json", Prefer: "return=minimal" },
+      body: JSON.stringify({
+        provider_reference: mediaId,
+        status: "rejected",
+        reviewed_at: new Date().toISOString(),
+        callback_token: null,
+        decision_reason: reason,
+      }),
+    });
+    if (!rejected.ok) return json(503, { error: "Video was removed but its moderation decision could not be saved" });
+    return json(200, { received: true, removed: true, notified: notification.ok, status: "rejected" });
+  }
+  if (failed) {
+    // Provider failure/stopped is a technical failure, not a content violation.
+    // Publish the video and make it available to the playback resolver.
+    const approved = await fetch(base + "/rest/v1/media_assets?id=eq." + asset.id, {
+      method: "PATCH",
+      headers: { ...headers(service), "Content-Type": "application/json", Prefer: "return=minimal" },
+      body: JSON.stringify({
+        provider_reference: mediaId,
+        status: "approved",
+        reviewed_at: null,
+        callback_token: null,
+        decision_reason: "Screening provider failed technically; video published under fail-open policy",
+      }),
+    });
+    if (!approved.ok) return json(503, { error: "Could not record technical screening failure" });
     if (asset.post_id) {
-      const post = await fetch(base + "/rest/v1/posts?select=image_url&id=eq." + asset.post_id, { headers: headers(service) });
-      const postRows = post.ok ? await post.json() : [];
-      const mediaValue = postRows[0]?.image_url as string | undefined;
-      const publicPrefix = base + "/storage/v1/object/public/post-media/";
-      const privatePrefix = "private-community-media/";
-      if (mediaValue?.startsWith(publicPrefix)) {
-        const path = mediaValue.slice(publicPrefix.length).split("/").map(encodeURIComponent).join("/");
-        await fetch(base + "/storage/v1/object/post-media/" + path, { method: "DELETE", headers: headers(service) });
-      } else if (mediaValue?.startsWith(privatePrefix)) {
-        const path = mediaValue.slice(privatePrefix.length).split("/").map(encodeURIComponent).join("/");
-        await fetch(base + "/storage/v1/object/private-community-media/" + path, { method: "DELETE", headers: headers(service) });
+      const published = await fetch(base + "/rest/v1/posts?id=eq." + asset.post_id, {
+        method: "PATCH",
+        headers: { ...headers(service), "Content-Type": "application/json", Prefer: "return=minimal" },
+        body: JSON.stringify({ moderation_hidden: false }),
+      });
+      if (!published.ok) {
+        await fetch(base + "/rest/v1/media_assets?id=eq." + asset.id, {
+          method: "PATCH",
+          headers: { ...headers(service), "Content-Type": "application/json", Prefer: "return=minimal" },
+          body: JSON.stringify({ status: "quarantined", decision_reason: "Technical screening failed but publication update failed; moderator review required" }),
+        });
+        return json(503, { error: "Could not publish video after technical screening failure" });
       }
     }
-    return json(200, { received: true, hidden: true, status: "flagged_for_human_review" });
+    return json(200, { received: true, status: "published_screening_unavailable" });
   }
   if (finished) {
     const storedPath = String(asset.storage_path || "");
