@@ -182,7 +182,7 @@ Deno.serve(async (request: Request) => {
             "Content-Type": "application/json",
           },
           body: JSON.stringify(payload),
-          signal: AbortSignal.timeout(8_000),
+          signal: AbortSignal.timeout(6_000),
         });
         rawResponse = await response.text();
         httpOk = response.ok;
