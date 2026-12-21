@@ -253,7 +253,7 @@ fun ComposerScreen(
                                 repository.createVideoPost(storagePath, content.trim(), mediaTags, category, communityId).fold(
                                     onSuccess = {
                                         isSubmitting = false
-                                        onPostCreated("Your video is being checked and will appear in Shorts after it passes safety review.")
+                                        onPostCreated("Your video is published and visible. Background safety review runs automatically, and inappropriate content will be removed.")
                                     },
                                     onFailure = { err ->
                                         isSubmitting = false
@@ -264,7 +264,7 @@ fun ComposerScreen(
                                 mediaUploadManager.uploadImagePost(selectedUri, content.trim(), mediaTags, category, communityId).fold(
                                     onSuccess = { result ->
                                         isSubmitting = false
-                                        onPostCreated(result.message ?: "Your image is being checked and will appear after it passes safety review.")
+                                        onPostCreated(result.message ?: "Your image is published and visible. Background safety review runs automatically, and inappropriate content will be removed.")
                                     },
                                     onFailure = { err ->
                                         isSubmitting = false
