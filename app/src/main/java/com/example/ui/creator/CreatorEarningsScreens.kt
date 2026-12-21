@@ -65,92 +65,38 @@ fun CreatorWalletScreen(
     onRequestPayout: (amountMinor: Long, method: String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    var showPayoutDialog by remember { mutableStateOf(false) }
-    var amountText by remember { mutableStateOf("") }
-    var method by remember { mutableStateOf("india_manual_upi") }
-
     LazyColumn(
         modifier = modifier.fillMaxSize(),
         contentPadding = androidx.compose.foundation.layout.PaddingValues(20.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         item {
-            Text("Creator wallet", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
-            Text("Your eligible Skillect platform rewards and payout history.", style = MaterialTheme.typography.bodyMedium)
+            Text("Creator earnings", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+            Text("A better creator earnings experience is on the way.", style = MaterialTheme.typography.bodyMedium)
         }
         item {
-            Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)) {
-                Column(Modifier.fillMaxWidth().padding(18.dp)) {
-                    Text("Available balance", style = MaterialTheme.typography.labelLarge)
-                    Text(summary.availableLabel, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
-                    Spacer(Modifier.height(8.dp))
-                    Text("Pending: ${summary.pendingLabel}")
-                    Text("Lifetime earned: ${summary.lifetimeEarnedLabel}")
-                }
-            }
-        }
-        item {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Button(
-                    onClick = { showPayoutDialog = true },
-                    enabled = summary.payoutEnabled && summary.isVerifiedAdult,
-                    modifier = Modifier.weight(1f),
-                ) { Text("Request payout") }
-                OutlinedButton(onClick = {}, enabled = false) { Text("History") }
-            }
-            if (!summary.isVerifiedAdult) {
-                Text("Creator earnings and withdrawals are available only after verified 18+ eligibility.", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
-            }
-        }
-        item { Text("Earning history", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold) }
-        if (entries.isEmpty()) {
-            item { Text("Your approved platform rewards will appear here.", color = MaterialTheme.colorScheme.onSurfaceVariant) }
-        } else {
-            items(entries, key = { it.id }) { entry ->
-                Card {
-                    Row(Modifier.fillMaxWidth().padding(14.dp), horizontalArrangement = Arrangement.SpaceBetween) {
-                        Column(Modifier.weight(1f)) {
-                            Text(entry.title, fontWeight = FontWeight.SemiBold)
-                            Text(entry.detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            if (entry.isPending) Text("Pending", color = MaterialTheme.colorScheme.tertiary, style = MaterialTheme.typography.labelSmall)
-                        }
-                        Text(entry.amountLabel, fontWeight = FontWeight.Bold)
-                    }
-                }
-            }
-        }
-    }
-
-    if (showPayoutDialog) {
-        AlertDialog(
-            onDismissRequest = { showPayoutDialog = false },
-            title = { Text("Request a payout") },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text("Choose the manual payout route. Skillect will never ask for your UPI PIN, OTP or account password.")
-                    OutlinedTextField(
-                        value = amountText,
-                        onValueChange = { amountText = it.filter(Char::isDigit).take(12) },
-                        label = { Text("Amount in paise") },
-                        supportingText = { Text("Enter paise for INR payouts (for example 50000 = ₹500).") },
-                        singleLine = true,
+            Card(
+                colors = CardDefaults.cardColors(
+                    containerColor = MaterialTheme.colorScheme.secondaryContainer
+                )
+            ) {
+                Column(
+                    Modifier.fillMaxWidth().padding(20.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Text("Coming Soon", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                    Text(
+                        "Creator earnings, wallet balances, payout history and withdrawals are being prepared for a future release. They are not available in Skillect 2.2.9.",
+                        style = MaterialTheme.typography.bodyMedium,
                     )
-                    Text("Payout method: India UPI", fontWeight = FontWeight.SemiBold)
-                    Text("International payouts are not available yet.", style = MaterialTheme.typography.bodySmall)
-                    Text("Your payout request reserves the amount while it is reviewed. A failed request releases the reservation.", style = MaterialTheme.typography.bodySmall)
+                    Text(
+                        "Your existing account and community features are not affected.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
                 }
-            },
-            confirmButton = {
-                Button(
-                    onClick = {
-                        amountText.toLongOrNull()?.takeIf { it > 0 }?.let { onRequestPayout(it, method) }
-                        showPayoutDialog = false
-                    },
-                    enabled = (amountText.toLongOrNull() ?: 0L) > 0L,
-                ) { Text("Submit request") }
-            },
-            dismissButton = { TextButton(onClick = { showPayoutDialog = false }) { Text("Cancel") } },
-        )
+            }
+        }
     }
 }
 
@@ -241,97 +187,24 @@ fun CreatorWalletPanel(
     onRequestPayout: (amountMinor: Long, method: String, currency: String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    var showDialog by remember { mutableStateOf(false) }
-    var amount by remember { mutableStateOf("") }
-    val method = "india_manual_upi"
-    val currency = "INR"
-
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text("Creator wallet", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-            TextButton(onClick = onRefresh) { Text("Refresh") }
-        }
-        if (isLoading) {
-            androidx.compose.material3.CircularProgressIndicator()
-        } else if (error != null) {
-            Text(error, color = MaterialTheme.colorScheme.error)
-        } else if (wallet == null) {
-            Text("Your wallet information will appear here when available.")
-        } else {
-            val credits = wallet.earnings.filter { it.balanceStatus == "available" }
-                .groupBy { it.currency }
-                .mapValues { item -> item.value.sumOf { if (it.entryKind == "credit") it.amountMinor else -it.amountMinor } }
-            val lifetimeEarned = wallet.earnings.filter { it.balanceStatus == "available" && it.entryKind == "credit" }
-                .groupBy { it.currency }.mapValues { item -> item.value.sumOf { it.amountMinor } }
-            val reserved = wallet.payouts.filter { it.status == "requested" || it.status == "approved" || it.status == "processing" }
-                .groupBy { it.currency }.mapValues { item -> item.value.sumOf { it.amountMinor } }
-            Card {
-                Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text(if (wallet.monetizationStatus.eligible) "Verified 18+ creator" else "18+ verification required",
-                        color = if (wallet.monetizationStatus.eligible) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error)
-                    Text("Available balance", fontWeight = FontWeight.SemiBold)
-                    if (credits.isEmpty()) Text("No approved rewards yet")
-                    credits.forEach { item ->
-                        val available = item.value - (reserved[item.key] ?: 0L)
-                        Text(item.key + " " + String.format(java.util.Locale.US, "%.2f", available / 100.0))
-                    }
-                    Text("Pending payout reservations", fontWeight = FontWeight.SemiBold)
-                    Text(reserved.entries.joinToString { it.key + " " + String.format(java.util.Locale.US, "%.2f", it.value / 100.0) }.ifBlank { "None" })
-                    Text("Lifetime rewards", fontWeight = FontWeight.SemiBold)
-                    if (lifetimeEarned.isEmpty()) Text("None yet")
-                    lifetimeEarned.forEach { item ->
-                        Text(item.key + " " + String.format(java.util.Locale.US, "%.2f", item.value / 100.0))
-                    }
-                }
-            }
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                Text("Reward and payout history", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                if (wallet.monetizationStatus.eligible) Button(onClick = { showDialog = true }) { Text("Request payout") }
-            }
-            wallet.earnings.take(10).forEach { entry ->
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Column(Modifier.weight(1f)) {
-                        Text(entry.description, fontWeight = FontWeight.Medium)
-                        Text(entry.earningSource.replace('_', ' ') + " · " + entry.createdAt.take(10),
-                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                    Text((if (entry.entryKind == "debit") "−" else "+") + entry.currency + " " + String.format(java.util.Locale.US, "%.2f", entry.amountMinor / 100.0))
-                }
-            }
-            wallet.payouts.take(10).forEach { payout ->
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Column(Modifier.weight(1f)) {
-                        Text("Payout request", fontWeight = FontWeight.Medium)
-                        Text(payout.payoutMethod.replace('_', ' ') + " · " + payout.requestedAt.take(10),
-                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                    Text(payout.currency + " " + String.format(java.util.Locale.US, "%.2f", payout.amountMinor / 100.0) + " · " + payout.status)
-                }
+        Text("Creator earnings", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+        Card(
+            colors = CardDefaults.cardColors(
+                containerColor = MaterialTheme.colorScheme.secondaryContainer
+            )
+        ) {
+            Column(
+                Modifier.fillMaxWidth().padding(18.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Text("Coming Soon", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                Text(
+                    "The creator earnings dashboard, wallet balances, payout history and withdrawals are being prepared for a future release. These features are unavailable in Skillect 2.2.9.",
+                    style = MaterialTheme.typography.bodyMedium,
+                )
             }
         }
-    }
-    if (showDialog) {
-        AlertDialog(
-            onDismissRequest = { showDialog = false },
-            title = { Text("Request a payout") },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(value = amount, onValueChange = { amount = it.filter(Char::isDigit).take(12) },
-                        label = { Text("Amount in paise") },
-                        supportingText = { Text("INR uses paise. Example: 50000 = ₹500.") })
-                    Text("Payout method: India UPI (INR)", fontWeight = FontWeight.Medium)
-                    Text("Never share your UPI PIN, OTP or account password.")
-                }
-            },
-            confirmButton = {
-                Button(enabled = (amount.toLongOrNull() ?: 0L) > 0L && wallet?.monetizationStatus?.eligible == true,
-                    onClick = {
-                        amount.toLongOrNull()?.takeIf { it > 0L }?.let { onRequestPayout(it, method, currency) }
-                        showDialog = false
-                    }) { Text("Submit request") }
-            },
-            dismissButton = { TextButton(onClick = { showDialog = false }) { Text("Cancel") } },
-        )
     }
 }
 
