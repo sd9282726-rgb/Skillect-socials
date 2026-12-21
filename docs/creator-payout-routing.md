@@ -15,7 +15,7 @@ Creators cannot choose or override a payout route, currency, or provider. Editab
 2. The server prepares batches by route and settlement currency.
 3. The scheduled payout worker automatically approves routine batches only when an active-admin policy is enabled, configured per-item/per-batch/item-count limits are satisfied, and every creator, destination, corridor, and total is revalidated. Anything outside policy remains held for review. An active Skillect administrator can still manually approve an eligible held batch.
 4. The server submits approved items to the provider. The Android client never holds provider secrets or executes transfers.
-5. Provider events and status queries are verified, deduplicated, and reconciled against stable client references.
+5. Provider status queries are reconciled against stable client references. Webhook events may be used only after the account-specific authentication contract is confirmed and implemented.
 6. Only a provider-confirmed terminal success creates the payout debit in the immutable creator ledger. Queued or accepted requests are not considered paid.
 7. Exceptions are held for review. Ambiguous outcomes are reconciled before retry; retries reuse the original client reference.
 
