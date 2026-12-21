@@ -421,6 +421,7 @@ fun CreatorPayoutAdminSection(
                                 Button(enabled = transitioningRequestId == null, onClick = {
                                     confirmingPaidRequestId = payout.id
                                     paymentReference = ""
+                                    transitionError = null
                                 }) { Text("Confirm paid") }
                                 OutlinedButton(enabled = transitioningRequestId == null, onClick = { submitTransition(payout.id, "failed") }) { Text("Fail") }
                             }
@@ -442,6 +443,7 @@ fun CreatorPayoutAdminSection(
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("This records a transfer that has already succeeded outside Skillect. It does not send money.")
+                    transitionError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
                     OutlinedTextField(
                         value = paymentReference,
                         onValueChange = { paymentReference = it.take(200) },
