@@ -28,15 +28,14 @@ Payoneer is paused and outside the current UPI-only payout scope. Do not impleme
 
 ## Current Stage B implementation status
 
-The Stage B follow-up branch contains legacy India UPI request and manual state-transition code, but those actions are disabled in the Android app. Creator wallet screens are read-only for payouts, the Android payout request method fails closed without calling the request RPC, and admin payout screens no longer expose manual transition controls. The backend schema/RPC code remains legacy feature-branch code and is not an enabled production payout route. It must be replaced by the approved direct-bank batch workflow before payout controls can return.
+The Stage B follow-up branch retains legacy India UPI request and manual state-transition RPCs for historical compatibility, but the Android app does not use them as an active payout route. Creator wallet and admin payout screens are read-only. The Android payout-request method fails closed without calling the request RPC, and the legacy admin transition method also fails closed without calling its state-transition RPC. The Android admin list does not expose creator UPI destinations. The backend schema/RPC code remains feature-branch legacy code; it is not an approved or enabled production payout route. It must be replaced by the approved direct-bank batch workflow before payout controls can return.
 
-The legacy backend implementation details are:
+The following describes retained legacy backend code only, not an active Android payout flow:
 
-- The payout schema permits only `india_manual_upi` with `INR`. No non-UPI payout routing is enabled.
-- The Android creator wallet collects a UPI ID and a positive payout amount in paise. The client validates the basic VPA format, and the server validates it again.
-- The authenticated `request_creator_payout` RPC creates the request and stores the normalized UPI VPA in `private.creator_payout_destinations`, outside the exposed API schema. Direct authenticated inserts into the payout-request table are revoked.
-- The active-admin payout queue RPC is the only application read path that returns the stored UPI VPA. Creators, moderators, and ordinary authenticated API roles do not receive payout destination details.
-- Admins currently make the UPI transfer outside Skillect and then record the successful transfer reference through the audited status-transition RPC. This is an interim manual implementation only; it does not satisfy the product requirement for admin-approved automated payouts and must not be shipped as the final payout system.
+- The legacy payout schema permits only `india_manual_upi` with `INR`. No non-UPI payout routing is enabled.
+- The legacy `request_creator_payout` RPC stores the normalized UPI VPA in `private.creator_payout_destinations`, outside the exposed API schema. Direct authenticated inserts into the payout-request table are revoked. The Android app no longer collects a UPI ID or calls this RPC.
+- The legacy active-admin payout queue RPC can return the stored UPI VPA to an active admin. The Android admin UI does not display that destination.
+- The legacy status-transition RPC records manual state changes; it does not initiate a bank transfer. Android no longer exposes manual status controls, and its legacy transition method fails closed without invoking the RPC.
 - Non-UPI payout methods, including Payoneer, remain disabled and unimplemented.
 
 These changes are present on the Stage B follow-up branch and remain subject to review and migration approval. Do not describe Payoneer Mass Payouts as active, available, or connected until its program approval, API integration, and account configuration have been completed and verified.
