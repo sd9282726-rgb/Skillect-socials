@@ -178,6 +178,8 @@ Deno.serve(async (request: Request) => {
     try { fcmError = JSON.parse(errorText)?.error ?? {}; } catch { /* keep raw response out of logs */ }
     const errorCode = String(fcmError.status ?? "UNKNOWN");
     const errorMessage = String(fcmError.message ?? "FCM rejected the message").slice(0, 240);
+    const errorDetails = Array.isArray(fcmError.details) ? fcmError.details as Array<Record<string, unknown>> : [];
+    const hasUnregisteredDetail = errorDetails.some((detail) => String(detail.errorCode ?? "") === "UNREGISTERED");
     console.error("FCM delivery failed", JSON.stringify({
       httpStatus: response.status,
       code: errorCode,
@@ -189,6 +191,7 @@ Deno.serve(async (request: Request) => {
     // Other 404/403 responses can indicate project or sender configuration errors.
     const tokenIsUnregistered =
       errorCode === "UNREGISTERED" ||
+      hasUnregisteredDetail ||
       (errorCode === "NOT_FOUND" && /NotRegistered/i.test(errorMessage)) ||
       errorText.includes("registration-token-not-registered");
     if (tokenIsUnregistered) {
