@@ -143,11 +143,77 @@ Deno.serve(async (request: Request) => {
       providerReconciliation = { enabled: false, reason: disabledReason };
     }
 
+    let payoneerAutomation: Record<string, unknown> = {
+      enabled: false,
+      reason: "PAYONEER_PAYOUTS_ENABLED is not true",
+    };
+    const payoneerSecret = Deno.env.get("PAYONEER_PAYOUT_EXECUTOR_SECRET");
+    const payoneerBaseUrl = (Deno.env.get("PAYONEER_API_BASE_URL") ?? "").replace(/\\/$/, "");
+    const payoneerEnvironmentConfigured =
+      payoneerBaseUrl === "https://api.sandbox.payoneer.com" ||
+      payoneerBaseUrl === "https://api.payoneer.com";
+    const payoneerProductionAllowed = payoneerBaseUrl !== "https://api.payoneer.com" ||
+      Deno.env.get("PAYONEER_PRODUCTION_PAYOUTS_ENABLED") === "true";
+    const payoneerCredentialsConfigured = Boolean(
+      Deno.env.get("PAYONEER_PROGRAM_ID") && Deno.env.get("PAYONEER_API_TOKEN")
+    );
+
+    if (
+      Deno.env.get("PAYONEER_PAYOUTS_ENABLED") === "true" &&
+      payoneerSecret &&
+      payoneerEnvironmentConfigured &&
+      payoneerProductionAllowed &&
+      payoneerCredentialsConfigured
+    ) {
+      const [payeeSync, reconciliation, execution] = await Promise.all([
+        callInternalFunction(base, adminKey, payoneerSecret, "payoneer-payee-status-sync"),
+        callInternalFunction(base, adminKey, payoneerSecret, "payoneer-payout-reconciler"),
+        callInternalFunction(base, adminKey, payoneerSecret, "payoneer-payout-executor"),
+      ]);
+      payoneerAutomation = {
+        enabled: true,
+        payee_status_sync: {
+          http_status: payeeSync.http_status,
+          checked: payeeSync.body.checked ?? 0,
+          activated: payeeSync.body.activated ?? 0,
+          pending: payeeSync.body.pending ?? 0,
+          declined: payeeSync.body.declined ?? 0,
+        },
+        payout_reconciliation: {
+          http_status: reconciliation.http_status,
+          checked: reconciliation.body.checked ?? 0,
+          recorded: reconciliation.body.recorded ?? 0,
+          statuses: reconciliation.body.statuses ?? {},
+        },
+        payout_execution: {
+          http_status: execution.http_status,
+          claimed: execution.body.claimed ?? false,
+          submitted_items: execution.body.submitted_items ?? 0,
+          submission_status: execution.body.submission_status ?? null,
+          reason: execution.body.reason ?? execution.body.error ?? null,
+        },
+      };
+    } else {
+      const disabledReason = Deno.env.get("PAYONEER_PAYOUTS_ENABLED") !== "true"
+        ? "PAYONEER_PAYOUTS_ENABLED is not true"
+        : !payoneerSecret
+        ? "PAYONEER_PAYOUT_EXECUTOR_SECRET is missing"
+        : !payoneerEnvironmentConfigured
+        ? "PAYONEER_API_BASE_URL must be an approved Payoneer host"
+        : !payoneerCredentialsConfigured
+        ? "Payoneer program ID or API token is missing"
+        : !payoneerProductionAllowed
+        ? "PAYONEER_PRODUCTION_PAYOUTS_ENABLED is not true"
+        : "Payoneer configuration is incomplete";
+      payoneerAutomation = { enabled: false, reason: disabledReason };
+    }
+
     return json(200, {
       prepared_batch_count: Array.isArray(prepared) ? prepared.length : 0,
       approval_decisions: Array.isArray(decisions) ? decisions : [],
       provider_reconciliation: providerReconciliation,
       provider_execution: providerExecution,
+      payoneer_automation: payoneerAutomation,
     });
   } catch {
     return json(503, { error: "Payout automation could not complete this run" });
