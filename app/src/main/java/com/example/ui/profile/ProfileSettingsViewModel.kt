@@ -1081,15 +1081,23 @@ class ProfileSettingsViewModel(
         }
     }
 
-    fun transitionAdminCreatorPayout(requestId: String, nextStatus: String, paymentReference: String?) {
+    fun transitionAdminCreatorPayout(
+        requestId: String,
+        nextStatus: String,
+        paymentReference: String?,
+        onResult: (String?) -> Unit,
+    ) {
         viewModelScope.launch {
             repository.transitionAdminCreatorPayout(requestId, nextStatus, paymentReference).fold(
                 onSuccess = {
                     _uiState.update { it.copy(statusMessage = "Payout request updated. No money was transferred by Skillect.") }
+                    onResult(null)
                     refreshAdminCreatorPayouts()
                 },
                 onFailure = { error ->
-                    _uiState.update { it.copy(statusMessage = error.message ?: "Payout request could not be updated.") }
+                    val message = error.message ?: "Payout request could not be updated."
+                    _uiState.update { it.copy(statusMessage = message) }
+                    onResult(message)
                 },
             )
         }
