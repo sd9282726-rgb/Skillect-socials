@@ -101,7 +101,7 @@ Deno.serve(async (request: Request) => {
       base,
       adminKey,
       "list_decentro_payout_items_for_reconciliation",
-      { p_limit: 50 },
+      { p_limit: 10 },
     );
     if (!Array.isArray(items) || items.length === 0) {
       return json(200, { checked: 0, message: "No payout items are due for status verification" });
@@ -128,7 +128,7 @@ Deno.serve(async (request: Request) => {
         const response = await fetch(endpoint + "?" + query, {
           method: "GET",
           headers: { client_id: clientId, client_secret: clientSecret },
-          signal: AbortSignal.timeout(15_000),
+          signal: AbortSignal.timeout(8_000),
         });
         raw = await response.text();
         httpOk = response.ok;
