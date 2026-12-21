@@ -89,12 +89,17 @@ android {
 
   buildTypes {
     release {
+      // Release variants use the owner-supplied production Native Advanced unit.
+      // The preReleaseBuild guard still requires explicit ADMOB_TEST_MODE=false in .env.
+      buildConfigField("Boolean", "ADMOB_TEST_MODE", "false")
       isCrunchPngs = false
       isMinifyEnabled = false
       proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
       signingConfig = signingConfigs.getByName("release")
     }
     debug {
+      // Never serve live ads from local/debug builds.
+      buildConfigField("Boolean", "ADMOB_TEST_MODE", "true")
       signingConfig = signingConfigs.getByName("debugConfig")
     }
   }
@@ -214,6 +219,38 @@ tasks.configureEach {
           !supabaseKey.contains("YOUR_SUPABASE_ANON_KEY"),
       ) {
         "Release build requires valid SUPABASE_URL and SUPABASE_ANON_KEY values in .env."
+      }
+
+      val googleServicesFile = rootProject.file("app/google-services.json")
+      val googleServicesJson = if (googleServicesFile.isFile) googleServicesFile.readText() else ""
+      check(
+        googleServicesJson.contains("\"package_name\": \"com.skillect.app\"") &&
+          googleServicesJson.contains("\"project_id\":")
+      ) {
+        "Release build requires app/google-services.json configured for com.skillect.app."
+      }
+
+      val signingPropertiesFile = rootProject.file("keystore.properties")
+      val signingProperties = Properties().apply {
+        if (signingPropertiesFile.isFile) signingPropertiesFile.inputStream().use { load(it) }
+      }
+      val signingStorePath = System.getenv("KEYSTORE_PATH")
+        ?: signingProperties.getProperty("storeFile")
+        ?: "my-upload-key.jks"
+      val signingStorePassword = System.getenv("STORE_PASSWORD")
+        ?: signingProperties.getProperty("storePassword")
+      val signingKeyAlias = System.getenv("KEY_ALIAS")
+        ?: signingProperties.getProperty("keyAlias")
+        ?: "upload"
+      val signingKeyPassword = System.getenv("KEY_PASSWORD")
+        ?: signingProperties.getProperty("keyPassword")
+      check(
+        rootProject.file(signingStorePath).isFile &&
+          !signingStorePassword.isNullOrBlank() &&
+          !signingKeyAlias.isNullOrBlank() &&
+          !signingKeyPassword.isNullOrBlank()
+      ) {
+        "Release build requires a valid upload keystore and signing credentials via environment or keystore.properties."
       }
     }
   }
