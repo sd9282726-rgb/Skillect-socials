@@ -60,6 +60,13 @@ begin
        and item.status = 'approved'
        and item.provider_payment_id is null;
 
+    if v_item_count > 100 then
+        update private.creator_payout_batches
+           set status = 'reconciliation_required'
+         where id = v_batch.id;
+        return jsonb_build_object('batch_id', v_batch.id, 'blocked', 'executor_batch_limit_exceeded');
+    end if;
+
     if v_item_count = 0
        or v_item_count <> v_batch.item_count
        or v_total <> v_batch.total_amount_minor then
@@ -95,6 +102,7 @@ begin
                or obligation.country_code <> 'IN'
                or obligation.status <> 'batched'
                or destination.creator_id is null
+               or destination.payee_name !~ '[A-Za-z]'
                or profile.id is null
                or not coalesce(profile.onboarded, false)
                or profile.date_of_birth is null
