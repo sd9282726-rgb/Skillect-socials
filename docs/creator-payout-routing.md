@@ -15,6 +15,14 @@ The Android profile's `country_code` / `country` fields are editable profile inf
 
 The Stage B migration now defines `public.creator_payout_country_verifications` as a server-controlled record with a normalized ISO 3166-1 alpha-2 country code, verification status, verification source, and audit timestamps. It is service-role-only. The payout-request guard fails closed unless this record is verified as `IN`. The trusted verification/onboarding workflow that populates the record is not implemented yet, so no creator can successfully request a payout until that workflow exists and records verified country. The server must derive payout method and currency from that verified record; ignore client-supplied payout method/currency for authorization. A country change must trigger re-verification and must not silently reroute an existing payout destination or an in-flight payout.
 
+## Sensitive banking-data boundary
+
+Skillect must not collect or store a creator's bank account number, IFSC, net-banking credentials, UPI PIN, OTP, card details, or bank login. The only recipient destination contemplated by this UPI-only product is a UPI ID (VPA), and it must be stored privately with strict access controls if and when payout onboarding is enabled. A UPI ID is not authorization to debit an account and must never be used to request a PIN or OTP.
+
+No bank name, account number, credentials, API secret, certificate, or banking document should be requested in ChatGPT or pasted into source code, app configuration, issues, or pull requests. Any future payout-execution integration must be configured by the account owner directly through the institution's official secure onboarding and secret-management channels. The Android app must never receive bank credentials or call a payout endpoint directly.
+
+If the owner does not want a bank-connected payout integration, keep UPI payouts disabled. Do not replace it with manual transfers, UPI intent links, Razorpay, another aggregator, or Payoneer. This is a deliberate fail-closed state, not an incomplete manual workflow.
+
 ## Eligibility
 
 - Skillect community access remains 16+.
@@ -42,7 +50,7 @@ These changes are present on the Stage B follow-up branch and remain subject to 
 
 ## Release sequencing
 
-1. Do not enable production payouts until Skillect's own bank confirms and approves a direct corporate UPI payout API and the automated workflow is implemented. The existing manual transfer flow is not an acceptable production end state. No payout aggregator or third-party payout platform may be introduced. If Skillect's bank does not offer an approved direct corporate UPI payout API, keep payouts disabled rather than silently substituting another provider.
+1. Do not enable production payouts unless the owner independently configures and approves a secure, compliant UPI payout-execution mechanism through its official onboarding channel. Never request or store bank login credentials, account numbers, IFSC, UPI PINs, OTPs, or banking documents in Skillect or ChatGPT. The existing manual transfer flow is not an acceptable production end state. No payout aggregator or third-party payout platform may be introduced. If Skillect's bank does not offer an approved direct corporate UPI payout API, keep payouts disabled rather than silently substituting another provider.
 2. Implement verified payout-country and currency eligibility, bank-supported beneficiary validation, and the Skillect admin batch-review/approval gate.
 3. Add server-side direct bank API transfer submission with idempotency, signed webhook verification, and scheduled reconciliation.
 4. Add exception handling for invalid destinations, bank API failures, insufficient prefunding, ambiguous timeouts, and reversals.
