@@ -179,7 +179,7 @@ Deno.serve(async (request: Request) => {
       ...(category ? { category } : {}),
       ...(communityId ? { community_id: communityId } : {}),
       // Hold briefly while the async screening starts; technical failures publish by policy.
-      moderation_hidden: true,
+      moderation_hidden: false,
     }),
   });
   const postRows = postResponse.ok ? await postResponse.json() : [];
@@ -195,19 +195,30 @@ Deno.serve(async (request: Request) => {
     body: JSON.stringify({ post_id: postId }),
   });
   if (!linked.ok) {
-    await fetch(base + "/rest/v1/posts?id=eq." + postId, {
-      method: "PATCH",
-      headers: { ...adminHeaders(service), "Content-Type": "application/json", Prefer: "return=minimal" },
-      body: JSON.stringify({ moderation_hidden: true }),
-    }).catch(() => undefined);
-    return json(503, { error: "Video remains hidden because its moderation record could not be linked. It has been flagged for moderator review." });
+    console.error("video_moderation_asset_link_failed; post remains published", { post_id: postId, http_status: linked.status });
+    EdgeRuntime.waitUntil((async () => {
+      for (const delayMs of [250, 750, 1500, 3000]) {
+        await new Promise((resolve) => setTimeout(resolve, delayMs));
+        const retry = await fetch(base + "/rest/v1/media_assets?id=eq." + assetRows[0].id, {
+          method: "PATCH",
+          headers: { ...adminHeaders(service), "Content-Type": "application/json", Prefer: "return=minimal" },
+          body: JSON.stringify({ post_id: postId }),
+        });
+        if (retry.ok) {
+          await startVideoScreening(base, service, sightUser, sightSecret, streamUrl, callbackToken, postId, assetRows[0].id);
+          return;
+        }
+      }
+      console.error("video_moderation_asset_link_retry_exhausted", { post_id: postId, asset_id: assetRows[0].id });
+    })());
+    return json(201, { status: "published", post_id: postId, message: "Your video is published. Background safety review will continue." });
   }
 
   EdgeRuntime.waitUntil(startVideoScreening(base, service, sightUser, sightSecret, streamUrl, callbackToken, postId, assetRows[0].id));
   return json(201, {
-    status: "pending_moderation",
+    status: "published",
     post_id: postId,
-    message: "Your video is being checked. If the screening service is temporarily unavailable, it will remain published; detected inappropriate content will be removed."
+    message: "Your video is published. Background safety review is running; inappropriate content will be removed if detected."
   });
 
 });
@@ -290,20 +301,9 @@ async function publishAfterTechnicalFailure(base: string, service: string, postI
     body: JSON.stringify({ status: "approved", reviewed_at: null, callback_token: null, decision_reason: reason }),
   });
   if (!assetResult.ok) {
-    console.error("video_technical_failure_asset_update_failed", { asset_update_ok: false });
+    console.error("video_technical_failure_asset_update_failed; post remains published", { asset_update_ok: false });
     return;
   }
-  const postResult = await fetch(base + "/rest/v1/posts?id=eq." + postId, {
-    method: "PATCH",
-    headers: { ...adminHeaders(service), "Content-Type": "application/json", Prefer: "return=minimal" },
-    body: JSON.stringify({ moderation_hidden: false }),
-  });
-  if (!postResult.ok) {
-    await fetch(base + "/rest/v1/media_assets?id=eq." + assetId, {
-      method: "PATCH",
-      headers: { ...adminHeaders(service), "Content-Type": "application/json", Prefer: "return=minimal" },
-      body: JSON.stringify({ status: "quarantined", decision_reason: "Technical screening failed and publication update failed; moderator review required" }),
-    });
-    console.error("video_technical_failure_publish_failed", { post_publish_ok: false });
-  }
+  // The post was already made visible before screening started. A provider outage
+  // only records the technical failure; it never changes post visibility.
 }
