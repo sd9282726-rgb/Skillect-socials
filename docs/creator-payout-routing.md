@@ -31,6 +31,14 @@ Decentro documents direct UPI payouts, JSON bulk payouts, transaction-status cal
 
 Never request or store a UPI PIN, OTP, bank login, bank account number, IFSC, or banking documents.
 
+### Creator UPI destination setup implementation
+
+- Added `supabase/functions/save-upi-payout-destination/index.ts` as an authenticated creator endpoint.
+- It validates the signed-in creator, onboarded profile, adult monetization verification, verified India payout country, account restrictions, UPI ID format, and payee name before saving to the private `creator_upi_payout_destinations` table.
+- It uses the Supabase server-side admin-key helper. Creators do not need Decentro accounts and never receive provider credentials.
+- JWT verification is explicitly enabled for this function.
+- This endpoint only saves or updates a destination. It does not create payout obligations, submit transfers, or enable payout intake. UPI remains disabled until batch approval, Decentro submission, callback verification, and reconciliation are implemented and deployed.
+
 ## Worldwide excluding India — Payoneer
 
 International creators are routed to Payoneer Mass Payouts only. Payoneer program approval, API access, supported country/currency/method matrix, funding, and credentials must be confirmed for Skillect's platform-reward use case. Owning an ordinary Payoneer account does not establish Mass Payout API eligibility.
