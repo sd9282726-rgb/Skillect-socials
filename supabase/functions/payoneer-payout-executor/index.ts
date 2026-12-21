@@ -127,7 +127,7 @@ Deno.serve(async (request: Request) => {
     if (!batch) return json(200, { claimed: false, reason: "no_approved_international_batch" });
     batchId = batch.batch_id;
     if (batch.blocked) return json(409, { claimed: false, batch_id: batch.batch_id, reason: batch.blocked });
-    if (!Array.isArray(batch.items) || batch.items.length !== batch.item_count || batch.items.length > 10) {
+    if (!Array.isArray(batch.items) || batch.items.length !== batch.item_count || batch.items.length > 5) {
       return json(409, { claimed: true, batch_id: batch.batch_id, error: "Payoneer batch item count is invalid" });
     }
 
