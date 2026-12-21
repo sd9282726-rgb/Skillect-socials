@@ -113,7 +113,7 @@ Deno.serve(async (request: Request) => {
       supabaseUrl,
       adminKey,
       "list_payoneer_payout_items_for_reconciliation",
-      { p_limit: 10 },
+      { p_limit: 5 },
     );
     if (!Array.isArray(items) || items.length === 0) {
       return json(200, { checked: 0, message: "No Payoneer payout items are due for status verification" });
