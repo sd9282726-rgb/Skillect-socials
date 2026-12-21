@@ -21,9 +21,9 @@
 
 ## India — UPI
 
-UPI VPA is a destination identifier, not an outbound transfer API. The legacy India UPI request and manual status-transition RPCs remain revoked, and the Android payout UI remains fail-closed. No automated UPI execution rail has been approved. Under the owner's constraints, do not add bank integration, UPI intent/deep links, manual transfers, Razorpay, or a payout aggregator as a substitute.
+UPI VPA is a destination identifier, not an outbound transfer API. The legacy India UPI request and manual status-transition RPCs remain revoked, and the Android payout UI remains fail-closed. Decentro is the selected automated UPI execution provider. Its source-only executor and status reconciler are implemented, but no live provider configuration or execution is enabled. Under the owner's constraints, do not add bank integration, UPI intent/deep links, manual transfers, Razorpay, or a payout aggregator as a substitute.
 
-**India UPI is not operational and must remain disabled** until a compliant automated UPI execution route is explicitly approved and implemented. Do not collect UPI PINs, OTPs, bank logins, bank account numbers, IFSC, or banking documents.
+**India UPI is not operational and must remain disabled** until Skillect's Decentro merchant onboarding, assigned consumer URN, credentials, whitelisted funding source, staging verification, and explicit production authorization are complete. The source executor requires DECENTRO_PAYOUTS_ENABLED=true; production also requires DECENTRO_PRODUCTION_PAYOUTS_ENABLED=true. Do not collect UPI PINs, OTPs, bank logins, bank account numbers, IFSC, or banking documents.
 
 ## Worldwide excluding India — Payoneer
 
@@ -43,7 +43,9 @@ Still blocked / not implemented:
 - Payoneer program approval, program ID, API token, and confirmed account-specific coverage.
 - Payoneer active-payee status synchronization, mass payout submission, exact signed webhook contract, and scheduled reconciliation.
 - Deploying/scheduling the worker and setting its cron secret after migration review. Supabase Cron can invoke the Edge Function on a recurring schedule; no cron job or secret has been configured.
-- India UPI execution.
+- Decentro merchant onboarding, consumer URN, client credentials, approved funding/whitelisted account, staging verification, and production authorization.
+- Deploying the Decentro executor/reconciler and setting the server-only secrets after explicit deployment approval.
+- Decentro callback authentication remains unimplemented pending written provider confirmation; current source uses status polling.
 - Verified payout-country onboarding workflow and production activation.
 
 Required Payoneer Edge Function Secrets (never put these in Android, GitHub, or chat): `PAYONEER_PROGRAM_ID`, `PAYONEER_API_TOKEN`, and `PAYONEER_API_BASE_URL`. The base URL must be the official HTTPS Payoneer production or sandbox API host. Supabase runtime secrets are supplied by the platform.
@@ -61,7 +63,7 @@ Required Payoneer Edge Function Secrets (never put these in Android, GitHub, or 
 
 ## Deployment status
 
-The migrations, Edge Function, repository/API wiring, and Android admin controls are committed to `feature/stage-b-upi-admob-completion` only. They have not been applied to production or deployed. Automatic approval is disabled by default until an active admin configures its limits and enables it. No cron job or secret has been configured. No provider transfer has been submitted. No tests or builds were run.
+The migrations, Decentro executor/reconciler Edge Functions, payout automation worker, repository/API wiring, and Android admin controls are committed to `feature/stage-b-upi-admob-completion` only. They have not been applied to Supabase or deployed. Automatic approval remains disabled by default until an active admin configures its limits and enables it. Decentro execution requires explicit environment flags and server-side credentials; none are configured. No cron job or provider secret has been configured. No provider transfer has been submitted. No tests or builds were run.
 
 ## Scheduled worker setup (after explicit deployment approval)
 
@@ -71,10 +73,21 @@ The migrations, Edge Function, repository/API wiring, and Android admin controls
 4. Schedule a recurring HTTP POST to `/functions/v1/payout-automation-worker`, sending the publishable key in `apikey` and the Vault secret in `x-payout-cron-secret`.
 5. Monitor `cron.job_run_details`, Edge Function logs, and `private.creator_payout_auto_approval_events`.
 
-The worker prepares batches and records automatic approval decisions only. It does not contact Decentro or Payoneer. Provider execution must be implemented and separately enabled before money can move.
+The payout automation worker prepares batches and records automatic approval decisions only. Separate scheduled invocations are required for decentro-payout-executor and decentro-payout-reconciler, both using DECENTRO_PAYOUT_EXECUTOR_SECRET and the explicit enable flags. The executor submits only previously approved India UPI batches; the reconciler polls by the original client reference or Decentro transaction ID. Neither endpoint has been deployed or scheduled.
 
 ## Official references
 
 - [Payoneer payee onboarding](https://www.payoneer.com/developers-docs/mass-payout/mass-payee-onboarding/)
 - [Payoneer submit mass payout](https://www.payoneer.com/developers-docs/mass-payout/mass-submit-payout/)
 - [NPCI UPI FAQs](https://www.npci.org.in/what-we-do/upi/faqs)
+
+## Decentro V3 source implementation
+
+- supabase/functions/decentro-payout-executor/index.ts submits UPI instructions through the documented V3 initiate endpoint using Skillect's client_id, client_secret, and assigned consumer_urn. It uses the approved UPI VPA and payee name only; it does not request a creator Decentro account, bank account number, IFSC, PIN, or OTP.
+- supabase/functions/decentro-payout-reconciler/index.ts checks status through the documented V3 get-status endpoint. It polls by decentro_txn_id when available, otherwise by the original alphanumeric reference_id. Polls are rate-limited to one attempt per item every two minutes.
+- claim_next_decentro_payout_batch() atomically claims one approved India INR batch, locks its items, and revalidates creator eligibility, UPI destination, verified India country, active account, enabled Decentro corridor, batch totals, and amount limits before returning instructions to the service-only function.
+- record_decentro_payout_result(...) records provider status. Only transaction status SUCCESS writes the immutable payout debit and marks the obligation paid. PENDING and UNKNOWN remain unsettled; FAILURE is held for reconciliation and is never automatically retried.
+- The executor is limited to 100 items per run and INR 1–100,000 per UPI instruction. It uses stable alphanumeric references and never creates a new reference after an ambiguous request.
+- Required Edge Function Secrets: DECENTRO_CLIENT_ID, DECENTRO_CLIENT_SECRET, DECENTRO_CONSUMER_URN, DECENTRO_PAYOUT_EXECUTOR_SECRET, DECENTRO_ENVIRONMENT (staging or production), DECENTRO_PAYOUTS_ENABLED (true only when intentionally activated). Production also requires DECENTRO_PRODUCTION_PAYOUTS_ENABLED=true. No secret values belong in GitHub, Android, or chat.
+- The public Decentro API reference documents transaction-status callbacks but the exact account-specific callback authentication/signature contract has not been confirmed. Callback ingestion is intentionally not implemented; scheduled status polling is the current reconciliation path.
+- Decentro's V3 reference distinguishes api_status from transaction_status; only the latter controls settlement. See https://docs.decentro.tech/reference/payments_api-initiate-payout-v3, https://docs.decentro.tech/reference/payments_api-get-transaction-status-v3, and https://docs.decentro.tech/reference/payments_api-payouts-v3.
