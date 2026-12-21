@@ -68,9 +68,9 @@ begin
           from private.creator_payout_batch_items item
           join private.creator_payout_obligations obligation
             on obligation.id = item.obligation_id
-          join public.profiles profile
+          left join public.profiles profile
             on profile.id = item.creator_id
-          join public.creator_payout_country_verifications country
+          left join public.creator_payout_country_verifications country
             on country.creator_id = item.creator_id
          where item.batch_id = p_batch_id
            and (
@@ -78,9 +78,11 @@ begin
                or item.amount_minor <> obligation.amount_minor
                or item.currency <> obligation.currency
                or obligation.status <> 'batched'
-               or not profile.onboarded
+               or profile.id is null
+               or not coalesce(profile.onboarded, false)
                or profile.date_of_birth is null
                or profile.date_of_birth > (current_date - interval '18 years')::date
+               or country.creator_id is null
                or country.verification_status <> 'verified'
                or country.verified_at is null
                or country.country_code <> obligation.country_code
