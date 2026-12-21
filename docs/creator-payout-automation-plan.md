@@ -20,7 +20,7 @@ This applies only to Skillect-funded platform rewards. It does not introduce gig
 
 Use explicit internal states such as requested, eligible, awaiting_admin_approval, rejected_by_admin, approved, submitting, bank_pending, paid, failed, reconciliation_required, and cancelled.
 
-The exact schema migration must preserve the existing append-only ledger, balance reservation, verified-18+ enforcement, and admin-only controls. Do not allow the client to set bank statuses or mark a payout paid.
+The exact schema migration must preserve the existing append-only ledger, balance reservation, verified-18+ enforcement, and admin-only controls. Do not allow the client to set bank statuses or mark a payout paid. India UPI requests must also require a server-controlled `creator_payout_country_verifications` row with `country_code = 'IN'` and `verification_status = 'verified'`. The table is service-role-only; editable profile country is never sufficient. The verification/onboarding workflow that populates this record is not implemented yet, so requests fail closed until a trusted verification process records it.
 
 ## India UPI execution — direct bank integration only
 
@@ -58,7 +58,7 @@ UPI only. Do not integrate Payoneer, bank transfers, payout aggregators, wallets
 ## Current implementation gap
 
 The current Stage B follow-up branch is manual only:
-- India requests are tagged india_manual_upi.
+- India requests are tagged india_manual_upi. The request guard now also requires a server-controlled verified India payout-country record; the table is service-role-only, and no creator-facing or admin verification workflow currently populates it.
 - The admin queue exposes the UPI VPA to active administrators.
 - The administrator sends the transfer outside Skillect and records the payment reference manually.
 - No bank payout API, transfer worker, signed bank webhook, automated reconciliation, or admin-approved batch execution exists.
