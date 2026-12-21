@@ -80,6 +80,7 @@ begin
            and earning.entry_kind = 'credit'
            and earning.balance_status = 'available'
          order by earning.creator_id, earning.currency
+         limit 10
     loop
         -- Lock the profile row while eligibility is evaluated and the obligation is created.
         select profile.id, profile.date_of_birth, profile.onboarded
