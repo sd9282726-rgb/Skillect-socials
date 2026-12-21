@@ -71,14 +71,20 @@ Deno.serve(async (request: Request) => {
   });
   if (!secretResponse.ok) return json(503, { error: "Push authorization could not be verified" });
   const expectedSecret = await secretResponse.json();
-  if (typeof expectedSecret !== "string" || !equalSecret(suppliedSecret, expectedSecret)) {
+  // Require a high-entropy shared secret; an accidentally weak Vault value must
+  // not turn this internal delivery endpoint into an easily guessed API.
+  if (typeof expectedSecret !== "string" || expectedSecret.length < 32) {
+    return json(503, { error: "Push authorization secret is not configured securely" });
+  }
+  if (!equalSecret(suppliedSecret, expectedSecret)) {
     return json(401, { error: "Unauthorized" });
   }
 
   let input: { notification_id?: string; user_id?: string };
   try { input = await request.json(); } catch { return json(400, { error: "Invalid JSON" }); }
-  if (!input.notification_id || !input.user_id) {
-    return json(400, { error: "notification_id and user_id are required" });
+  const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+  if (!uuidPattern.test(String(input.notification_id || "")) || !uuidPattern.test(String(input.user_id || ""))) {
+    return json(400, { error: "Valid notification_id and user_id UUIDs are required" });
   }
 
   const headers = { apikey: serviceKey, Authorization: "Bearer " + serviceKey };
