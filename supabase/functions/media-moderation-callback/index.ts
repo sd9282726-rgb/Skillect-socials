@@ -40,22 +40,34 @@ Deno.serve(async (request: Request) => {
   const violation = findUnsafe(payload.data ?? payload), finished = status === "finished", failed = status === "failure" || status === "stopped";
   if (violation || failed) {
     const reason = violation ? "Automated screening detected prohibited sexual content: " + violation : "Automated video screening ended with status " + status + "; moderator review required";
-    if ((violation || failed) && asset.post_id) {
+    if (!violation) {
+      // A provider/transport failure is not proof of unsafe content. Keep the
+      // already-published video visible and send its asset to the human review queue.
+      await fetch(base + "/rest/v1/media_assets?id=eq." + asset.id, {
+        method: "PATCH",
+        headers: { ...headers(service), "Content-Type": "application/json", Prefer: "return=minimal" },
+        body: JSON.stringify({ provider_reference: mediaId, status: "quarantined", decision_reason: reason }),
+      });
+      return json(200, { received: true, hidden: false, status: "quarantined_for_human_review" });
+    }
+
+    // Only an explicit detected violation hides and removes a published video.
+    if (asset.post_id) {
       const hidden = await fetch(base + "/rest/v1/posts?id=eq." + asset.post_id, {
         method: "PATCH",
         headers: { ...headers(service), "Content-Type": "application/json", Prefer: "return=minimal" },
         body: JSON.stringify({ moderation_hidden: true }),
       });
-      if (!hidden.ok) return json(503, { error: "Could not hide video requiring moderator review" });
+      if (!hidden.ok) return json(503, { error: "Could not hide video with a detected violation" });
     }
-    await fetch(base + "/rest/v1/media_assets?id=eq." + asset.id, { method: "PATCH", headers: { ...headers(service), "Content-Type": "application/json", Prefer: "return=minimal" }, body: JSON.stringify({
-      provider_reference: mediaId,
-      ...(violation ? { status: "rejected", reviewed_at: new Date().toISOString(), callback_token: null } : { status: "quarantined" }),
-      decision_reason: reason
-    }) });
+    await fetch(base + "/rest/v1/media_assets?id=eq." + asset.id, {
+      method: "PATCH",
+      headers: { ...headers(service), "Content-Type": "application/json", Prefer: "return=minimal" },
+      body: JSON.stringify({ provider_reference: mediaId, status: "rejected", reviewed_at: new Date().toISOString(), callback_token: null, decision_reason: reason }),
+    });
     const quarantinePrefix = "media-quarantine/";
     const storedPath = String(asset.storage_path || "");
-    if (violation && storedPath.startsWith("b2://")) {
+    if (storedPath.startsWith("b2://")) {
       const objectKey = storedPath.slice(5);
       if (objectKey.startsWith(asset.owner_id + "/posts/") && !objectKey.includes("..")) {
         try {
@@ -64,7 +76,7 @@ Deno.serve(async (request: Request) => {
         } catch { return json(503, { error: "Could not remove rejected B2 video" }); }
       }
     }
-    if (violation && storedPath.startsWith(quarantinePrefix)) {
+    if (storedPath.startsWith(quarantinePrefix)) {
       const quarantinedPath = storedPath.slice(quarantinePrefix.length).split("/").map(encodeURIComponent).join("/");
       await fetch(base + "/storage/v1/object/media-quarantine/" + quarantinedPath, { method: "DELETE", headers: headers(service) });
     }
@@ -82,7 +94,7 @@ Deno.serve(async (request: Request) => {
         await fetch(base + "/storage/v1/object/private-community-media/" + path, { method: "DELETE", headers: headers(service) });
       }
     }
-    return json(200, { received: true, hidden: true, status: "flagged_for_human_review" });
+    return json(200, { received: true, hidden: true, status: "rejected" });
   }
   if (finished) {
     const storedPath = String(asset.storage_path || "");
