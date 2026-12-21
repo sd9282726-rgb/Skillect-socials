@@ -13,7 +13,7 @@ CREATE EXTENSION IF NOT EXISTS supabase_vault WITH SCHEMA vault;
 
 -- Upgrade the original 0002 notification shape before newer functions and
 -- indexes reference the unified user_id/message/read contract.
-DO $
+DO $compat$
 DECLARE
   v_constraint record;
 BEGIN
@@ -57,7 +57,7 @@ BEGIN
     EXECUTE format('ALTER TABLE public.notifications DROP CONSTRAINT %I', v_constraint.conname);
   END LOOP;
 END;
-$;
+$compat$;
 
 ALTER TABLE public.notifications
   ADD COLUMN IF NOT EXISTS entity_type text,
