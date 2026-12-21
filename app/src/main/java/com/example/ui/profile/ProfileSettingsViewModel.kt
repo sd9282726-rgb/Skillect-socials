@@ -1116,7 +1116,13 @@ class ProfileSettingsViewModel(
                 onSuccess = {
                     loadModerationDashboard()
                     _uiState.update {
-                        it.copy(statusMessage = if (approved) "Media approved and published." else "Media rejected.")
+                        it.copy(
+                            statusMessage = if (approved) {
+                                "Media approval saved. A post is published only after every attached media item is approved."
+                            } else {
+                                "Media rejected. The associated post remains hidden."
+                            },
+                        )
                     }
                 },
                 onFailure = { error ->
