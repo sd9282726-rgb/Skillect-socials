@@ -92,34 +92,19 @@ Deno.serve(async (request: Request) => {
   }
   if (failed) {
     // Provider failure/stopped is a technical failure, not a content violation.
-    // Publish the video and make it available to the playback resolver.
-    const approved = await fetch(base + "/rest/v1/media_assets?id=eq." + asset.id, {
+    // The post was published before screening began, so do not touch visibility.
+    const recorded = await fetch(base + "/rest/v1/media_assets?id=eq." + asset.id, {
       method: "PATCH",
       headers: { ...headers(service), "Content-Type": "application/json", Prefer: "return=minimal" },
       body: JSON.stringify({
         provider_reference: mediaId,
-        status: "approved",
+        status: "pending",
         reviewed_at: null,
         callback_token: null,
-        decision_reason: "Screening provider failed technically; video published under fail-open policy",
+        decision_reason: "Screening provider failed technically; post remains published and visible",
       }),
     });
-    if (!approved.ok) return json(503, { error: "Could not record technical screening failure" });
-    if (asset.post_id) {
-      const published = await fetch(base + "/rest/v1/posts?id=eq." + asset.post_id, {
-        method: "PATCH",
-        headers: { ...headers(service), "Content-Type": "application/json", Prefer: "return=minimal" },
-        body: JSON.stringify({ moderation_hidden: false }),
-      });
-      if (!published.ok) {
-        await fetch(base + "/rest/v1/media_assets?id=eq." + asset.id, {
-          method: "PATCH",
-          headers: { ...headers(service), "Content-Type": "application/json", Prefer: "return=minimal" },
-          body: JSON.stringify({ status: "quarantined", decision_reason: "Technical screening failed but publication update failed; moderator review required" }),
-        });
-        return json(503, { error: "Could not publish video after technical screening failure" });
-      }
-    }
+    if (!recorded.ok) return json(503, { error: "Could not record technical screening failure; post remains published" });
     return json(200, { received: true, status: "published_screening_unavailable" });
   }
   if (finished) {
@@ -178,7 +163,7 @@ Deno.serve(async (request: Request) => {
       const postUpdated = await fetch(base + "/rest/v1/posts?id=eq." + asset.post_id, {
         method: "PATCH",
         headers: { ...headers(service), "Content-Type": "application/json", Prefer: "return=minimal" },
-        body: JSON.stringify({ image_url: storedPath, media_urls: [storedPath], moderation_hidden: false }),
+        body: JSON.stringify({ image_url: storedPath, media_urls: [storedPath] }),
       });
       if (!postUpdated.ok) {
         await fetch(base + "/rest/v1/media_assets?id=eq." + asset.id, {
