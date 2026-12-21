@@ -198,13 +198,13 @@ fun SkillectApp(
     }
 
     // Smooth Guest <-> Account transitions without restarting the app
-    LaunchedEffect(currentUserId, authState.isAuthenticated) {
+    LaunchedEffect(currentUserId, authState.isAuthenticated, authState.isRestoringSession) {
+        if (authState.isRestoringSession) return@LaunchedEffect
         if (previousUserId == null) {
             previousUserId = currentUserId
-            // Load the guest or signed-in feed once after initial identity resolution.
+            // Load the feed once after the initial session has been restored.
             feedVm.refreshAll()
             if (currentUserId.isNotBlank()) {
-                feedVm.refreshAll()
                 exploreVm.refreshExplore()
                 msgVm.refreshInbox()
                 msgVm.refreshNotifications()
@@ -216,8 +216,9 @@ fun SkillectApp(
             previousUserId = currentUserId
             feedVm.cancelCreatorAnalyticsForOtherViewers(currentUserId)
             profileVm.clearCreatorAnalyticsForAccountChange()
+            // Refresh the public feed for both sign-in and sign-out transitions.
+            feedVm.refreshAll()
             if (currentUserId.isNotBlank()) {
-                feedVm.refreshAll()
                 exploreVm.refreshExplore()
                 msgVm.refreshInbox()
                 msgVm.refreshNotifications()
