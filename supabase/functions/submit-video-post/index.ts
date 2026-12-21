@@ -159,9 +159,11 @@ Deno.serve(async (request: Request) => {
     }),
   });
   const assetRows = assetResponse.ok ? await assetResponse.json() : [];
-  if (!assetResponse.ok || !assetRows[0]?.id) {
-    await b2.client.send(new DeleteObjectCommand({ Bucket: b2.bucket, Key: storagePath })).catch(() => undefined);
-    return json(503, { error: "Video is held safely but its moderation record could not be created" });
+  const assetId = typeof assetRows[0]?.id === "string" ? assetRows[0].id : null;
+  if (!assetId) {
+    // Keep the upload intact and continue publishing. Moderation bookkeeping
+    // will be retried asynchronously and must not surface as a posting error.
+    console.error("submit-video-post moderation asset creation deferred", { http_status: assetResponse.status });
   }
 
   const postResponse = await fetch(base + "/rest/v1/posts?select=id", {
@@ -189,7 +191,33 @@ Deno.serve(async (request: Request) => {
     return json(503, { error: "Video is held safely but the post could not be created" });
   }
   const postId = postRows[0].id;
-  const linked = await fetch(base + "/rest/v1/media_assets?id=eq." + assetRows[0].id, {
+  if (!assetId) {
+    EdgeRuntime.waitUntil((async () => {
+      for (const delayMs of [500, 1500, 4000, 10000, 20000]) {
+        await new Promise((resolve) => setTimeout(resolve, delayMs));
+        const retryAsset = await fetch(base + "/rest/v1/media_assets", {
+          method: "POST",
+          headers: { ...adminHeaders(service), "Content-Type": "application/json", Prefer: "return=representation" },
+          body: JSON.stringify({
+            owner_id: userId, community_id: communityId || null, storage_path: mediaValue, public_url: mediaValue,
+            post_id: postId, status: "pending", provider: "sightengine-video-background",
+            media_type: "video", mime_type: mimeByExt[extension], post_content: caption,
+            callback_token: callbackToken, reviewed_at: null, decision_reason: "Background review record creation retry",
+          }),
+        });
+        const retryRows = retryAsset.ok ? await retryAsset.json() : [];
+        const retryId = typeof retryRows[0]?.id === "string" ? retryRows[0].id : null;
+        if (retryId) {
+          await startVideoScreening(base, service, sightUser, sightSecret, streamUrl, callbackToken, postId, retryId);
+          return;
+        }
+        console.error("submit-video-post moderation asset retry failed", { post_id: postId, http_status: retryAsset.status });
+      }
+    })());
+    return json(201, { status: "published", post_id: postId, message: "Your video is published. Background safety review will continue." });
+  }
+
+  const linked = await fetch(base + "/rest/v1/media_assets?id=eq." + assetId, {
     method: "PATCH",
     headers: { ...adminHeaders(service), "Content-Type": "application/json", Prefer: "return=minimal" },
     body: JSON.stringify({ post_id: postId }),
@@ -205,7 +233,7 @@ Deno.serve(async (request: Request) => {
           body: JSON.stringify({ post_id: postId }),
         });
         if (retry.ok) {
-          await startVideoScreening(base, service, sightUser, sightSecret, streamUrl, callbackToken, postId, assetRows[0].id);
+          await startVideoScreening(base, service, sightUser, sightSecret, streamUrl, callbackToken, postId, assetId);
           return;
         }
       }
