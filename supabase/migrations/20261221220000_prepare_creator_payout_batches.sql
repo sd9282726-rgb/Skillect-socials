@@ -227,7 +227,7 @@ begin
             obligation.creator_id,
             obligation.amount_minor,
             obligation.currency,
-            'skl_' || replace(gen_random_uuid()::text, '-', ''),
+            'SKL' || upper(replace(gen_random_uuid()::text, '-', '')),
             'prepared'
           from private.creator_payout_obligations obligation
          where obligation.created_at >= v_started_at
