@@ -1,6 +1,6 @@
 -- Transactional creator payout batch preparation.
 -- Source-only: no provider submission, payout approval, or settlement is performed.
--- An active admin may prepare batches; each batch still requires a separate approval.
+-- An active admin or trusted worker may prepare batches; a separate manual or policy-based approval step follows.
 -- Provider corridors are disabled until Skillect has completed provider onboarding and
 -- explicitly enabled each supported country/currency pair.
 
