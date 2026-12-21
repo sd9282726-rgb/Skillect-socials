@@ -40,6 +40,7 @@ set search_path = ''
 as $$
 declare
     v_candidate record;
+    v_earning record;
     v_creator_profile record;
     v_country text;
     v_route text;
@@ -76,9 +77,75 @@ begin
     for v_candidate in
         select distinct earning.creator_id, earning.currency
           from public.creator_earning_entries earning
+          join public.profiles profile
+            on profile.id = earning.creator_id
+          join public.creator_monetization_verifications verification
+            on verification.creator_id = earning.creator_id
+           and verification.verification_status = 'verified_18_plus'
+           and verification.age_verified_at is not null
+          join public.creator_payout_country_verifications country
+            on country.creator_id = earning.creator_id
+           and country.verification_status = 'verified'
+           and country.verified_at is not null
+          join private.creator_payout_corridors corridor
+            on corridor.provider = case when country.country_code = 'IN' then 'decentro' else 'payoneer' end
+           and corridor.country_code = country.country_code
+           and corridor.currency = earning.currency
+           and corridor.enabled = true
          where earning.earning_source = 'platform_reward'
            and earning.entry_kind = 'credit'
            and earning.balance_status = 'available'
+           and coalesce(profile.onboarded, false)
+           and profile.date_of_birth is not null
+           and profile.date_of_birth <= (current_date - interval '18 years')::date
+           and not exists (
+               select 1 from public.account_enforcements enforcement
+                where enforcement.user_id = earning.creator_id
+           )
+           and not exists (
+               select 1 from private.creator_payout_obligations allocated
+                where earning.id = any(allocated.source_ledger_entry_ids)
+           )
+           and not exists (
+               select 1
+                 from public.creator_earning_entries payout_debit
+                where payout_debit.creator_id = earning.creator_id
+                  and payout_debit.currency = earning.currency
+                  and payout_debit.earning_source = 'payout'
+                  and payout_debit.entry_kind = 'debit'
+                  and not exists (
+                      select 1 from private.creator_payout_batch_items batch_item
+                       where batch_item.id = payout_debit.source_id
+                  )
+           )
+           and (
+               (country.country_code = 'IN' and exists (
+                   select 1 from private.creator_upi_payout_destinations destination
+                    where destination.creator_id = earning.creator_id
+               ))
+               or
+               (country.country_code <> 'IN' and exists (
+                   select 1 from private.creator_payoneer_payees payee
+                    where payee.creator_id = earning.creator_id
+                      and payee.country_code = country.country_code
+                      and payee.onboarding_status = 'active'
+               ))
+           )
+           and (
+               select coalesce(sum(eligible_credit.amount_minor), 0)::bigint
+                 from public.creator_earning_entries eligible_credit
+                where eligible_credit.creator_id = earning.creator_id
+                  and eligible_credit.currency = earning.currency
+                  and eligible_credit.earning_source = 'platform_reward'
+                  and eligible_credit.entry_kind = 'credit'
+                  and eligible_credit.balance_status = 'available'
+                  and (corridor.maximum_amount_minor is null
+                       or eligible_credit.amount_minor <= corridor.maximum_amount_minor)
+                  and not exists (
+                      select 1 from private.creator_payout_obligations allocated
+                       where eligible_credit.id = any(allocated.source_ledger_entry_ids)
+                  )
+           ) >= corridor.minimum_amount_minor
          order by earning.creator_id, earning.currency
          limit 10
     loop
@@ -169,24 +236,33 @@ begin
             continue;
         end if;
 
-        select array_agg(earning.id order by earning.created_at, earning.id),
-               coalesce(sum(earning.amount_minor), 0)::bigint
-          into v_source_ids, v_amount
-          from public.creator_earning_entries earning
-         where earning.creator_id = v_candidate.creator_id
-           and earning.currency = v_candidate.currency
-           and earning.earning_source = 'platform_reward'
-           and earning.entry_kind = 'credit'
-           and earning.balance_status = 'available'
-           and not exists (
-               select 1
-                 from private.creator_payout_obligations obligation
-                where earning.id = any(obligation.source_ledger_entry_ids)
-           );
+        -- Select whole ledger credits that fit within the provider's per-transfer
+        -- maximum. Oversized credits remain unallocated; they never get split silently.
+        v_source_ids := '{}'::uuid[];
+        v_amount := 0;
+        for v_earning in
+            select earning.id, earning.amount_minor
+              from public.creator_earning_entries earning
+             where earning.creator_id = v_candidate.creator_id
+               and earning.currency = v_candidate.currency
+               and earning.earning_source = 'platform_reward'
+               and earning.entry_kind = 'credit'
+               and earning.balance_status = 'available'
+               and (v_maximum is null or earning.amount_minor <= v_maximum)
+               and not exists (
+                   select 1
+                     from private.creator_payout_obligations obligation
+                    where earning.id = any(obligation.source_ledger_entry_ids)
+               )
+             order by earning.created_at, earning.id
+        loop
+            if v_maximum is null or v_amount + v_earning.amount_minor <= v_maximum then
+                v_source_ids := array_append(v_source_ids, v_earning.id);
+                v_amount := v_amount + v_earning.amount_minor;
+            end if;
+        end loop;
 
-        if coalesce(cardinality(v_source_ids), 0) = 0
-           or v_amount < v_minimum
-           or (v_maximum is not null and v_amount > v_maximum) then
+        if coalesce(cardinality(v_source_ids), 0) = 0 or v_amount < v_minimum then
             continue;
         end if;
 
