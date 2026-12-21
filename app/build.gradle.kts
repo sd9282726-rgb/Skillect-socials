@@ -89,12 +89,17 @@ android {
 
   buildTypes {
     release {
+      // Release variants use the owner-supplied production Native Advanced unit.
+      // The preReleaseBuild guard still requires explicit ADMOB_TEST_MODE=false in .env.
+      buildConfigField("Boolean", "ADMOB_TEST_MODE", "false")
       isCrunchPngs = false
       isMinifyEnabled = false
       proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
       signingConfig = signingConfigs.getByName("release")
     }
     debug {
+      // Never serve live ads from local/debug builds.
+      buildConfigField("Boolean", "ADMOB_TEST_MODE", "true")
       signingConfig = signingConfigs.getByName("debugConfig")
     }
   }
