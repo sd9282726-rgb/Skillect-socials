@@ -165,11 +165,14 @@ Deno.serve(async (request: Request) => {
       payoneerProductionAllowed &&
       payoneerCredentialsConfigured
     ) {
-      const [payeeSync, reconciliation, execution] = await Promise.all([
+      const [payeeSync, reconciliation] = await Promise.all([
         callInternalFunction(base, adminKey, payoneerSecret, "payoneer-payee-status-sync"),
         callInternalFunction(base, adminKey, payoneerSecret, "payoneer-payout-reconciler"),
-        callInternalFunction(base, adminKey, payoneerSecret, "payoneer-payout-executor"),
       ]);
+      // Refresh payee activation states before claiming a new Payoneer payout batch.
+      const execution = await callInternalFunction(
+        base, adminKey, payoneerSecret, "payoneer-payout-executor",
+      );
       payoneerAutomation = {
         enabled: true,
         payee_status_sync: {
