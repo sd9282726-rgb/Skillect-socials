@@ -324,6 +324,10 @@ class ProfileSettingsViewModel(
         profileLoadJob = null
         creatorAnalyticsJob?.cancel()
         creatorAnalyticsJob = null
+        creatorWalletRequestGeneration.incrementAndGet()
+        creatorWalletJob?.cancel()
+        creatorWalletJob = null
+        adminCreatorPayoutRequestGeneration.incrementAndGet()
         profileCache.clear()
         profileSectionsCache.clear()
         networkListCache.clear()
@@ -333,6 +337,13 @@ class ProfileSettingsViewModel(
                 creatorAnalytics = null,
                 isLoadingCreatorAnalytics = false,
                 creatorAnalyticsError = null,
+                creatorWallet = null,
+                isLoadingCreatorWallet = false,
+                creatorWalletError = null,
+                isMonetizationAdmin = false,
+                adminCreatorPayouts = emptyList(),
+                isLoadingAdminCreatorPayouts = false,
+                adminCreatorPayoutError = null,
                 savedCollections = emptyList(),
                 savedPosts = emptyList(),
                 blockedAccounts = emptyList(),
