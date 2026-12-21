@@ -1,13 +1,20 @@
 # Creator payout routing
 
-## Product rule
+## Product rule — owner-approved regional routing
 
-Creator payout routing is determined by the creator's verified country of residence:
+Payout method is determined by the creator's **server-verified country of residence**:
 
-- **India (target):** automated UPI payout in INR through a direct API from Skillect's own bank, if the bank approves this payout use case, after one explicit Skillect administrator approval. The existing manual UPI path is interim code only and must not be treated as the final production payout experience.
-- **All payout destinations in the current product scope:** UPI only. Do not enable Payoneer, bank transfers, wallets, payout aggregators, or any alternative method. International availability must remain disabled unless the owner explicitly changes this UPI-only requirement.
+- **India:** UPI in INR only.
+- **Outside India (worldwide):** Payoneer Mass Payouts only, limited to countries/currencies/methods enabled for Skillect's approved Payoneer program.
 
-This is a country-based payout policy, not a creator-selectable method. A creator must not be able to choose UPI for a non-India profile or Payoneer for an India profile.
+Creators cannot select or override their payout route. Never route using editable profile country, device locale, IP address, phone prefix, or client-supplied currency/method. A country change requires trusted re-verification and must not silently reroute an in-flight payout.
+
+Both routes use the same operating model: automatic eligibility and batch preparation, one explicit Skillect admin review/approval, then server-side execution and provider-status reconciliation. No manual per-creator transfer process.
+
+India UPI remains fail-closed until an approved automated UPI execution route is available. The owner has not authorized bank integration, manual transfers, UPI intent links, Razorpay, or payout aggregators; do not add any of these as substitutes.
+
+International Payoneer remains fail-closed until Payoneer approves Skillect's Mass Payout program/use case, enables the required API, confirms country/currency coverage, and issues credentials through its secure owner-facing process. A normal Payoneer account alone is not proof of Mass Payout API access.
+
 
 ## Trusted payout-country rule
 
@@ -65,3 +72,8 @@ The product owner has rejected adding a bank connection to Skillect. Do not buil
 
 UPI may remain the only named payout destination/method in product requirements, but a UPI ID alone cannot initiate an outbound payment. Therefore creator UPI payouts must remain disabled. Do not substitute manual transfers, UPI intent/deep links, Razorpay, any payout aggregator, or Payoneer. Revisit only if the owner explicitly changes this decision and approves a safe execution design.
 
+
+
+## Owner-approved regional routing clarification (2026-12-21)
+
+This section supersedes older "UPI only" wording elsewhere in this document: India = UPI; outside India = Payoneer. Payoneer is resumed for international creator payouts. Its previous paused status no longer applies. This policy does not authorize bank integrations, manual transfers, or any payout provider other than Payoneer for non-India creators.
