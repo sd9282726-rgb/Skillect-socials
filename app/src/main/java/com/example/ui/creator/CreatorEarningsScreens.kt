@@ -22,7 +22,6 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -322,12 +321,12 @@ fun CreatorPayoutAutomationAdminSection(
                     fontWeight = FontWeight.SemiBold,
                 )
                 Text(
-                    "Routine batches can be approved automatically within these limits. Batches that fail checks remain held for administrator review. Approval does not send money.",
+                    "When enabled, routine batches can be approved automatically within these limits. When disabled, prepared batches stay in the admin review queue. Batches that fail checks remain held. Provider transfers are not connected yet, and approval does not send money.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text("Enable automatic approval", style = MaterialTheme.typography.bodyMedium)
+                    Text("Allow automatic batch approvals", style = MaterialTheme.typography.bodyMedium)
                     Switch(checked = autoApprovalEnabled, onCheckedChange = { autoApprovalEnabled = it }, enabled = !isSaving)
                 }
                 OutlinedTextField(
