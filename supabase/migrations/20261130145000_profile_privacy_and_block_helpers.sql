@@ -3,7 +3,12 @@
 
 alter table public.profiles
   add column if not exists date_of_birth date,
-  add column if not exists onboarded boolean not null default false;
+  add column if not exists onboarded boolean not null default false,
+  add column if not exists skills text[] not null default '{}'::text[],
+  add column if not exists country text,
+  add column if not exists location text,
+  add column if not exists website text,
+  add column if not exists email text;
 
 do $backfill$
 begin
@@ -17,6 +22,38 @@ begin
   end if;
 end
 $backfill$;
+
+do $profile_backfill$
+begin
+  if exists (
+    select 1 from information_schema.columns
+    where table_schema = 'public'
+      and table_name = 'profiles'
+      and column_name = 'country_code'
+  ) then
+    execute 'update public.profiles set country = country_code where country is null';
+  end if;
+
+  if exists (
+    select 1 from information_schema.columns
+    where table_schema = 'public'
+      and table_name = 'profiles'
+      and column_name = 'region_label'
+  ) then
+    execute 'update public.profiles set location = nullif(region_label, '''') where location is null';
+  end if;
+end
+$profile_backfill$;
+
+update public.profiles p
+set skills = coalesce((
+  select array_agg(s.name order by s.name)
+  from public.user_skills us
+  join public.skills s on s.id = us.skill_id
+  where us.user_id = p.id
+), '{}'::text[])
+where cardinality(p.skills) = 0
+  and exists (select 1 from public.user_skills us where us.user_id = p.id);
 
 create or replace function public.profile_age_years(dob date)
 returns integer
