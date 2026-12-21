@@ -34,7 +34,7 @@ begin
                      or payee.last_status_checked_at < now() - interval '6 hours'))
            )
          order by payee.last_status_checked_at nulls first, payee.updated_at, payee.creator_id
-         limit least(greatest(coalesce(p_limit, 10), 1), 10)
+         limit least(greatest(coalesce(p_limit, 5), 1), 5)
          for update of payee skip locked
     ),
     marked as (
