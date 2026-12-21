@@ -145,6 +145,15 @@ fun SkillectApp(
 
     val navController = rememberNavController()
     val snackbarHostState = remember { SnackbarHostState() }
+    var pendingComposerSnackbar by remember { mutableStateOf<String?>(null) }
+
+    LaunchedEffect(pendingComposerSnackbar) {
+        val message = pendingComposerSnackbar
+        if (!message.isNullOrBlank()) {
+            snackbarHostState.showSnackbar(message)
+            pendingComposerSnackbar = null
+        }
+    }
 
     val currentUserId = if (authState.isAuthenticated) {
         authState.currentProfile?.id ?: profileState.myProfile?.id ?: ""
@@ -528,8 +537,9 @@ fun SkillectApp(
                                     communityId = route.communityId,
                                     repository = container.repository,
                                     mediaUploadManager = container.mediaUploadManager,
-                                    onPostCreated = {
+                                    onPostCreated = { successMessage ->
                                         feedVm.refreshFeed(reset = true)
+                                        pendingComposerSnackbar = successMessage
                                         navController.popBackStack()
                                     },
                                     onBack = { navController.popBackStack() },
