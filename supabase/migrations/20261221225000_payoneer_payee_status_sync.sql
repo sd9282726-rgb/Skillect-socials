@@ -24,10 +24,16 @@ begin
     with candidates as (
         select payee.creator_id
           from private.creator_payoneer_payees payee
-         where payee.onboarding_status in ('registration_link_created', 'pending_review')
-           and (payee.last_status_checked_at is null
-                or payee.last_status_checked_at < now() - interval '10 minutes')
-         order by payee.updated_at, payee.creator_id
+         where (
+               (payee.onboarding_status in ('registration_link_created', 'pending_review')
+                and (payee.last_status_checked_at is null
+                     or payee.last_status_checked_at < now() - interval '10 minutes'))
+               or
+               (payee.onboarding_status = 'active'
+                and (payee.last_status_checked_at is null
+                     or payee.last_status_checked_at < now() - interval '6 hours'))
+           )
+         order by payee.last_status_checked_at nulls first, payee.updated_at, payee.creator_id
          limit least(greatest(coalesce(p_limit, 10), 1), 10)
          for update of payee skip locked
     ),
