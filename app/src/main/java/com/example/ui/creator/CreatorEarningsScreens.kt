@@ -417,7 +417,7 @@ fun CreatorPayoutAutomationAdminSection(
                                 selectedBatch = batch
                                 onLoadBatchItems(batch.batchId)
                             },
-                            enabled = !isSaving && selectedBatchId != batch.batchId,
+                            enabled = !isSaving && !(isLoadingBatchItems && selectedBatchId == batch.batchId),
                         ) {
                             Text(if (batch.status == "awaiting_admin_approval") "Review recipients and approve" else "View recipients")
                         }
