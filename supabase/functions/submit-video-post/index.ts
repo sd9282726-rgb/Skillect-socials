@@ -186,7 +186,7 @@ Deno.serve(async (request: Request) => {
   });
   const postRows = postResponse.ok ? await postResponse.json() : [];
   if (!postResponse.ok || !postRows[0]?.id) {
-    await fetch(base + "/rest/v1/media_assets?id=eq." + assetRows[0].id, { method: "DELETE", headers: adminHeaders(service) });
+    if (assetId) await fetch(base + "/rest/v1/media_assets?id=eq." + assetId, { method: "DELETE", headers: adminHeaders(service) });
     await b2.client.send(new DeleteObjectCommand({ Bucket: b2.bucket, Key: storagePath })).catch(() => undefined);
     return json(503, { error: "Video is held safely but the post could not be created" });
   }
@@ -227,7 +227,7 @@ Deno.serve(async (request: Request) => {
     EdgeRuntime.waitUntil((async () => {
       for (const delayMs of [250, 750, 1500, 3000]) {
         await new Promise((resolve) => setTimeout(resolve, delayMs));
-        const retry = await fetch(base + "/rest/v1/media_assets?id=eq." + assetRows[0].id, {
+        const retry = await fetch(base + "/rest/v1/media_assets?id=eq." + assetId, {
           method: "PATCH",
           headers: { ...adminHeaders(service), "Content-Type": "application/json", Prefer: "return=minimal" },
           body: JSON.stringify({ post_id: postId }),
@@ -237,12 +237,12 @@ Deno.serve(async (request: Request) => {
           return;
         }
       }
-      console.error("video_moderation_asset_link_retry_exhausted", { post_id: postId, asset_id: assetRows[0].id });
+      console.error("video_moderation_asset_link_retry_exhausted", { post_id: postId, asset_id: assetId });
     })());
     return json(201, { status: "published", post_id: postId, message: "Your video is published. Background safety review will continue." });
   }
 
-  EdgeRuntime.waitUntil(startVideoScreening(base, service, sightUser, sightSecret, streamUrl, callbackToken, postId, assetRows[0].id));
+  EdgeRuntime.waitUntil(startVideoScreening(base, service, sightUser, sightSecret, streamUrl, callbackToken, postId, assetId));
   return json(201, {
     status: "published",
     post_id: postId,
