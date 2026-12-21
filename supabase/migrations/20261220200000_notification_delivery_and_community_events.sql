@@ -62,7 +62,7 @@ RETURNS void
 LANGUAGE plpgsql
 SECURITY DEFINER
 SET search_path = ''
-AS $
+AS $$
 DECLARE
   v_user_id uuid := auth.uid();
 BEGIN
@@ -80,7 +80,7 @@ BEGIN
     notify_community_updates = EXCLUDED.notify_community_updates,
     updated_at = now();
 END;
-$;
+$$;
 REVOKE ALL ON FUNCTION public.upsert_my_notification_preferences(boolean, boolean, boolean, boolean) FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION public.upsert_my_notification_preferences(boolean, boolean, boolean, boolean) TO authenticated;
 
