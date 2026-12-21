@@ -73,8 +73,6 @@ class FeedViewModel(
 
     init {
         refreshAll()
-        // Fetch Shorts in the background while the user is browsing the feed.
-        loadShortVideos()
         viewModelScope.launch {
             repository.realtimeClient.events.collect { event ->
                 if (event is RealtimeEvent.FeedUpdated) {
@@ -127,7 +125,7 @@ class FeedViewModel(
     fun refreshAll() {
         _uiState.update { it.copy(isBackendConfigured = AppConfig.isSupabaseConfigured) }
         refreshFeed(reset = true)
-        refreshShortVideos()
+        // Shorts are loaded on demand when the user opens the Shorts screen.
         loadFollowing()
         loadViewerInteractions()
     }
