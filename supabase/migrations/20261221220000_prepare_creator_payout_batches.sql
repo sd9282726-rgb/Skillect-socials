@@ -28,7 +28,7 @@ comment on table private.creator_payout_corridors is
 
 create or replace function public.prepare_creator_payout_batches()
 returns table (
-    batch_id uuid,
+    prepared_batch_id uuid,
     payout_route text,
     currency text,
     item_count integer,
@@ -49,6 +49,7 @@ declare
     v_source_ids uuid[];
     v_amount bigint;
     v_obligation_id uuid;
+    v_new_batch_id uuid;
     v_batch record;
     v_started_at timestamptz := transaction_timestamp();
 begin
@@ -211,14 +212,14 @@ begin
             v_batch.payout_route, v_batch.currency,
             'awaiting_admin_approval', auth.uid(), now()
         )
-        returning id into batch_id;
+        returning id into v_new_batch_id;
 
         insert into private.creator_payout_batch_items (
             batch_id, obligation_id, creator_id, amount_minor, currency,
             client_reference_id, status
         )
         select
-            batch_id,
+            v_new_batch_id,
             obligation.id,
             obligation.creator_id,
             obligation.amount_minor,
@@ -248,15 +249,15 @@ begin
                total_amount_minor = (
                    select coalesce(sum(item.amount_minor), 0)::bigint
                      from private.creator_payout_batch_items item
-                    where item.batch_id = batch_id
+                    where item.batch_id = v_new_batch_id
                )
-         where payout_batch.id = batch_id;
+         where payout_batch.id = v_new_batch_id;
 
         return query
         select payout_batch.id, payout_batch.payout_route, payout_batch.currency,
                payout_batch.item_count, payout_batch.total_amount_minor
           from private.creator_payout_batches payout_batch
-         where payout_batch.id = batch_id;
+         where payout_batch.id = v_new_batch_id;
     end loop;
 end;
 $$;
