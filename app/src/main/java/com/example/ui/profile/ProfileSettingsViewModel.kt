@@ -26,6 +26,7 @@ import com.example.data.repository.CreatorWalletData
 import com.example.core.network.AdminCreatorPayoutRequestDto
 import com.example.core.network.CreatorPayoutAutomationStatusDto
 import com.example.core.network.CreatorPayoutBatchDto
+import com.example.core.network.CreatorPayoutBatchItemDto
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
@@ -58,6 +59,9 @@ data class ProfileSettingsUiState(
     val adminCreatorPayoutError: String? = null,
     val creatorPayoutAutomationStatus: CreatorPayoutAutomationStatusDto? = null,
     val adminCreatorPayoutBatches: List<CreatorPayoutBatchDto> = emptyList(),
+    val selectedCreatorPayoutBatchId: String? = null,
+    val selectedCreatorPayoutBatchItems: List<CreatorPayoutBatchItemDto> = emptyList(),
+    val isLoadingCreatorPayoutBatchItems: Boolean = false,
     val isLoadingCreatorPayoutAutomation: Boolean = false,
     val isSavingCreatorPayoutAutomation: Boolean = false,
     val creatorPayoutAutomationError: String? = null,
@@ -247,6 +251,9 @@ class ProfileSettingsViewModel(
                 adminCreatorPayoutError = null,
                 creatorPayoutAutomationStatus = null,
                 adminCreatorPayoutBatches = emptyList(),
+                selectedCreatorPayoutBatchId = null,
+                selectedCreatorPayoutBatchItems = emptyList(),
+                isLoadingCreatorPayoutBatchItems = false,
                 isLoadingCreatorPayoutAutomation = false,
                 isSavingCreatorPayoutAutomation = false,
                 creatorPayoutAutomationError = null,
@@ -1114,6 +1121,43 @@ class ProfileSettingsViewModel(
                             adminCreatorPayoutBatches = emptyList(),
                             isLoadingCreatorPayoutAutomation = false,
                             creatorPayoutAutomationError = error.message ?: "Payout automation could not be refreshed.",
+                        )
+                    }
+                },
+            )
+        }
+    }
+
+    fun loadCreatorPayoutBatchItems(batchId: String) {
+        val requestedAdminId = repository.sessionStore.currentSession().userId
+        if (requestedAdminId.isBlank() || batchId.isBlank()) return
+        _uiState.update {
+            it.copy(
+                selectedCreatorPayoutBatchId = batchId,
+                selectedCreatorPayoutBatchItems = emptyList(),
+                isLoadingCreatorPayoutBatchItems = true,
+                creatorPayoutAutomationError = null,
+            )
+        }
+        viewModelScope.launch {
+            val result = repository.fetchCreatorPayoutBatchItems(batchId)
+            if (repository.sessionStore.currentSession().userId != requestedAdminId) return@launch
+            if (_uiState.value.selectedCreatorPayoutBatchId != batchId) return@launch
+            result.fold(
+                onSuccess = { items ->
+                    _uiState.update {
+                        it.copy(
+                            selectedCreatorPayoutBatchItems = items,
+                            isLoadingCreatorPayoutBatchItems = false,
+                        )
+                    }
+                },
+                onFailure = { error ->
+                    _uiState.update {
+                        it.copy(
+                            selectedCreatorPayoutBatchItems = emptyList(),
+                            isLoadingCreatorPayoutBatchItems = false,
+                            creatorPayoutAutomationError = error.message ?: "Batch recipients could not be loaded.",
                         )
                     }
                 },
