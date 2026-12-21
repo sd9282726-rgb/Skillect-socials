@@ -86,7 +86,7 @@ fun CreatorWalletScreen(
                 ) {
                     Text("Coming Soon", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
                     Text(
-                        "Creator earnings, wallet balances, payout history and withdrawals are being prepared for a future release. They are not available in Skillect 2.2.9.",
+                        "Creator earnings, wallet balances, payout history and withdrawals are planned for Skillect 2.3.0. They are not available in 2.2.9.",
                         style = MaterialTheme.typography.bodyMedium,
                     )
                     Text(
@@ -144,7 +144,7 @@ fun CreatorWalletPanel(
             ) {
                 Text("Coming Soon", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
                 Text(
-                    "The creator earnings dashboard, wallet balances, payout history and withdrawals are being prepared for a future release. These features are unavailable in Skillect 2.2.9.",
+                    "The creator earnings dashboard, wallet balances, payout history and withdrawals are planned for Skillect 2.3.0. These features are unavailable in 2.2.9.",
                     style = MaterialTheme.typography.bodyMedium,
                 )
             }
