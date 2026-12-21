@@ -412,3 +412,68 @@ grant execute on function public.list_decentro_payout_items_for_reconciliation(i
 
 comment on function public.list_decentro_payout_items_for_reconciliation(integer) is
     'Returns only non-terminal Decentro UPI payout items for status polling by reference or provider transaction ID. Does not retry or re-initiate transfers.';
+
+
+create or replace function public.admin_list_creator_payout_batch_items(p_batch_id uuid)
+returns table (
+    batch_item_id uuid,
+    creator_id uuid,
+    username text,
+    display_name text,
+    amount_minor bigint,
+    currency text,
+    item_status text,
+    provider_status text,
+    bank_reference_number text,
+    submitted_at timestamptz,
+    settled_at timestamptz
+)
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+    if auth.uid() is null or not exists (
+        select 1
+          from public.profiles admin_profile
+         where admin_profile.id = auth.uid()
+           and coalesce(auth.jwt() -> 'app_metadata' ->> 'role', '') = 'admin'
+           and not exists (
+               select 1 from public.account_enforcements enforcement
+                where enforcement.user_id = (select auth.uid())
+           )
+    ) then
+        raise exception 'Only active administrators can view creator payout batch items';
+    end if;
+
+    if p_batch_id is null then
+        raise exception 'A payout batch ID is required';
+    end if;
+
+    return query
+    select item.id,
+           item.creator_id,
+           profile.username,
+           profile.display_name,
+           item.amount_minor,
+           item.currency,
+           item.status,
+           item.provider_status,
+           item.bank_reference_number,
+           item.submitted_at,
+           item.settled_at
+      from private.creator_payout_batch_items item
+      join private.creator_payout_batches batch
+        on batch.id = item.batch_id
+      join public.profiles profile
+        on profile.id = item.creator_id
+     where item.batch_id = p_batch_id
+     order by profile.username, item.id;
+end;
+$$;
+
+revoke all on function public.admin_list_creator_payout_batch_items(uuid) from public, anon;
+grant execute on function public.admin_list_creator_payout_batch_items(uuid) to authenticated;
+
+comment on function public.admin_list_creator_payout_batch_items(uuid) is
+    'Returns creator usernames, display names, amounts, and provider states for one payout batch to active administrators. Never exposes stored UPI VPAs or provider credentials.';
