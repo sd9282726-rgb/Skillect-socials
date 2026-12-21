@@ -91,3 +91,32 @@ as $function$
 $function$;
 revoke all on function private.is_profile_onboarded() from public, anon;
 grant execute on function private.is_profile_onboarded() to authenticated, service_role;
+
+-- Read markers are writable only by the authenticated participant whose
+-- conversation is represented by the row.
+drop policy if exists "Users create own conversation read markers"
+  on public.conversation_reads;
+create policy "Users create own conversation read markers"
+  on public.conversation_reads
+  for insert
+  to authenticated
+  with check (
+    user_id = (select auth.uid())
+    and private.is_conversation_participant(conversation_id)
+    and private.is_profile_onboarded()
+  );
+
+drop policy if exists "Users update own conversation read markers"
+  on public.conversation_reads;
+create policy "Users update own conversation read markers"
+  on public.conversation_reads
+  for update
+  to authenticated
+  using (
+    user_id = (select auth.uid())
+    and private.is_conversation_participant(conversation_id)
+  )
+  with check (
+    user_id = (select auth.uid())
+    and private.is_conversation_participant(conversation_id)
+  );
