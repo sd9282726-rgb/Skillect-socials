@@ -4,7 +4,7 @@
 
 Creator payout routing is determined by the creator's verified country of residence:
 
-- **India (target):** automated UPI payout in INR through an approved provider, after one explicit Skillect administrator approval. The existing manual UPI path is interim code only and must not be treated as the final production payout experience.
+- **India (target):** automated UPI payout in INR through a direct API from Skillect's own bank, if the bank approves this payout use case, after one explicit Skillect administrator approval. The existing manual UPI path is interim code only and must not be treated as the final production payout experience.
 - **Other countries:** Payoneer Mass Payouts, but only where Payoneer supports the recipient country and payout currency and the platform's Payoneer account is enabled for that route.
 
 This is a country-based payout policy, not a creator-selectable method. A creator must not be able to choose UPI for a non-India profile or Payoneer for an India profile.
@@ -45,16 +45,16 @@ The Stage B follow-up branch implements the India UPI request path, but it is st
 - The authenticated `request_creator_payout` RPC creates the request and stores the normalized UPI VPA in `private.creator_payout_destinations`, outside the exposed API schema. Direct authenticated inserts into the payout-request table are revoked.
 - The active-admin payout queue RPC is the only application read path that returns the stored UPI VPA. Creators, moderators, and ordinary authenticated API roles do not receive payout destination details.
 - Admins currently make the UPI transfer outside Skillect and then record the successful transfer reference through the audited status-transition RPC. This is an interim manual implementation only; it does not satisfy the product requirement for admin-approved automated payouts and must not be shipped as the final payout system.
-- Payoneer onboarding, international payout routing, provider API calls, and provider reconciliation remain paused and unimplemented.
+- Payoneer onboarding, international payout routing, direct bank API calls, and bank transaction reconciliation remain paused and unimplemented.
 
 These changes are present on the Stage B follow-up branch and remain subject to review and migration approval. Do not describe Payoneer Mass Payouts as active, available, or connected until its program approval, API integration, and account configuration have been completed and verified.
 
 ## Release sequencing
 
-1. Do not enable production payouts until the India UPI provider and account are approved and the automated workflow is implemented. The existing manual transfer flow is not an acceptable production end state.
-2. Implement verified payout-country and currency eligibility, provider beneficiary onboarding, and the Skillect admin batch-review/approval gate.
-3. Add server-side provider transfer creation with idempotency, signed webhook verification, and scheduled reconciliation.
-4. Add exception handling for invalid destinations, provider failures, insufficient prefunding, ambiguous timeouts, and reversals.
-5. Validate in provider sandbox and a controlled live pilot before enabling the India route. Keep Payoneer paused until separately resumed and approved.
+1. Do not enable production payouts until Skillect's own bank confirms and approves a direct corporate UPI payout API and the automated workflow is implemented. The existing manual transfer flow is not an acceptable production end state. No payout aggregator or third-party payout platform may be introduced. If Skillect's bank does not offer an approved direct corporate UPI payout API, keep payouts disabled rather than silently substituting another provider.
+2. Implement verified payout-country and currency eligibility, bank-supported beneficiary validation, and the Skillect admin batch-review/approval gate.
+3. Add server-side direct bank API transfer submission with idempotency, signed webhook verification, and scheduled reconciliation.
+4. Add exception handling for invalid destinations, bank API failures, insufficient prefunding, ambiguous timeouts, and reversals.
+5. Validate in bank sandbox and a controlled live pilot before enabling the India route. Keep Payoneer paused until separately resumed and approved.
 
 No production migrations, provider calls, or payment transfers are performed by this design note.
