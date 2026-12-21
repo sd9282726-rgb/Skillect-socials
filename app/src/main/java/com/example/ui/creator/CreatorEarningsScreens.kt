@@ -262,11 +262,11 @@ fun CreatorPayoutAdminSection(
 ) {
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text("Creator payout queue", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+            Text("Legacy payout requests (read-only)", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
             TextButton(onClick = onRefresh) { Text("Refresh") }
         }
         Text(
-            "Payout actions are disabled. Skillect will resume processing only when verified-country onboarding and the automated direct-bank UPI batch workflow are ready.",
+            "This is the old request-based payout record list. It is read-only and is not used by the new automated batch workflow above.",
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             style = MaterialTheme.typography.bodySmall,
         )
@@ -392,7 +392,7 @@ fun CreatorPayoutAutomationAdminSection(
                 Card {
                     Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                         Text("${batch.payoutRoute.replace('_', ' ')} · ${batch.currency}", fontWeight = FontWeight.SemiBold)
-                        Text("Total: ${batch.currency} ${String.format(java.util.Locale.US, "%.2f", batch.totalAmountMinor / 100.0)}")
+                        Text("Total: ${batch.totalAmountMinor} minor units")
                         Text("${batch.itemCount} creators · ${batch.status.replace('_', ' ')}")
                         Text(
                             "Approval: ${batch.approvalMode} · Decision: ${batch.lastDecision ?: "pending"}",
@@ -420,7 +420,7 @@ fun CreatorPayoutAutomationAdminSection(
             title = { Text("Approve payout batch?") },
             text = {
                 Text(
-                    "You are approving ${batch.itemCount} creator payouts totalling ${batch.currency} ${String.format(java.util.Locale.US, "%.2f", batch.totalAmountMinor / 100.0)}. This records approval only. It does not submit transfers or mark creators as paid.",
+                    "You are approving ${batch.itemCount} creator payouts totalling ${batch.totalAmountMinor} ${batch.currency} minor units. This records approval only. It does not submit transfers or mark creators as paid.",
                 )
             },
             confirmButton = {
