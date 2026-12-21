@@ -29,7 +29,7 @@ const adminHeaders = (key: string) => ({ apikey: key, Authorization: "Bearer " +
 
 function isAtLeast16(value: unknown, now: Date = new Date()): boolean {
   if (typeof value !== "string") return false;
-  const match = /^(\\d{4})-(\\d{2})-(\\d{2})$/.exec(value);
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
   if (!match) return false;
   const year = Number(match[1]), month = Number(match[2]), day = Number(match[3]);
   const birth = new Date(Date.UTC(year, month - 1, day));
