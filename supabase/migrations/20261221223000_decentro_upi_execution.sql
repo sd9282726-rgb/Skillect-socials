@@ -60,7 +60,7 @@ begin
        and item.status = 'approved'
        and item.provider_payment_id is null;
 
-    if v_item_count > 10 then
+    if v_item_count > 5 then
         update private.creator_payout_batches
            set status = 'reconciliation_required'
          where id = v_batch.id;
@@ -388,7 +388,7 @@ begin
            and (item.last_status_checked_at is null
                 or item.last_status_checked_at < now() - interval '2 minutes')
          order by coalesce(item.submitted_at, item.created_at), item.id
-         limit least(greatest(coalesce(p_limit, 10), 1), 10)
+         limit least(greatest(coalesce(p_limit, 5), 1), 5)
          for update of item skip locked
     ),
     marked as (
