@@ -23,3 +23,6 @@ verify_jwt = false
 
 [functions.save-upi-payout-destination]
 verify_jwt = true
+
+[functions.payout-automation-worker]
+verify_jwt = false
