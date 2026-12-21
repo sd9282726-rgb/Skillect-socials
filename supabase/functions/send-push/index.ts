@@ -1,8 +1,7 @@
+import { getSupabaseAdminKey } from "../_shared/supabase-admin-key.ts";
 // Internal notification delivery for Android FCM HTTP v1.
 // Invoked by the notifications INSERT trigger through pg_net.
 // Required Edge Function secret: FIREBASE_SERVICE_ACCOUNT_JSON.
-// The x-push-secret is stored in Supabase Vault and never committed.
-import { getSupabaseAdminKey } from "../_shared/supabase-admin-key.ts";
 const json = (status: number, body: Record<string, unknown>) =>
   new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
 
@@ -25,28 +24,33 @@ function pemBytes(pem: string): Uint8Array {
   const binary = atob(clean);
   return Uint8Array.from(binary, (char) => char.charCodeAt(0));
 }
-async function firebaseAccessToken(account: Record<string, string>): Promise<string> {
+
+async function firebaseAccessToken(serviceAccount: Record<string, string>): Promise<string> {
   const now = Math.floor(Date.now() / 1000);
   const unsigned = encodeJson({ alg: "RS256", typ: "JWT" }) + "." + encodeJson({
-    iss: account.client_email,
+    iss: serviceAccount.client_email,
     scope: "https://www.googleapis.com/auth/firebase.messaging",
-    aud: account.token_uri || "https://oauth2.googleapis.com/token",
+    aud: serviceAccount.token_uri || "https://oauth2.googleapis.com/token",
     iat: now,
     exp: now + 3600,
   });
-  const key = await crypto.subtle.importKey("pkcs8", pemBytes(account.private_key), {
-    name: "RSASSA-PKCS1-v1_5", hash: "SHA-256",
-  }, false, ["sign"]);
-  const signature = new Uint8Array(await crypto.subtle.sign(
-    "RSASSA-PKCS1-v1_5", key, new TextEncoder().encode(unsigned),
-  ));
-  const response = await fetch(account.token_uri || "https://oauth2.googleapis.com/token", {
+  const key = await crypto.subtle.importKey(
+    "pkcs8",
+    pemBytes(serviceAccount.private_key),
+    { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" },
+    false,
+    ["sign"],
+  );
+  const signature = new Uint8Array(await crypto.subtle.sign("RSASSA-PKCS1-v1_5", key, new TextEncoder().encode(unsigned)));
+  const assertion = unsigned + "." + base64Url(signature);
+  const form = new URLSearchParams({
+    grant_type: "urn:ietf:params:oauth:grant-type:jwt-bearer",
+    assertion,
+  });
+  const response = await fetch(serviceAccount.token_uri || "https://oauth2.googleapis.com/token", {
     method: "POST",
     headers: { "Content-Type": "application/x-www-form-urlencoded" },
-    body: new URLSearchParams({
-      grant_type: "urn:ietf:params:oauth:grant-type:jwt-bearer",
-      assertion: unsigned + "." + base64Url(signature),
-    }),
+    body: form,
   });
   if (!response.ok) throw new Error("Firebase OAuth token exchange failed");
   const data = await response.json();
@@ -75,101 +79,133 @@ Deno.serve(async (request: Request) => {
     return json(401, { error: "Unauthorized" });
   }
 
-  let input: { notification_id?: string; user_id?: string };
-  try { input = await request.json(); } catch { return json(400, { error: "Invalid JSON" }); }
-  if (!input.notification_id || !input.user_id) {
-    return json(400, { error: "notification_id and user_id are required" });
-  }
+  let payload: { notification_id?: string; user_id?: string };
+  try { payload = await request.json(); } catch { return json(400, { error: "Invalid JSON" }); }
+  const notificationId = payload.notification_id;
+  const userId = payload.user_id;
+  if (!notificationId || !userId) return json(400, { error: "notification_id and user_id are required" });
 
-  const headers = { apikey: serviceKey, Authorization: "Bearer " + serviceKey };
-  const query = new URLSearchParams({
-    select: "id,user_id,actor_id,type,entity_type,entity_id,message",
-    id: "eq." + input.notification_id,
-    user_id: "eq." + input.user_id,
-  });
-  const notificationResponse = await fetch(base + "/rest/v1/notifications?" + query.toString(), { headers });
+  const notificationResponse = await fetch(
+    base + "/rest/v1/notifications?select=id,user_id,actor_id,type,entity_type,entity_id,message&id=eq." + encodeURIComponent(notificationId) + "&user_id=eq." + encodeURIComponent(userId),
+    { headers: { apikey: serviceKey, Authorization: "Bearer " + serviceKey } },
+  );
   if (!notificationResponse.ok) return json(503, { error: "Notification record could not be verified" });
-  const records = await notificationResponse.json();
-  if (!Array.isArray(records) || records.length !== 1) return json(404, { error: "Notification not found" });
-  const record = records[0];
-  if (record.actor_id && String(record.actor_id) === input.user_id) {
-    return json(200, { sent: 0, message: "Self-notifications are not delivered" });
-  }
+  const notifications = await notificationResponse.json();
+  if (!Array.isArray(notifications) || notifications.length === 0) return json(404, { error: "Notification not found" });
 
-  const tokenQuery = new URLSearchParams({
-    select: "fcm_token",
-    user_id: "eq." + input.user_id,
-    platform: "eq.android",
-  });
-  const tokenResponse = await fetch(base + "/rest/v1/user_device_tokens?" + tokenQuery.toString(), { headers });
+  const tokenResponse = await fetch(
+    base + "/rest/v1/device_tokens?select=token&user_id=eq." + encodeURIComponent(userId) + "&platform=eq.android",
+    { headers: { apikey: serviceKey, Authorization: "Bearer " + serviceKey } },
+  );
   if (!tokenResponse.ok) return json(503, { error: "Device tokens could not be loaded" });
-  const tokenRows = await tokenResponse.json();
-  if (!Array.isArray(tokenRows) || tokenRows.length === 0) return json(200, { sent: 0, message: "No Android devices registered" });
+  const rows = await tokenResponse.json();
+  if (!Array.isArray(rows) || rows.length === 0) return json(200, { sent: 0, message: "No Android devices registered" });
 
-  let account: Record<string, string>;
-  try { account = JSON.parse(serviceJson); } catch { return json(503, { error: "Firebase service-account JSON is invalid" }); }
-  if (!account.project_id || !account.client_email || !account.private_key) {
+  let serviceAccount: Record<string, string>;
+  try { serviceAccount = JSON.parse(serviceJson); } catch { return json(503, { error: "Firebase service-account JSON is invalid" }); }
+  if (!serviceAccount.project_id || !serviceAccount.client_email || !serviceAccount.private_key) {
     return json(503, { error: "Firebase service-account JSON is incomplete" });
   }
+
   let accessToken: string;
-  try { accessToken = await firebaseAccessToken(account); }
+  try { accessToken = await firebaseAccessToken(serviceAccount); }
   catch { return json(503, { error: "Could not authenticate with Firebase" }); }
 
-  const preferenceQuery = new URLSearchParams({
-    select: "notify_likes,notify_comments,notify_messages,notify_community_updates",
-    user_id: "eq." + input.user_id,
-  });
-  const preferenceResponse = await fetch(base + "/rest/v1/user_preferences?" + preferenceQuery.toString(), { headers });
-  if (!preferenceResponse.ok) return json(503, { error: "Notification preferences could not be loaded" });
-  const preferenceRows = await preferenceResponse.json();
-  const preferences = Array.isArray(preferenceRows) ? preferenceRows[0] || {} : {};
-  const notificationType = String(record.type || "community");
-  const pushEnabled = notificationType === "like" ? preferences.notify_likes !== false
-    : (notificationType === "comment" || notificationType === "reply") ? preferences.notify_comments !== false
-    : notificationType === "message" ? preferences.notify_messages !== false
-    : notificationType === "community" ? preferences.notify_community_updates !== false
-    : true;
-  if (!pushEnabled) return json(200, { sent: 0, skipped: "push preference disabled" });
+  const notification = notifications[0];
+  if (notification.actor_id && String(notification.actor_id) === userId) {
+    return json(200, { sent: 0, message: "Self-notifications are not delivered" });
+  }
+  const notificationType = String(notification.type || "activity");
+  const entityId = notification.entity_id == null ? "" : String(notification.entity_id);
+  const entityType = notification.entity_type == null ? "" : String(notification.entity_type);
+  const title = notificationType === "new_message"
+    ? "New message"
+    : notificationType === "follow" || notificationType === "new_follower"
+      ? "New connection"
+      : notificationType === "post_like"
+        ? "New like"
+        : notificationType === "post_comment"
+          ? "New comment"
+          : notificationType === "community_post" || notificationType === "community_update"
+            ? "Community update"
+            : notificationType === "safety"
+              ? "Account update"
+              : "New activity";
+  const body = String(notification.message || "You have new activity").slice(0, 240);
+  const channelId = notificationType === "new_message"
+    ? "skillect_messages"
+    : notificationType === "safety"
+      ? "skillect_safety"
+      : "skillect_social";
 
-  const titleByType: Record<string, string> = { like: "New like", comment: "New comment", reply: "New reply", follow: "New connection", connection_request: "Connection request", connection_request_accepted: "Connection request approved", message_request: "Message request", message_request_accepted: "Message request accepted", message: "New message", community: "Community update" };
-  const title = titleByType[String(record.type || "")] || "Skillect update";
-  const body = String(record.message || "You have new activity on Skillect").slice(0, 240);
   let sent = 0;
   let failed = 0;
-  for (const row of tokenRows) {
-    const token = String(row.fcm_token || "");
-    if (!token) continue;
+  const failureSummary: Array<{ httpStatus: number; code: string; message: string }> = [];
+  for (const row of rows) {
+    const fcmToken = row.token as string;
     const response = await fetch(
-      "https://fcm.googleapis.com/v1/projects/" + encodeURIComponent(account.project_id) + "/messages:send",
+      "https://fcm.googleapis.com/v1/projects/" + encodeURIComponent(serviceAccount.project_id) + "/messages:send",
       {
         method: "POST",
         headers: { Authorization: "Bearer " + accessToken, "Content-Type": "application/json" },
         body: JSON.stringify({
           message: {
-            token,
+            token: fcmToken,
+            // Use a data-only message so Android always invokes onMessageReceived.
+            // The app creates the notification locally and attaches the deep-link PendingIntent.
             data: {
-              notification_id: String(record.id),
-              actor_id: String(record.actor_id || ""),
-              type: String(record.type || "community"),
+              notification_id: notificationId,
+              actor_id: String(notification.actor_id || ""),
+              type: notificationType,
               title,
               body,
-              entity_id: String(record.entity_id || ""),
-              entity_type: String(record.entity_type || ""),
+              entity_id: entityId,
+              entity_type: entityType,
             },
             android: { priority: "HIGH" },
           },
         }),
       },
     );
-    if (response.ok) { sent++; continue; }
+    if (response.ok) {
+      sent++;
+      continue;
+    }
     failed++;
-    let errorCode = "";
-    try { errorCode = String((await response.json())?.error?.status || ""); } catch { /* no-op */ }
-    if (errorCode === "UNREGISTERED") {
-      await fetch(base + "/rest/v1/user_device_tokens?fcm_token=eq." + encodeURIComponent(token), {
-        method: "DELETE", headers,
-      });
+    let errorText = "";
+    try { errorText = await response.text(); } catch { /* ignore */ }
+    let fcmError: Record<string, unknown> = {};
+    try { fcmError = JSON.parse(errorText)?.error ?? {}; } catch { /* keep raw response out of logs */ }
+    const errorCode = String(fcmError.status ?? "UNKNOWN");
+    const errorMessage = String(fcmError.message ?? "FCM rejected the message").slice(0, 240);
+    console.error("FCM delivery failed", JSON.stringify({
+      httpStatus: response.status,
+      code: errorCode,
+      message: errorMessage,
+    }));
+    failureSummary.push({ httpStatus: response.status, code: errorCode, message: errorMessage });
+
+    // Only delete tokens that Firebase explicitly marks as unregistered.
+    // Other 404/403 responses can indicate project or sender configuration errors.
+    const tokenIsUnregistered =
+      errorCode === "UNREGISTERED" ||
+      (errorCode === "NOT_FOUND" && /NotRegistered/i.test(errorMessage)) ||
+      errorText.includes("registration-token-not-registered");
+    if (tokenIsUnregistered) {
+      const encodedToken = encodeURIComponent(fcmToken);
+      const deleteHeaders = { apikey: serviceKey, Authorization: "Bearer " + serviceKey };
+      // Keep both token registries in sync when Firebase invalidates a device token.
+      await Promise.all([
+        fetch(base + "/rest/v1/device_tokens?platform=eq.android&token=eq." + encodedToken, {
+          method: "DELETE",
+          headers: deleteHeaders,
+        }),
+        fetch(base + "/rest/v1/user_device_tokens?platform=eq.android&fcm_token=eq." + encodedToken, {
+          method: "DELETE",
+          headers: deleteHeaders,
+        }),
+      ]);
     }
   }
-  return json(200, { sent, failed });
+  return json(200, { sent, failed, failures: failureSummary });
 });
