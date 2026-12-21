@@ -30,7 +30,7 @@ Deno.serve(async(req:Request)=>{
   const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),3_000);
   try{return await fetch(input,{...init,signal:controller.signal});}finally{clearTimeout(timer);}
  };
- const hold=async(reason:string)=>{await cleanupFetch(base+"/rest/v1/posts?id=eq."+encodeURIComponent(post),{method:"PATCH",headers:{...headers,"Content-Type":"application/json"},body:JSON.stringify({moderation_hidden:true})}).catch(()=>undefined);await cleanupFetch(base+"/rest/v1/media_assets?id=eq."+encodeURIComponent(asset),{method:"PATCH",headers:{...headers,"Content-Type":"application/json"},body:JSON.stringify({status:"quarantined",decision_reason:reason})}).catch(()=>undefined);};
+ const recordPending=async(reason:string)=>{await cleanupFetch(base+"/rest/v1/media_assets?id=eq."+encodeURIComponent(asset),{method:"PATCH",headers:{...headers,"Content-Type":"application/json"},body:JSON.stringify({status:"pending",reviewed_at:null,decision_reason:reason})}).catch(()=>undefined);};
  let fileName="";
  try{
   const source=await fetchWithinBudget(url);if(!source.ok)throw new Error("Could not retrieve uploaded video");
@@ -47,16 +47,19 @@ Deno.serve(async(req:Request)=>{
   const reason=d.reason;
   if(d.decision==="safe"){
    if(!canPublishAutomatically(d.decision, x.caption_pending_review===true)){
-    await hold("Video passed automatic screening but its caption requires human review: "+reason);
-    return json(200,{status:"quarantined",reason:"caption_pending_review"});
+    await recordPending("Video passed visual screening; caption needs additional review. Post remains published.");
+    return json(200,{status:"pending_review",post_published:true,reason:"caption_pending_review"});
    }
-   const a=await fetchWithinBudget(base+"/rest/v1/media_assets?id=eq."+encodeURIComponent(asset),{method:"PATCH",headers:{...headers,"Content-Type":"application/json"},body:JSON.stringify({status:"approved",provider:"gemini-video-auto",reviewed_at:new Date().toISOString(),decision_reason:"Gemini automatic review: "+reason})});if(!a.ok)throw new Error("Could not save approval");const p=await fetchWithinBudget(base+"/rest/v1/posts?id=eq."+encodeURIComponent(post),{method:"PATCH",headers:{...headers,"Content-Type":"application/json"},body:JSON.stringify({moderation_hidden:false})});if(!p.ok)throw new Error("Could not publish approved video");return json(200,{status:"approved"});
+   const a=await fetchWithinBudget(base+"/rest/v1/media_assets?id=eq."+encodeURIComponent(asset),{method:"PATCH",headers:{...headers,"Content-Type":"application/json"},body:JSON.stringify({status:"approved",provider:"gemini-video-auto",reviewed_at:new Date().toISOString(),decision_reason:"Gemini automatic review: "+reason})});if(!a.ok)throw new Error("Could not save approval");return json(200,{status:"approved",post_published:true});
   }
   if(d.decision==="unsafe"){
    const p=await fetchWithinBudget(base+"/rest/v1/posts?id=eq."+encodeURIComponent(post),{method:"PATCH",headers:{...headers,"Content-Type":"application/json"},body:JSON.stringify({moderation_hidden:true})});if(!p.ok)throw new Error("Could not hide unsafe video");
-   const a=await fetchWithinBudget(base+"/rest/v1/media_assets?id=eq."+encodeURIComponent(asset),{method:"PATCH",headers:{...headers,"Content-Type":"application/json"},body:JSON.stringify({status:"rejected",provider:"gemini-video-auto",reviewed_at:new Date().toISOString(),decision_reason:"Gemini automatic review: "+reason})});if(!a.ok)throw new Error("Could not save rejection");return json(200,{status:"rejected"});
+   const a=await fetchWithinBudget(base+"/rest/v1/media_assets?id=eq."+encodeURIComponent(asset),{method:"PATCH",headers:{...headers,"Content-Type":"application/json"},body:JSON.stringify({status:"rejected",provider:"gemini-video-auto",reviewed_at:new Date().toISOString(),decision_reason:"Gemini automatic review: "+reason})});if(!a.ok)throw new Error("Could not save rejection");
+   const n=await cleanupFetch(base+"/rest/v1/notifications",{method:"POST",headers:{...headers,"Content-Type":"application/json",Prefer:"return=minimal"},body:JSON.stringify({user_id:x.owner_id,actor_id:null,type:"moderation_removed",entity_type:"post",entity_id:post,message:"Your video was removed because it was found to contain inappropriate content."})}).catch(()=>null);
+   if(!n?.ok)console.error("gemini_video_moderation_notification_failed");
+   return json(200,{status:"rejected",removed:true,notified:Boolean(n?.ok)});
   }
-  await hold("Automatic moderation uncertain; video hidden pending retry: "+reason);return json(200,{status:"quarantined"});
- }catch(e){const reason=e instanceof Error?e.message:"Unknown moderation error";await hold("Automatic moderation failed; video hidden: "+reason.slice(0,250));return json(503,{status:"quarantined",error:"Video held hidden because automatic review did not complete"});}
+  await recordPending("Automatic moderation needs another review: "+reason+". Post remains published.");return json(200,{status:"pending_review",post_published:true});
+ }catch(e){const reason=e instanceof Error?e.message:"Unknown moderation error";await recordPending("Automatic moderation failed technically; post remains published: "+reason.slice(0,250));return json(200,{status:"published_review_unavailable",post_published:true});}
  finally{if(fileName)await cleanupFetch("https://generativelanguage.googleapis.com/v1beta/"+fileName,{method:"DELETE",headers:{"x-goog-api-key":key}}).catch(()=>undefined);}
 });
