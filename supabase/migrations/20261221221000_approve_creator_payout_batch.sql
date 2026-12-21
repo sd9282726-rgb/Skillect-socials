@@ -78,6 +78,8 @@ begin
                or item.amount_minor <> obligation.amount_minor
                or item.currency <> obligation.currency
                or obligation.status <> 'batched'
+               or obligation.payout_route <> v_batch.payout_route
+               or item.currency <> v_batch.currency
                or profile.id is null
                or not coalesce(profile.onboarded, false)
                or profile.date_of_birth is null
