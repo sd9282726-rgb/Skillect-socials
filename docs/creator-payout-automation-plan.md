@@ -57,7 +57,14 @@ UPI only. Do not integrate Payoneer, bank transfers, payout aggregators, wallets
 
 ## Current implementation gap
 
-The current Stage B follow-up branch is manual only:
+The current Stage B follow-up branch contains legacy manual payout schema/RPC code, but the Android payout experience is now fail-closed and read-only:
+
+- Creator payout request controls and dialogs are removed from the legacy and current wallet screens.
+- The Android payout request method returns an unavailable message and does not invoke the payout-request RPC.
+- Admin payout queues are read-only in Android; approve, processing, fail, cancel, and confirm-paid actions are removed.
+- The underlying legacy manual schema/RPC implementation may still exist in the feature branch and must not be treated as enabled production payout capability.
+
+The remaining legacy implementation details are:
 - India requests are tagged india_manual_upi. The request guard now also requires a server-controlled verified India payout-country record; the table is service-role-only, and no creator-facing or admin verification workflow currently populates it.
 - The admin queue exposes the UPI VPA to active administrators.
 - The administrator sends the transfer outside Skillect and records the payment reference manually.
