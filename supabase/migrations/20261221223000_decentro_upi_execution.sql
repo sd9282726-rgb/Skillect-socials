@@ -388,7 +388,7 @@ begin
            and (item.last_status_checked_at is null
                 or item.last_status_checked_at < now() - interval '2 minutes')
          order by coalesce(item.submitted_at, item.created_at), item.id
-         limit least(greatest(coalesce(p_limit, 50), 1), 50)
+         limit least(greatest(coalesce(p_limit, 10), 1), 10)
          for update of item skip locked
     ),
     marked as (
