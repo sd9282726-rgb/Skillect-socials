@@ -49,9 +49,11 @@ create table if not exists private.creator_payout_auto_approval_events (
     item_count integer not null,
     total_amount_minor bigint not null,
     currency text not null,
-    created_at timestamptz not null default now(),
-    unique (batch_id)
+    created_at timestamptz not null default now()
 );
+
+alter table private.creator_payout_auto_approval_events
+    drop constraint if exists creator_payout_auto_approval_events_batch_id_key;
 
 alter table private.creator_payout_auto_approval_config enable row level security;
 alter table private.creator_payout_auto_approval_events enable row level security;
@@ -271,15 +273,20 @@ begin
             )
             values (v_batch.id, 'approved', 'all_policy_checks_passed',
                     v_item_count, v_total, v_batch.currency)
-            on conflict (batch_id) do nothing;
+            ;
 
             return query select v_batch.id, 'approved'::text, 'all_policy_checks_passed'::text;
         else
             insert into private.creator_payout_auto_approval_events (
                 batch_id, decision, reason_code, item_count, total_amount_minor, currency
             )
-            values (v_batch.id, 'held', v_reason, v_item_count, v_total, v_batch.currency)
-            on conflict (batch_id) do nothing;
+            select v_batch.id, 'held', v_reason, v_item_count, v_total, v_batch.currency
+             where not exists (
+                 select 1 from private.creator_payout_auto_approval_events prior_event
+                  where prior_event.batch_id = v_batch.id
+                    and prior_event.decision = 'held'
+                    and prior_event.reason_code = v_reason
+             );
 
             return query select v_batch.id, 'held'::text, v_reason;
         end if;
