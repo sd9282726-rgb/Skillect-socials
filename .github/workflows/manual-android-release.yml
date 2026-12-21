@@ -63,17 +63,9 @@ jobs:
             "ca-app-pub-9242121456218968/2945107277" > "$GITHUB_WORKSPACE/.env"
           chmod 600 "$GITHUB_WORKSPACE/.env"
 
-      - name: Restore Firebase Android client configuration
-        env:
-          GOOGLE_SERVICES_JSON_BASE64: ${{ secrets.GOOGLE_SERVICES_JSON_BASE64 }}
+      - name: Validate Firebase Android client configuration
         run: |
           set -euo pipefail
-          if [ -z "${GOOGLE_SERVICES_JSON_BASE64}" ]; then
-            echo "::error::Missing GOOGLE_SERVICES_JSON_BASE64 GitHub Actions secret."
-            exit 1
-          fi
-          mkdir -p "$GITHUB_WORKSPACE/app"
-          printf '%s' "$GOOGLE_SERVICES_JSON_BASE64" | base64 --decode > "$GITHUB_WORKSPACE/app/google-services.json"
           test -s "$GITHUB_WORKSPACE/app/google-services.json"
           python - <<'PY'
           import json
