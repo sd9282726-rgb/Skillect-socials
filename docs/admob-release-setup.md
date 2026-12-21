@@ -14,7 +14,7 @@ ADMOB_TEST_MODE=true
 
 - `ADMOB_APP_ID` is the AdMob **app ID**. It uses a tilde (`~`) before the final numeric identifier and is placed in the Android manifest metadata.
 - `ADMOB_NATIVE_AD_UNIT_ID` is the **native ad unit ID**. It uses a slash (`/`) before the final numeric identifier and is used when requesting native ads.
-- `ADMOB_TEST_MODE=true` is retained for now. The owner supplied production IDs, but live ad serving/release activation is a separate step and is not being enabled without explicit approval.
+- Debug builds force `ADMOB_TEST_MODE=true` and use Google's sample Native Ad Unit ID. Release builds force `ADMOB_TEST_MODE=false` and use the owner-supplied production Native Advanced unit. The release guard additionally requires the ignored root `.env` to explicitly contain `ADMOB_TEST_MODE=false`.
 
 The root `.env` file is git-ignored. Do not commit it, paste credentials into source files, or put server-side credentials in Android configuration.
 
@@ -40,6 +40,6 @@ This format check cannot prove that an ID belongs to Skillect, is active, or is 
 
 ## Current status
 
-The Stage B `.env.example` and Gradle fallback now contain the owner-supplied Skillect App ID and Native Advanced ad unit ID. The same native unit is used in Feed and Shorts. `ADMOB_TEST_MODE=true` remains in place; production live serving is not enabled yet. The release guard still requires an explicit `.env` with `ADMOB_TEST_MODE=false` before a release build.
+The Stage B `.env.example` and Gradle fallback contain the owner-supplied Skillect App ID and Native Advanced ad unit ID. Debug builds use Google's sample ad unit; release builds use the supplied production unit. The same Native Advanced unit is used in Feed and Shorts. A release build remains blocked unless the ignored root `.env` explicitly sets `ADMOB_TEST_MODE=false` and all other release prerequisites are present.
 
-Native Advanced ad rendering and the existing UMP consent gate are integrated in the Android client. The SDK request configuration caps ad content at Google’s `MAX_AD_CONTENT_RATING_G` rating. Feed ads are inline after every eight organic posts in the vertically scrollable feed. Shorts ads appear after every eight videos as native swipe-through pager cards with a visible “Swipe up to continue” hint; they do not require a click, countdown, rewarded action, or interstitial dismissal. Local and CI builds now use Google sample IDs, and the release guard rejects sample IDs. Production release activation still requires an explicit owner decision to turn test mode off and complete the release prerequisites. No AdMob account changes, release builds, or deployments are performed by this document.
+Native Advanced ad rendering and the existing UMP consent gate are integrated in the Android client. The SDK request configuration caps ad content at Google’s `MAX_AD_CONTENT_RATING_G` rating. Feed ads are inline after every eight organic posts in the vertically scrollable feed. Shorts ads appear after every eight videos as native swipe-through pager cards with a visible “Swipe up to continue” hint; they do not require a click, countdown, rewarded action, or interstitial dismissal. Debug variants force Google sample ads; release variants force the production Native Advanced unit. The release guard rejects sample IDs and requires explicit `ADMOB_TEST_MODE=false` in `.env`, alongside the existing Supabase, Firebase and signing prerequisites. No AdMob account changes, release builds, or deployments are performed by this document.
