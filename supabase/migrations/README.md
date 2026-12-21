@@ -159,7 +159,7 @@ The following production functions were deployed from the matching source files 
 - `review-video-post` is ACTIVE at version 24. Moderator approval saves the media approval before making the post visible and updates both `image_url` and `media_urls` for quarantine-backed media.
 - `media-moderation-callback` is ACTIVE at version 25. The currently deployed callback hides a post on an explicit detected violation, but a provider failure only quarantines the media asset and does not reliably hide the already-published post.
 - Production logs show Sightengine's current account returns HTTP 400 because Video Analysis is not included in its free plan. Therefore, do not treat production frame-level video screening as reliable.
-- Current Stage B branch behavior follows the product instruction to publish videos publicly immediately: `submit-video-post` creates the media asset as approved, creates the post with `moderation_hidden = false`, and returns a published response. It does not wait for Gemini or Sightengine screening. If the media record cannot be linked to the post, the handler now attempts to hide the post and returns an error. This branch behavior has **not** been deployed to production.
+- Current Stage B source behavior follows the product instruction to publish videos publicly immediately: `submit-video-post` checks the caption, creates the post with `moderation_hidden = false`, and returns a published response while Sightengine video screening runs asynchronously in the backend. A pending moderation record or a temporary asset-linking/bookkeeping failure must not hide or delay the published post; the handler retries that work in the background. The callback hides/removes a video only for an explicit detected violation. If the screening provider fails or stops without an explicit violation, the asset is marked quarantined for human review and the already-published video remains visible. This source behavior has **not** been deployed to production.
 - Android AdMob source integration uses GMA Next-Gen SDK 1.7.0 and UMP 4.0.0. Test app/ad IDs are defaults; release builds require real AdMob IDs and `ADMOB_TEST_MODE=false`. Ads are gated to authenticated users whose stored date of birth confirms age 18 or older, after UMP permits requests. Guests and users aged 16–17 do not receive ads.
 - Android lint and unit tests run in the Android CI workflow. An Android emulator app-launch smoke test is also configured; wait for its final result before treating device smoke testing as complete. No release APK is built.
 
@@ -177,10 +177,10 @@ The following production functions were deployed from the matching source files 
 
 ## Video moderation code status (Stage B branch work)
 
-- The `auto-moderate-video` Edge Function contains a Gemini-based review implementation, but the current `submit-video-post` handler does not invoke it. It therefore does not gate or delay immediate publication.
-- The moderation function's hold/approve/quarantine logic is dormant unless an authorized caller or future workflow invokes it. Do not describe it as active automatic moderation or require `GEMINI_API_KEY` for the current immediate-publication upload path.
-- The production deployment snapshot above is historical and describes the previously deployed version. The immediate-publication change on this branch has not been deployed.
-- If automatic moderation is reintroduced later, it must be designed so it does not silently override the current immediate-publication requirement without explicit product approval.
+- The `auto-moderate-video` Edge Function contains a Gemini-based review implementation and remains separate from the current upload flow; `submit-video-post` does not invoke that Gemini function.
+- The current upload flow starts Sightengine video screening asynchronously after publishing. Screening never delays initial publication. An explicit detected violation hides/removes the video; a provider failure is marked quarantined for human review while the already-published video remains visible.
+- Do not require `GEMINI_API_KEY` for the current immediate-publication upload path. Any future moderation change must preserve immediate publication unless the product owner explicitly approves a change.
+- The production deployment snapshot above is historical. The updated source behavior on this branch has not been deployed.
 
 ## Creator monetization foundation (Stage B branch only)
 
