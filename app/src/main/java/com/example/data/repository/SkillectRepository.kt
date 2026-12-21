@@ -12,6 +12,7 @@ import com.example.core.network.CreatorPayoutRequestDto
 import com.example.core.network.AdminCreatorPayoutRequestDto
 import com.example.core.network.CreatorPayoutAutomationStatusDto
 import com.example.core.network.CreatorPayoutBatchDto
+import com.example.core.network.CreatorPayoutBatchItemDto
 import com.example.core.network.CreateCreatorPayoutRequestDto
 import com.example.core.network.CommunityDto
 import com.example.core.network.CommunityMemberDto
@@ -1134,6 +1135,22 @@ class SkillectRepository(
         }
         if (!response.isSuccessful) {
             return@guardConfigured Result.failure(IllegalStateException("Payout batches are unavailable or you are not authorized."))
+        }
+        Result.success(response.body().orEmpty())
+    }
+
+    suspend fun fetchCreatorPayoutBatchItems(batchId: String): Result<List<CreatorPayoutBatchItemDto>> = guardConfigured {
+        val adminId = requireUserId("review payout batch recipients")
+            ?: return@guardConfigured Result.failure(AuthenticationRequiredException("review payout batch recipients"))
+        if (batchId.isBlank()) {
+            return@guardConfigured Result.failure(IllegalArgumentException("A payout batch is required."))
+        }
+        val response = postgrestApi.getCreatorPayoutBatchItems(mapOf("p_batch_id" to batchId))
+        if (sessionStore.currentSession().userId != adminId) {
+            return@guardConfigured Result.failure(AuthenticationRequiredException("review payout batch recipients"))
+        }
+        if (!response.isSuccessful) {
+            return@guardConfigured Result.failure(IllegalStateException("Payout batch recipients are unavailable or you are not authorized."))
         }
         Result.success(response.body().orEmpty())
     }
