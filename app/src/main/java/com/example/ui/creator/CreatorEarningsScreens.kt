@@ -110,70 +110,14 @@ fun CreatorMonetizationAdminScreen(
     onAdvancePayout: (requestId: String, nextStatus: String, paymentReference: String?) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    var confirmingPaidRequestId by remember { mutableStateOf<String?>(null) }
-    var paymentReference by remember { mutableStateOf("") }
-
-    LazyColumn(
-        modifier = modifier.fillMaxSize(),
-        contentPadding = androidx.compose.foundation.layout.PaddingValues(20.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        item {
-            Text("Creator monetization", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
-            Text("Review creator eligibility and manual payout status. Never mark a transfer paid before confirming it in the banking app.", style = MaterialTheme.typography.bodyMedium)
-        }
-        item { Text("Payout requests", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold) }
-        if (payouts.isEmpty()) item { Text("No payout requests waiting for review.") }
-        items(payouts, key = { it.id }) { payout ->
-            Card {
-                Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text(payout.creatorLabel, fontWeight = FontWeight.SemiBold)
-                    Text("${payout.amountLabel} · ${payout.methodLabel}")
-                    Text("Status: ${payout.statusLabel}", style = MaterialTheme.typography.bodySmall)
-                    if (!payout.isTerminal) {
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            OutlinedButton(onClick = { onAdvancePayout(payout.id, "approved", null) }) { Text("Approve") }
-                            OutlinedButton(onClick = { onAdvancePayout(payout.id, "processing", null) }) { Text("Processing") }
-                            Button(onClick = {
-                                confirmingPaidRequestId = payout.id
-                                paymentReference = ""
-                            }) { Text("Confirm paid") }
-                        }
-                        Text("Confirm paid must be called only after a successful external transfer and provider reference or UTR are recorded.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
-                    }
-                }
+    Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Text("Creator payout management", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+        Card {
+            Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Coming Soon", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                Text("The updated creator payment and payout system is planned for Skillect 2.3.0. Payout actions are unavailable in 2.2.9.")
             }
         }
-    }
-
-    confirmingPaidRequestId?.let { requestId ->
-        AlertDialog(
-            onDismissRequest = { confirmingPaidRequestId = null },
-            title = { Text("Confirm successful transfer") },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Only continue after the external transfer has succeeded. This records the payment; it does not send money.")
-                    OutlinedTextField(
-                        value = paymentReference,
-                        onValueChange = { paymentReference = it.take(200) },
-                        label = { Text("Transfer reference / UTR") },
-                        singleLine = true,
-                    )
-                }
-            },
-            confirmButton = {
-                Button(
-                    enabled = paymentReference.isNotBlank(),
-                    onClick = {
-                        onAdvancePayout(requestId, "paid", paymentReference.trim())
-                        confirmingPaidRequestId = null
-                    },
-                ) { Text("Record successful payout") }
-            },
-            dismissButton = {
-                TextButton(onClick = { confirmingPaidRequestId = null }) { Text("Cancel") }
-            },
-        )
     }
 }
 
@@ -218,82 +162,13 @@ fun CreatorPayoutAdminSection(
     onAdvancePayout: (requestId: String, nextStatus: String, paymentReference: String?) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    var confirmingPaidRequestId by remember { mutableStateOf<String?>(null) }
-    var paymentReference by remember { mutableStateOf("") }
-
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text("Creator payout queue", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-            TextButton(onClick = onRefresh) { Text("Refresh") }
-        }
-        Text("Admin-only manual review. Approving or processing a request does not transfer money.")
-        if (isLoading) {
-            androidx.compose.material3.CircularProgressIndicator()
-        } else if (error != null) {
-            Text(error, color = MaterialTheme.colorScheme.error)
-        } else if (payouts.isEmpty()) {
-            Text("No creator payout requests.")
-        } else {
-            payouts.forEach { payout ->
-                Card {
-                    Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text("Creator ${payout.creatorLabel}", fontWeight = FontWeight.SemiBold)
-                        Text("${payout.amountLabel} · ${payout.methodLabel}")
-                        Text("Status: ${payout.statusLabel}", style = MaterialTheme.typography.bodySmall)
-                        when (payout.statusLabel) {
-                            "requested" -> Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                OutlinedButton(onClick = { onAdvancePayout(payout.id, "approved", null) }) { Text("Approve") }
-                                OutlinedButton(onClick = { onAdvancePayout(payout.id, "failed", null) }) { Text("Fail") }
-                                OutlinedButton(onClick = { onAdvancePayout(payout.id, "cancelled", null) }) { Text("Cancel") }
-                            }
-                            "approved" -> Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                OutlinedButton(onClick = { onAdvancePayout(payout.id, "processing", null) }) { Text("Processing") }
-                                OutlinedButton(onClick = { onAdvancePayout(payout.id, "failed", null) }) { Text("Fail") }
-                                OutlinedButton(onClick = { onAdvancePayout(payout.id, "cancelled", null) }) { Text("Cancel") }
-                            }
-                            "processing" -> Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                Button(onClick = {
-                                    confirmingPaidRequestId = payout.id
-                                    paymentReference = ""
-                                }) { Text("Confirm paid") }
-                                OutlinedButton(onClick = { onAdvancePayout(payout.id, "failed", null) }) { Text("Fail") }
-                            }
-                        }
-                        if (!payout.isTerminal) {
-                            Text("Confirm payment only after a successful external transfer and a valid transfer reference.",
-                                color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
-                        }
-                    }
-                }
+        Text("Creator payout management", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+        Card {
+            Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Coming Soon", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                Text("The updated creator payment and payout system is planned for Skillect 2.3.0. Payout approvals and status changes are unavailable in 2.2.9.")
             }
         }
-    }
-
-    confirmingPaidRequestId?.let { requestId ->
-        AlertDialog(
-            onDismissRequest = { confirmingPaidRequestId = null },
-            title = { Text("Confirm successful manual transfer") },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("This records a transfer that has already succeeded outside Skillect. It does not send money.")
-                    OutlinedTextField(
-                        value = paymentReference,
-                        onValueChange = { paymentReference = it.take(200) },
-                        label = { Text("Transfer reference / UTR") },
-                        singleLine = true,
-                    )
-                }
-            },
-            confirmButton = {
-                Button(
-                    enabled = paymentReference.isNotBlank(),
-                    onClick = {
-                        onAdvancePayout(requestId, "paid", paymentReference.trim())
-                        confirmingPaidRequestId = null
-                    },
-                ) { Text("Record payout") }
-            },
-            dismissButton = { TextButton(onClick = { confirmingPaidRequestId = null }) { Text("Cancel") } },
-        )
     }
 }
