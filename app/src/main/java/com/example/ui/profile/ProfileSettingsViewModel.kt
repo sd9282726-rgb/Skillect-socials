@@ -1028,6 +1028,9 @@ class ProfileSettingsViewModel(
                 adminCreatorPayoutError = null,
                 creatorPayoutAutomationStatus = null,
                 adminCreatorPayoutBatches = emptyList(),
+                selectedCreatorPayoutBatchId = null,
+                selectedCreatorPayoutBatchItems = emptyList(),
+                isLoadingCreatorPayoutBatchItems = false,
                 isLoadingCreatorPayoutAutomation = true,
                 creatorPayoutAutomationError = null,
             )
@@ -1093,7 +1096,15 @@ class ProfileSettingsViewModel(
             return
         }
         viewModelScope.launch {
-            _uiState.update { it.copy(isLoadingCreatorPayoutAutomation = true, creatorPayoutAutomationError = null) }
+            _uiState.update {
+                it.copy(
+                    isLoadingCreatorPayoutAutomation = true,
+                    creatorPayoutAutomationError = null,
+                    selectedCreatorPayoutBatchId = null,
+                    selectedCreatorPayoutBatchItems = emptyList(),
+                    isLoadingCreatorPayoutBatchItems = false,
+                )
+            }
             val status = repository.fetchCreatorPayoutAutomationStatus()
             val batches: Result<List<CreatorPayoutBatchDto>> = if (status.isSuccess) {
                 repository.fetchCreatorPayoutBatches()
