@@ -18,6 +18,32 @@ function constantTimeEqual(left: string, right: string): boolean {
   return difference === 0;
 }
 
+async function callInternalFunction(
+  base: string,
+  key: string,
+  secret: string,
+  functionName: string,
+): Promise<{ http_status: number; body: Record<string, unknown> }> {
+  const response = await fetch(base + "/functions/v1/" + functionName, {
+    method: "POST",
+    headers: {
+      apikey: key,
+      "x-decentro-executor-secret": secret,
+      "Content-Type": "application/json",
+    },
+    body: "{}",
+    signal: AbortSignal.timeout(95_000),
+  });
+  let body: Record<string, unknown> = {};
+  try {
+    const value = await response.json();
+    if (value && typeof value === "object") body = value as Record<string, unknown>;
+  } catch {
+    body = {};
+  }
+  return { http_status: response.status, body };
+}
+
 async function callRpc<T>(base: string, key: string, name: string): Promise<T> {
   const response = await fetch(base + "/rest/v1/rpc/" + name, {
     method: "POST",
@@ -49,9 +75,9 @@ Deno.serve(async (request: Request) => {
   if (!base || !adminKey) return json(503, { error: "Payout automation is not configured" });
 
   try {
-    // Both RPCs are transactional and service-role-only for this worker path.
-    // Preparation only allocates ledger credits; approval only records policy approval.
-    // Neither RPC contacts Decentro/Payoneer or marks a creator paid.
+    // Preparation and approval are database-only. Provider execution is a separate,
+    // explicitly disabled-by-default server function. A single scheduled invocation
+    // reconciles older items and then submits one newly approved small batch.
     const prepared = await callRpc<Array<Record<string, unknown>>>(
       base,
       adminKey,
@@ -62,10 +88,40 @@ Deno.serve(async (request: Request) => {
       adminKey,
       "auto_approve_creator_payout_batches",
     );
+
+    let providerExecution: Record<string, unknown> = { enabled: false, reason: "DECENTRO_PAYOUTS_ENABLED is not true" };
+    let providerReconciliation: Record<string, unknown> = { enabled: false, reason: "DECENTRO_PAYOUTS_ENABLED is not true" };
+    const executorSecret = Deno.env.get("DECENTRO_PAYOUT_EXECUTOR_SECRET");
+    const environment = Deno.env.get("DECENTRO_ENVIRONMENT");
+    const productionAllowed = environment !== "production" ||
+      Deno.env.get("DECENTRO_PRODUCTION_PAYOUTS_ENABLED") === "true";
+
+    if (Deno.env.get("DECENTRO_PAYOUTS_ENABLED") === "true" && executorSecret && productionAllowed) {
+      const [reconciliation, execution] = await Promise.all([
+        callInternalFunction(base, adminKey, executorSecret, "decentro-payout-reconciler"),
+        callInternalFunction(base, adminKey, executorSecret, "decentro-payout-executor"),
+      ]);
+      providerReconciliation = {
+        enabled: true,
+        http_status: reconciliation.http_status,
+        checked: reconciliation.body.checked ?? 0,
+        statuses: reconciliation.body.statuses ?? {},
+      };
+      providerExecution = {
+        enabled: true,
+        http_status: execution.http_status,
+        claimed: execution.body.claimed ?? false,
+        processed_items: execution.body.processed_items ?? 0,
+        outcomes: execution.body.outcomes ?? [],
+        reason: execution.body.reason ?? execution.body.error ?? null,
+      };
+    }
+
     return json(200, {
       prepared_batch_count: Array.isArray(prepared) ? prepared.length : 0,
       approval_decisions: Array.isArray(decisions) ? decisions : [],
-      provider_transfers_submitted: false,
+      provider_reconciliation: providerReconciliation,
+      provider_execution: providerExecution,
     });
   } catch {
     return json(503, { error: "Payout automation could not complete this run" });
