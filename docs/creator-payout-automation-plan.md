@@ -90,3 +90,10 @@ Do not represent the current implementation as automated. This plan is a design 
 6. Enable production only after explicit owner approval, bank approval, migration review, and live operational sign-off.
 
 No production migration, deployment, bank call, or transfer is authorized by this document.
+
+## Owner decision — no bank integration
+
+The product owner has rejected adding a bank connection to Skillect. Do not build, request, configure, or store bank-account access, bank credentials, bank API keys, certificates, account numbers, or IFSC details. Do not ask the owner to identify a bank. This decision overrides any earlier design text in this document that proposed a direct-bank integration.
+
+UPI may remain the only named payout destination/method in product requirements, but a UPI ID alone cannot initiate an outbound payment. Therefore creator UPI payouts must remain disabled. Do not substitute manual transfers, UPI intent/deep links, Razorpay, any payout aggregator, or Payoneer. Revisit only if the owner explicitly changes this decision and approves a safe execution design.
+
