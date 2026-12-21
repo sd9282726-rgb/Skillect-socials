@@ -233,8 +233,6 @@ with check (
     where target.id = following_id
       and target.is_private is false
       and target.onboarded is true
-      and target.date_of_birth is not null
-      and public.is_16_plus(target.date_of_birth)
   )
 );
 
