@@ -192,6 +192,8 @@ fun SkillectApp(
     LaunchedEffect(currentUserId, authState.isAuthenticated) {
         if (previousUserId == null) {
             previousUserId = currentUserId
+            // Load the guest or signed-in feed once after initial identity resolution.
+            feedVm.refreshAll()
             if (currentUserId.isNotBlank()) {
                 feedVm.refreshAll()
                 exploreVm.refreshExplore()
