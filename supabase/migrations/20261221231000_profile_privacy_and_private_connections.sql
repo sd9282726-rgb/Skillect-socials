@@ -162,7 +162,7 @@ returns table (
 language sql
 stable
 set search_path = ''
-as $
+as $$
   select p.id, p.display_name, p.username, p.avatar_url, p.cover_url,
          p.bio, p.location, p.website, p.skills, p.interests, p.country,
          p.onboarded, p.is_private, p.created_at, p.updated_at,
@@ -197,7 +197,7 @@ as $
     ) desc,
     p.created_at desc
   limit greatest(1, least(coalesce(p_limit, 8), 20));
-$;
+$$;
 revoke all on function public.get_skill_based_profile_suggestions(text[], text[], integer) from public, anon;
 grant execute on function public.get_skill_based_profile_suggestions(text[], text[], integer) to authenticated;
 
