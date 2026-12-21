@@ -49,7 +49,7 @@ jobs:
           SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
         run: |
           if [ -n "$SUPABASE_URL" ] && [ -n "$SUPABASE_ANON_KEY" ]; then
-            printf '%s\n' "SUPABASE_URL=$SUPABASE_URL" "SUPABASE_ANON_KEY=$SUPABASE_ANON_KEY" > .env
+            printf '%s\n' "SUPABASE_URL=$SUPABASE_URL" "SUPABASE_ANON_KEY=$SUPABASE_ANON_KEY" "ADMOB_APP_ID=ca-app-pub-9242121456218968~2628220532" "ADMOB_NATIVE_AD_UNIT_ID=ca-app-pub-9242121456218968/2945107277" "ADMOB_TEST_MODE=false" > .env
             echo "Using repository-provided Supabase client configuration."
           else
             cp .env.example .env
