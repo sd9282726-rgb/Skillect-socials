@@ -77,7 +77,7 @@ Deno.serve(async (request: Request) => {
   try {
     // Preparation and approval are database-only. Provider execution is a separate,
     // explicitly disabled-by-default server function. A single scheduled invocation
-    // reconciles older items and then submits one newly approved small batch.
+    // reconciles older items and submits one newly approved small batch in parallel.
     const prepared = await callRpc<Array<Record<string, unknown>>>(
       base,
       adminKey,
