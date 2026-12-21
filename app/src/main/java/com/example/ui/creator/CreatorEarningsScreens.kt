@@ -242,12 +242,14 @@ fun CreatorWalletPanel(
     isLoading: Boolean,
     error: String?,
     onRefresh: () -> Unit,
-    onRequestPayout: (amountMinor: Long, method: String, currency: String, upiVpa: String) -> Unit,
+    onRequestPayout: (amountMinor: Long, method: String, currency: String, upiVpa: String, onResult: (String?) -> Unit) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     var showDialog by remember { mutableStateOf(false) }
     var amount by remember { mutableStateOf("") }
     var upiVpa by remember { mutableStateOf("") }
+    var isSubmitting by remember { mutableStateOf(false) }
+    var payoutError by remember { mutableStateOf<String?>(null) }
     val method = "india_manual_upi"
     val currency = "INR"
 
@@ -291,7 +293,7 @@ fun CreatorWalletPanel(
             }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                 Text("Reward and payout history", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                if (wallet.monetizationStatus.eligible) Button(onClick = { showDialog = true }) { Text("Request payout") }
+                if (wallet.monetizationStatus.eligible) Button(onClick = { payoutError = null; showDialog = true }) { Text("Request payout") }
             }
             wallet.earnings.take(10).forEach { entry ->
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
@@ -317,7 +319,7 @@ fun CreatorWalletPanel(
     }
     if (showDialog) {
         AlertDialog(
-            onDismissRequest = { showDialog = false },
+            onDismissRequest = { if (!isSubmitting) showDialog = false },
             title = { Text("Request a payout") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -327,16 +329,28 @@ fun CreatorWalletPanel(
                     OutlinedTextField(value = upiVpa, onValueChange = { upiVpa = it.trim().take(200) }, label = { Text("UPI ID") }, supportingText = { Text("Example: name@bank. Never share your UPI PIN or OTP.") }, singleLine = true)
                     Text("Payout method: India UPI (INR)", fontWeight = FontWeight.Medium)
                     Text("Never share your UPI PIN, OTP or account password.")
+                    payoutError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
                 }
             },
             confirmButton = {
-                Button(enabled = (amount.toLongOrNull() ?: 0L) > 0L && wallet?.monetizationStatus?.eligible == true && Regex("^[A-Za-z0-9][A-Za-z0-9._-]{1,127}@[A-Za-z0-9][A-Za-z0-9.-]{1,63}$").matches(upiVpa.trim()),
+                Button(enabled = !isSubmitting && (amount.toLongOrNull() ?: 0L) > 0L && wallet?.monetizationStatus?.eligible == true && Regex("^[A-Za-z0-9][A-Za-z0-9._-]{1,127}@[A-Za-z0-9][A-Za-z0-9.-]{1,63}$").matches(upiVpa.trim()),
                     onClick = {
-                        amount.toLongOrNull()?.takeIf { it > 0L }?.let { onRequestPayout(it, method, currency, upiVpa.trim()) }
-                        showDialog = false
-                    }) { Text("Submit request") }
+                        val amountMinor = amount.toLongOrNull()?.takeIf { it > 0L } ?: return@Button
+                        isSubmitting = true
+                        payoutError = null
+                        onRequestPayout(amountMinor, method, currency, upiVpa.trim()) { error ->
+                            isSubmitting = false
+                            if (error == null) {
+                                showDialog = false
+                                amount = ""
+                                upiVpa = ""
+                            } else {
+                                payoutError = error
+                            }
+                        }
+                    }) { Text(if (isSubmitting) "Submitting..." else "Submit request") }
             },
-            dismissButton = { TextButton(onClick = { showDialog = false }) { Text("Cancel") } },
+            dismissButton = { TextButton(enabled = !isSubmitting, onClick = { showDialog = false }) { Text("Cancel") } },
         )
     }
 }
