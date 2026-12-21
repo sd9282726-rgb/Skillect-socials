@@ -192,7 +192,7 @@ Deno.serve(async (request: Request) => {
       tags,
       ...(category ? { category } : {}),
       ...(communityId ? { community_id: communityId } : {}),
-      moderation_hidden: false,
+      moderation_hidden: true,
     }),
   });
   const postRows = postResponse.ok ? await postResponse.json() : [];
@@ -229,9 +229,9 @@ Deno.serve(async (request: Request) => {
     userId, communityId, privateCommunity,
   ));
   return json(201, {
-    status: "published_pending_background_check",
+    status: "pending_moderation",
     post_id: postId,
-    message: "Your image is published. Background safety checks will continue.",
+    message: "Your image is being checked and will appear after it passes safety review.",
   });
   } catch (error) {
     console.error("moderate-media request failed", {
@@ -353,12 +353,17 @@ async function moderateImage(
     });
     await fetch(base + "/rest/v1/media_assets?id=eq." + assetId, {
       method: "PATCH",
-      headers: { ...admin, "Content-Type": "application/json" },
+      headers: { ...admin, "Content-Type": "application/json", Prefer: "return=minimal" },
       body: JSON.stringify({
-        status: "pending",
+        status: "quarantined",
         reviewed_at: null,
         decision_reason: "Background screening unavailable; moderator review required",
       }),
+    });
+    await fetch(base + "/rest/v1/posts?id=eq." + postId, {
+      method: "PATCH",
+      headers: { ...admin, "Content-Type": "application/json", Prefer: "return=minimal" },
+      body: JSON.stringify({ moderation_hidden: true }),
     });
   }
 }
