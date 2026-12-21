@@ -1,3 +1,5 @@
+import { getSupabaseAdminKey } from "../_shared/supabase-admin-key.ts";
+
 const cors = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Headers": "authorization, apikey, content-type, x-client-info",
@@ -22,14 +24,15 @@ async function rest(
   body?: unknown,
   prefer?: string,
 ) {
+  const headers: Record<string, string> = {
+    apikey: serviceKey,
+    "Content-Type": "application/json",
+    ...(prefer ? { Prefer: prefer } : {}),
+  };
+  if (!serviceKey.startsWith("sb_secret_")) headers.Authorization = "Bearer " + serviceKey;
   const response = await fetch(base + "/rest/v1/" + path, {
     method,
-    headers: {
-      apikey: serviceKey,
-      Authorization: "Bearer " + serviceKey,
-      "Content-Type": "application/json",
-      ...(prefer ? { Prefer: prefer } : {}),
-    },
+    headers,
     body: body === undefined ? undefined : JSON.stringify(body),
   });
   const raw = await response.text();
@@ -69,7 +72,7 @@ Deno.serve(async (request: Request) => {
 
   const base = Deno.env.get("SUPABASE_URL");
   const anonKey = Deno.env.get("SUPABASE_ANON_KEY");
-  const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
+  const serviceKey = getSupabaseAdminKey();
   const programId = Deno.env.get("PAYONEER_PROGRAM_ID");
   const apiToken = Deno.env.get("PAYONEER_API_TOKEN");
   const apiBase = Deno.env.get("PAYONEER_API_BASE_URL");
