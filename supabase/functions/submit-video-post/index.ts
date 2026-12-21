@@ -178,7 +178,7 @@ Deno.serve(async (request: Request) => {
       tags,
       ...(category ? { category } : {}),
       ...(communityId ? { community_id: communityId } : {}),
-      // Hold briefly while the async screening starts; technical failures publish by policy.
+      // Publish immediately; the backend safety review runs asynchronously.
       moderation_hidden: false,
     }),
   });
@@ -294,11 +294,11 @@ async function startVideoScreening(
 
 async function publishAfterTechnicalFailure(base: string, service: string, postId: string, assetId: string, reason: string) {
   // Explicit policy: infrastructure/provider errors are not content violations.
-  // Mark the asset approved so the playback resolver can serve it, then publish.
+  // Keep the asset pending; the playback resolver permits published media during review.
   const assetResult = await fetch(base + "/rest/v1/media_assets?id=eq." + assetId, {
     method: "PATCH",
     headers: { ...adminHeaders(service), "Content-Type": "application/json", Prefer: "return=minimal" },
-    body: JSON.stringify({ status: "approved", reviewed_at: null, callback_token: null, decision_reason: reason }),
+    body: JSON.stringify({ status: "pending", reviewed_at: null, callback_token: null, decision_reason: reason }),
   });
   if (!assetResult.ok) {
     console.error("video_technical_failure_asset_update_failed; post remains published", { asset_update_ok: false });
