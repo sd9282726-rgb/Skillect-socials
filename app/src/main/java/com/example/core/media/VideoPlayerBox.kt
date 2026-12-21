@@ -60,15 +60,21 @@ fun VideoPlayerBox(
             .build().apply {
                 setMediaItem(MediaItem.fromUri(Uri.parse(videoUrl)))
                 repeatMode = Player.REPEAT_MODE_ONE
-                prepare()
             }
     }
 
     DisposableEffect(exoPlayer, isActive, isMuted) {
         exoPlayer.volume = if (isMuted) 0f else 1f
-        exoPlayer.playWhenReady = isActive
+        if (isActive) {
+            if (exoPlayer.playbackState == Player.STATE_IDLE) exoPlayer.prepare()
+            exoPlayer.playWhenReady = true
+        } else {
+            exoPlayer.playWhenReady = false
+            exoPlayer.pause()
+        }
         isPlaying = isActive
         onDispose {
+            exoPlayer.playWhenReady = false
             exoPlayer.pause()
         }
     }
