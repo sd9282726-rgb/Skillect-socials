@@ -35,7 +35,7 @@ Repository work now includes:
 - Private server-only payee mappings with a stable Skillect-generated payee ID.
 - Private payout obligation, batch, batch-item, provider-event, and automatic-approval audit/config tables with route/country/currency checks and unique client references.
 - A service-role-only automatic approval RPC with explicit safety caps and a fail-closed default. An active admin must configure positive per-item, per-batch, and batch-item-count limits and enable the policy before routine batches can auto-approve.
-- A scheduled-worker Edge Function that calls batch preparation and automatic approval; it requires a private `PAYOUT_AUTOMATION_CRON_SECRET` and server-side Supabase credentials. The worker does not submit payments.
+- A scheduled-worker Edge Function that calls batch preparation and automatic approval, then invokes Decentro reconciliation and execution only when the separate provider enable flags and server-side credentials are configured. It requires a private `PAYOUT_AUTOMATION_CRON_SECRET` plus `DECENTRO_PAYOUT_EXECUTOR_SECRET` for provider functions.
 - A service-only worker path for batch preparation, while the authenticated admin path remains available.
 - A server-side `payoneer-onboarding` Edge Function that authenticates the creator, requires verified adult eligibility and verified non-India country, creates a Payoneer registration link, and refuses country-mapping changes or disabled/active mappings.
 
@@ -73,7 +73,7 @@ The migrations, Decentro executor/reconciler Edge Functions, payout automation w
 4. Schedule a recurring HTTP POST to `/functions/v1/payout-automation-worker`, sending the publishable key in `apikey` and the Vault secret in `x-payout-cron-secret`.
 5. Monitor `cron.job_run_details`, Edge Function logs, and `private.creator_payout_auto_approval_events`.
 
-The payout automation worker prepares batches and records automatic approval decisions only. Separate scheduled invocations are required for decentro-payout-executor and decentro-payout-reconciler, both using DECENTRO_PAYOUT_EXECUTOR_SECRET and the explicit enable flags. The executor submits only previously approved India UPI batches; the reconciler polls by the original client reference or Decentro transaction ID. Neither endpoint has been deployed or scheduled.
+The payout automation worker prepares batches and records automatic approval decisions, then invokes the Decentro reconciler and executor in parallel only when DECENTRO_PAYOUTS_ENABLED=true, the executor secret is present, and the production flag (if applicable) is enabled. The executor submits only previously approved India UPI batches; the reconciler polls by the original client reference or Decentro transaction ID. One scheduled worker invocation now drives the source pipeline. Nothing has been deployed or scheduled.
 
 ## Official references
 
@@ -87,7 +87,7 @@ The payout automation worker prepares batches and records automatic approval dec
 - supabase/functions/decentro-payout-reconciler/index.ts checks status through the documented V3 get-status endpoint. It polls by decentro_txn_id when available, otherwise by the original alphanumeric reference_id. Polls are rate-limited to one attempt per item every two minutes.
 - claim_next_decentro_payout_batch() atomically claims one approved India INR batch, locks its items, and revalidates creator eligibility, UPI destination, verified India country, active account, enabled Decentro corridor, batch totals, and amount limits before returning instructions to the service-only function.
 - record_decentro_payout_result(...) records provider status. Only transaction status SUCCESS writes the immutable payout debit and marks the obligation paid. PENDING and UNKNOWN remain unsettled; FAILURE is held for reconciliation and is never automatically retried.
-- The executor is limited to 100 items per run and INR 1–100,000 per UPI instruction. It uses stable alphanumeric references and never creates a new reference after an ambiguous request.
+- Preparation limits each route/currency batch to 10 items, and the executor is limited to 10 items per run and INR 1–100,000 per UPI instruction. It uses stable alphanumeric references and never creates a new reference after an ambiguous request.
 - Required Edge Function Secrets: DECENTRO_CLIENT_ID, DECENTRO_CLIENT_SECRET, DECENTRO_CONSUMER_URN, DECENTRO_PAYOUT_EXECUTOR_SECRET, DECENTRO_ENVIRONMENT (staging or production), DECENTRO_PAYOUTS_ENABLED (true only when intentionally activated). Production also requires DECENTRO_PRODUCTION_PAYOUTS_ENABLED=true. No secret values belong in GitHub, Android, or chat.
 - The public Decentro API reference documents transaction-status callbacks but the exact account-specific callback authentication/signature contract has not been confirmed. Callback ingestion is intentionally not implemented; scheduled status polling is the current reconciliation path.
 - Decentro's V3 reference distinguishes api_status from transaction_status; only the latter controls settlement. See https://docs.decentro.tech/reference/payments_api-initiate-payout-v3, https://docs.decentro.tech/reference/payments_api-get-transaction-status-v3, and https://docs.decentro.tech/reference/payments_api-payouts-v3.
