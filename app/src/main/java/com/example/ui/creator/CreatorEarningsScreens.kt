@@ -164,11 +164,27 @@ fun CreatorWalletScreen(
 @Composable
 fun CreatorMonetizationAdminScreen(
     payouts: List<CreatorPayoutRow>,
-    onAdvancePayout: (requestId: String, nextStatus: String, paymentReference: String?) -> Unit,
+    onAdvancePayout: (requestId: String, nextStatus: String, paymentReference: String?, onResult: (String?) -> Unit) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     var confirmingPaidRequestId by remember { mutableStateOf<String?>(null) }
     var paymentReference by remember { mutableStateOf("") }
+    var transitioningRequestId by remember { mutableStateOf<String?>(null) }
+    var transitionError by remember { mutableStateOf<String?>(null) }
+
+    fun submitTransition(requestId: String, nextStatus: String, reference: String? = null, closePaidDialog: Boolean = false) {
+        if (transitioningRequestId != null) return
+        transitioningRequestId = requestId
+        transitionError = null
+        onAdvancePayout(requestId, nextStatus, reference) { error ->
+            transitioningRequestId = null
+            if (error == null) {
+                if (closePaidDialog) confirmingPaidRequestId = null
+            } else {
+                transitionError = error
+            }
+        }
+    }
 
     LazyColumn(
         modifier = modifier.fillMaxSize(),
@@ -190,8 +206,8 @@ fun CreatorMonetizationAdminScreen(
                     Text("Status: ${payout.statusLabel}", style = MaterialTheme.typography.bodySmall)
                     if (!payout.isTerminal) {
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            OutlinedButton(onClick = { onAdvancePayout(payout.id, "approved", null) }) { Text("Approve") }
-                            OutlinedButton(onClick = { onAdvancePayout(payout.id, "processing", null) }) { Text("Processing") }
+                            OutlinedButton(enabled = transitioningRequestId == null, onClick = { submitTransition(payout.id, "approved") }) { Text("Approve") }
+                            OutlinedButton(enabled = transitioningRequestId == null, onClick = { submitTransition(payout.id, "processing") }) { Text("Processing") }
                             Button(onClick = {
                                 confirmingPaidRequestId = payout.id
                                 paymentReference = ""
@@ -206,7 +222,7 @@ fun CreatorMonetizationAdminScreen(
 
     confirmingPaidRequestId?.let { requestId ->
         AlertDialog(
-            onDismissRequest = { confirmingPaidRequestId = null },
+            onDismissRequest = { if (transitioningRequestId == null) confirmingPaidRequestId = null },
             title = { Text("Confirm successful transfer") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -256,7 +272,7 @@ fun CreatorWalletPanel(
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             Text("Creator wallet", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-            TextButton(onClick = onRefresh) { Text("Refresh") }
+            TextButton(onClick = onRefresh, enabled = transitioningRequestId == null) { Text("Refresh") }
         }
         if (isLoading) {
             androidx.compose.material3.CircularProgressIndicator()
@@ -374,6 +390,8 @@ fun CreatorPayoutAdminSection(
             TextButton(onClick = onRefresh) { Text("Refresh") }
         }
         Text("Admin-only manual review. Approving or processing a request does not transfer money.")
+        transitionError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+        transitioningRequestId?.let { Text("Updating payout request…", style = MaterialTheme.typography.bodySmall) }
         if (isLoading) {
             androidx.compose.material3.CircularProgressIndicator()
         } else if (error != null) {
@@ -391,8 +409,8 @@ fun CreatorPayoutAdminSection(
                         when (payout.statusLabel) {
                             "requested" -> Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 OutlinedButton(onClick = { onAdvancePayout(payout.id, "approved", null) }) { Text("Approve") }
-                                OutlinedButton(onClick = { onAdvancePayout(payout.id, "failed", null) }) { Text("Fail") }
-                                OutlinedButton(onClick = { onAdvancePayout(payout.id, "cancelled", null) }) { Text("Cancel") }
+                                OutlinedButton(enabled = transitioningRequestId == null, onClick = { submitTransition(payout.id, "failed") }) { Text("Fail") }
+                                OutlinedButton(enabled = transitioningRequestId == null, onClick = { submitTransition(payout.id, "cancelled") }) { Text("Cancel") }
                             }
                             "approved" -> Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 OutlinedButton(onClick = { onAdvancePayout(payout.id, "processing", null) }) { Text("Processing") }
@@ -403,7 +421,7 @@ fun CreatorPayoutAdminSection(
                                 Button(onClick = {
                                     confirmingPaidRequestId = payout.id
                                     paymentReference = ""
-                                }) { Text("Confirm paid") }
+                                }, enabled = transitioningRequestId == null) { Text("Confirm paid") }
                                 OutlinedButton(onClick = { onAdvancePayout(payout.id, "failed", null) }) { Text("Fail") }
                             }
                         }
@@ -434,14 +452,11 @@ fun CreatorPayoutAdminSection(
             },
             confirmButton = {
                 Button(
-                    enabled = paymentReference.isNotBlank(),
-                    onClick = {
-                        onAdvancePayout(requestId, "paid", paymentReference.trim())
-                        confirmingPaidRequestId = null
-                    },
-                ) { Text("Record payout") }
+                    enabled = transitioningRequestId == null && paymentReference.isNotBlank(),
+                    onClick = { submitTransition(requestId, "paid", paymentReference.trim(), closePaidDialog = true) },
+                ) { Text(if (transitioningRequestId == requestId) "Recording…" else "Record payout") }
             },
-            dismissButton = { TextButton(onClick = { confirmingPaidRequestId = null }) { Text("Cancel") } },
+            dismissButton = { TextButton(enabled = transitioningRequestId == null, onClick = { confirmingPaidRequestId = null }) { Text("Cancel") } },
         )
     }
 }
