@@ -60,11 +60,11 @@ begin
        and item.status = 'approved'
        and item.provider_payment_id is null;
 
-    if v_item_count > 100 then
+    if v_item_count > 10 then
         update private.creator_payout_batches
            set status = 'reconciliation_required'
          where id = v_batch.id;
-        return jsonb_build_object('batch_id', v_batch.id, 'blocked', 'executor_batch_limit_exceeded');
+        return jsonb_build_object('batch_id', v_batch.id, 'blocked', 'executor_batch_limit_exceeded_10_items');
     end if;
 
     if v_item_count = 0
