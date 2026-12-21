@@ -61,11 +61,10 @@ as $$
   where p.id = p_profile_id
     and p.is_private is true
     and p.onboarded is true
-    and (select auth.uid()) is not null
     and not private.is_blocked_between(p.id);
 $$;
-revoke all on function private.get_private_profile_preview(uuid) from public, anon;
-grant execute on function private.get_private_profile_preview(uuid) to authenticated;
+revoke all on function private.get_private_profile_preview(uuid) from public;
+grant execute on function private.get_private_profile_preview(uuid) to anon, authenticated;
 
 create or replace function public.get_private_profile_preview(p_profile_id uuid)
 returns table (
@@ -87,8 +86,8 @@ set search_path = ''
 as $$
   select * from private.get_private_profile_preview(p_profile_id);
 $$;
-revoke all on function public.get_private_profile_preview(uuid) from public, anon;
-grant execute on function public.get_private_profile_preview(uuid) to authenticated;
+revoke all on function public.get_private_profile_preview(uuid) from public;
+grant execute on function public.get_private_profile_preview(uuid) to anon, authenticated;
 
 -- Network lookup is scoped to profiles the caller is allowed to see and returns safe columns only.
 drop function if exists public.get_profile_network(uuid, boolean);
@@ -202,6 +201,12 @@ begin
   end if;
   if private.accounts_are_blocked(v_requester_id, p_target_id) then
     raise exception 'Blocked accounts cannot connect' using errcode = '42501';
+  end if;
+  if exists (
+    select 1 from public.account_enforcements e
+    where e.user_id = p_target_id and e.status in ('suspended', 'permanent')
+  ) then
+    raise exception 'This account cannot receive connection requests' using errcode = '42501';
   end if;
   if exists (
     select 1 from public.follows f
