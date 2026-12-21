@@ -169,35 +169,7 @@ fun CreatorMonetizationAdminScreen(
         }
     }
 
-    confirmingPaidRequestId?.let { requestId ->
-        AlertDialog(
-            onDismissRequest = { confirmingPaidRequestId = null },
-            title = { Text("Confirm successful transfer") },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Only continue after the external transfer has succeeded. This records the payment; it does not send money.")
-                    OutlinedTextField(
-                        value = paymentReference,
-                        onValueChange = { paymentReference = it.take(200) },
-                        label = { Text("Transfer reference / UTR") },
-                        singleLine = true,
-                    )
-                }
-            },
-            confirmButton = {
-                Button(
-                    enabled = paymentReference.isNotBlank(),
-                    onClick = {
-                        onAdvancePayout(requestId, "paid", paymentReference.trim())
-                        confirmingPaidRequestId = null
-                    },
-                ) { Text("Record successful payout") }
-            },
-            dismissButton = {
-                TextButton(onClick = { confirmingPaidRequestId = null }) { Text("Cancel") }
-            },
-        )
-    }
+
 }
 
 /** Compact wallet panel for the creator analytics tab. */
