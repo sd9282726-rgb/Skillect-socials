@@ -12,7 +12,7 @@
 
 1. Calculate payable balances from the append-only platform-reward ledger; do not use ad impressions, clicks, or client-reported analytics as reward evidence.
 2. Verify adult monetization eligibility, trusted payout country, account standing, available balance, destination readiness, limits, and duplicate obligations.
-3. Prepare batches by route and currency and calculate a canonical content hash.
+3. Prepare batches by route and currency, freeze their item membership and totals, and assign unique stable alphanumeric client references.
 4. A scheduled service-role worker automatically approves batches only when an active-admin policy is enabled, configured per-item/per-batch/item-count limits are met, and every creator, destination, corridor, and batch total is revalidated. Log each decision. Anything outside policy is held for admin review. No money moves merely because a batch is approved.
 5. Submit approved instructions server-to-server using stable unique client references.
 6. Track asynchronous provider results using the exact status API/webhook contract approved for the account.
