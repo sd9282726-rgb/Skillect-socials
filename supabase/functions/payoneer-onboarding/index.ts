@@ -167,7 +167,7 @@ Deno.serve(async (request: Request) => {
       payee_id: payeeId,
       country_code: country.country_code,
       onboarding_status: "not_started",
-    }, "resolution=merge-duplicates");
+    }, "resolution=ignore-duplicates");
 
     const endpoint = new URL(
       "/v4/programs/" + encodeURIComponent(programId) + "/payees/registration-link",
