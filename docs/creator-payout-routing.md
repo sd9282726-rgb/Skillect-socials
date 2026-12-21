@@ -36,16 +36,18 @@ The international route is **not implemented or connected yet**. Before enabling
 8. Use the same `client_reference_id` when safely retrying the same payout instruction; do not create a second payout with a new reference after an ambiguous timeout. Reconcile by client reference before retrying.
 9. Keep provider API secrets in Supabase secrets, never in Android or the repository.
 
-## Current Stage B implementation gap
+## Current Stage B implementation status
 
-The current Stage B source does not yet implement this policy end-to-end:
+The Stage B follow-up branch implements the India UPI request path, but it is still a manual payout workflow:
 
-- The payout table constraint currently permits only `india_manual_upi` with `INR`.
-- The Android creator wallet currently hardcodes India UPI and INR.
-- The repository rejects every payout request except India UPI/INR.
-- The admin workflow is manual and records a transaction reference; it does not call Payoneer or any other payment provider.
+- The payout schema permits only `india_manual_upi` with `INR`. International payout routing is not enabled.
+- The Android creator wallet collects a UPI ID and a positive payout amount in paise. The client validates the basic VPA format, and the server validates it again.
+- The authenticated `request_creator_payout` RPC creates the request and stores the normalized UPI VPA in `private.creator_payout_destinations`, outside the exposed API schema. Direct authenticated inserts into the payout-request table are revoked.
+- The active-admin payout queue RPC is the only application read path that returns the stored UPI VPA. Creators, moderators, and ordinary authenticated API roles do not receive payout destination details.
+- Admins still make the UPI transfer outside Skillect and then record the successful transfer reference through the audited status-transition RPC. The app does not initiate a UPI transfer.
+- Payoneer onboarding, international payout routing, provider API calls, and provider reconciliation remain paused and unimplemented.
 
-Do not describe Payoneer Mass Payouts as active, available, or connected until the API integration and account configuration have been completed and verified.
+These changes are present on the Stage B follow-up branch and remain subject to review and migration approval. Do not describe Payoneer Mass Payouts as active, available, or connected until its program approval, API integration, and account configuration have been completed and verified.
 
 ## Release sequencing
 
