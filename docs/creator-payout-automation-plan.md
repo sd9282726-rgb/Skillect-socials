@@ -1,3 +1,14 @@
+## Owner-approved payout geography (2026-12-21)
+
+- India creators: UPI in INR only.
+- Creators outside India: Payoneer Mass Payouts only, subject to the approved Payoneer program's country/currency/method matrix.
+- The server determines route from trusted, verified country records; the client cannot choose the route.
+- Both routes target approximately 90% automation: automatic eligibility and batch preparation, one Skillect admin review/approval, then server-side execution and reconciliation.
+- No manual per-creator transfers. India UPI stays disabled until an approved automated execution route is available; no bank integration, UPI intent links, Razorpay, or payout aggregators are authorized. International Payoneer stays disabled until program approval, API access, credentials, coverage and webhook/status contracts are confirmed.
+- Payoneer is resumed for non-India payouts and is not to be treated as paused.
+
+This owner-approved regional policy supersedes any older "UPI only" or "Payoneer paused" wording below.
+
 # Creator payout automation plan
 
 ## Product requirement
@@ -9,10 +20,10 @@ This applies only to Skillect-funded platform rewards. It does not introduce gig
 ## Target operator flow
 
 1. Accumulate and validate: the server calculates the payable amount from the append-only reward ledger, checks verified-adult status, verified payout country, payout destination readiness, minimum/maximum limits, currency, holds, duplicate requests, and payout execution readiness and permitted disbursement limits.
-2. Prepare a batch: eligible requests are grouped by UPI payout currency (INR) and shown in an admin review screen with creator, amount, destination masked by default, eligibility result, exceptions, total batch value, and a downloadable audit record.
+2. Prepare a batch: eligible requests are grouped by route and settlement currency (India UPI/INR or international Payoneer-approved currency) and shown in an admin review screen with creator, amount, destination masked by default, eligibility result, exceptions, total batch value, and a downloadable audit record.
 3. Admin approval gate: an active administrator reviews the batch and explicitly approves or rejects it. Approval is recorded with actor, timestamp, batch contents/hash, and immutable audit history. No money moves before this action.
-4. Automated execution: after approval, a server-side worker submits each payout to the configured bank. The Android app never calls a payout bank directly and never holds bank secrets.
-5. Automated status tracking: signed bank webhooks are verified, deduplicated, and processed idempotently. A scheduled reconciliation job fetches bank status for missing, delayed, or ambiguous events.
+4. Automated execution: after approval, a server-side worker submits India payouts through the approved UPI execution route and international payouts through the approved Payoneer Mass Payout API. The Android app never calls a payout bank directly and never holds bank secrets.
+5. Automated status tracking: provider-authenticated webhooks are verified, deduplicated, and processed idempotently. A scheduled reconciliation job fetches provider status for missing, delayed, or ambiguous events.
 6. Ledger finalization: only a bank-confirmed successful terminal state creates the payout debit in the immutable ledger. Submission acceptance, queued, pending, or processing is not success.
 7. Exception-only operator work: invalid destinations, failed transfers, insufficient prefunding, ambiguous timeouts, reversed transfers, mismatched amounts, and webhook/reconciliation failures go to an exception queue. Safe retries reuse the original bank idempotency key; ambiguous outcomes are reconciled before any retry.
 
@@ -96,4 +107,12 @@ No production migration, deployment, bank call, or transfer is authorized by thi
 The product owner has rejected adding a bank connection to Skillect. Do not build, request, configure, or store bank-account access, bank credentials, bank API keys, certificates, account numbers, or IFSC details. Do not ask the owner to identify a bank. This decision overrides any earlier design text in this document that proposed a direct-bank integration.
 
 UPI may remain the only named payout destination/method in product requirements, but a UPI ID alone cannot initiate an outbound payment. Therefore creator UPI payouts must remain disabled. Do not substitute manual transfers, UPI intent/deep links, Razorpay, any payout aggregator, or Payoneer. Revisit only if the owner explicitly changes this decision and approves a safe execution design.
+
+
+
+## Regional route implementation requirements
+
+**India / UPI:** retain the verified-India-country, adult-verification, balance reservation, admin approval and ledger protections. Do not re-enable the legacy manual UPI RPCs. There is currently no approved automated UPI execution route under the owner's no-bank-integration/no-aggregator constraints, so India payouts remain disabled until a compliant route is explicitly approved.
+
+**Outside India / Payoneer:** implement stable creator payee IDs, Payoneer-hosted recipient onboarding, active-payee verification, approved-corridor checks, server-side OAuth/API calls, one admin approval gate, immutable client references/idempotency, authenticated event processing (only according to Payoneer's documented contract), status polling and reconciliation. Never assume global coverage; enforce the account-specific country/currency/method matrix. Keep all Payoneer secrets server-side.
 
