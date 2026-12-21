@@ -35,8 +35,8 @@ android {
       "SUPABASE_URL",
       appEnv.getProperty("SUPABASE_URL", "").asBuildConfigString(),
     )
-    val admobAppId = appEnv.getProperty("ADMOB_APP_ID", "ca-app-pub-3940256099942544~3347511713").trim()
-    val admobNativeUnitId = appEnv.getProperty("ADMOB_NATIVE_AD_UNIT_ID", "ca-app-pub-3940256099942544/2247696110").trim()
+    val admobAppId = appEnv.getProperty("ADMOB_APP_ID", "ca-app-pub-9242121456218968~2628220532").trim()
+    val admobNativeUnitId = appEnv.getProperty("ADMOB_NATIVE_AD_UNIT_ID", "ca-app-pub-9242121456218968/2945107277").trim()
     val admobTestMode = appEnv.getProperty("ADMOB_TEST_MODE", "true").toBoolean()
 
     manifestPlaceholders["ADMOB_APP_ID"] = admobAppId
