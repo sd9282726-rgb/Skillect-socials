@@ -38,13 +38,13 @@ function isValidVpa(value: string): boolean {
   return /^[A-Za-z0-9][A-Za-z0-9._-]{1,127}@[A-Za-z0-9][A-Za-z0-9.-]{1,63}$/.test(value);
 }
 
-function minorToRupees(value: number): string {
+function minorToRupees(value: number): number {
   if (!Number.isSafeInteger(value) || value < 100 || value > 10_000_000) {
     throw new Error("UPI amount is outside the supported INR 1 to INR 100000 range");
   }
   const rupees = Math.floor(value / 100);
   const paise = String(value % 100).padStart(2, "0");
-  return rupees + "." + paise;
+  return Number(rupees + "." + paise);
 }
 
 async function sha256(value: string): Promise<string> {
