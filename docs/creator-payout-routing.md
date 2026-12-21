@@ -37,6 +37,7 @@ Never request or store a UPI PIN, OTP, bank login, bank account number, IFSC, or
 - It validates the signed-in creator, onboarded profile, adult monetization verification, verified India payout country, account restrictions, UPI ID format, and payee name before saving to the private `creator_upi_payout_destinations` table.
 - It uses the Supabase server-side admin-key helper. Creators do not need Decentro accounts and never receive provider credentials.
 - JWT verification is explicitly enabled for this function.
+- Because the `private` schema is not assumed to be exposed through PostgREST, the Edge Function writes through `public.save_creator_upi_payout_destination`, a narrowly scoped `SECURITY DEFINER` RPC executable only by `service_role`; it writes to the private table and validates the VPA/name again in SQL.
 - This endpoint only saves or updates a destination. It does not create payout obligations, submit transfers, or enable payout intake. UPI remains disabled until batch approval, Decentro submission, callback verification, and reconciliation are implemented and deployed.
 
 ## Worldwide excluding India — Payoneer
