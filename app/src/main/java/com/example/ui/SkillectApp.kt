@@ -204,7 +204,8 @@ fun SkillectApp(
         if (previousUserId != currentUserId) {
             previousUserId = currentUserId
             feedVm.cancelCreatorAnalyticsForOtherViewers(currentUserId)
-            profileVm.clearCreatorAnalyticsForAccountChange()
+            // Clear all account-scoped creator/admin data before loading the next account.
+            profileVm.clearPrivateState()
             if (currentUserId.isNotBlank()) {
                 feedVm.refreshAll()
                 exploreVm.refreshExplore()
@@ -213,7 +214,6 @@ fun SkillectApp(
                 profileVm.loadMyProfileAndSaved()
             } else {
                 msgVm.clearPrivateState()
-                profileVm.clearPrivateState()
                 exploreVm.clearPrivateState()
                 feedVm.clearUserSpecificState(currentUserId)
             }
