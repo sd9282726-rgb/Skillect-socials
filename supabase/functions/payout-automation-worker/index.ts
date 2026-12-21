@@ -89,8 +89,8 @@ Deno.serve(async (request: Request) => {
       "auto_approve_creator_payout_batches",
     );
 
-    let providerExecution: Record<string, unknown> = { enabled: false, reason: "DECENTRO_PAYOUTS_ENABLED is not true" };
-    let providerReconciliation: Record<string, unknown> = { enabled: false, reason: "DECENTRO_PAYOUTS_ENABLED is not true" };
+    let providerExecution: Record<string, unknown> = { enabled: false, reason: "Provider execution is disabled" };
+    let providerReconciliation: Record<string, unknown> = { enabled: false, reason: "Provider execution is disabled" };
     const executorSecret = Deno.env.get("DECENTRO_PAYOUT_EXECUTOR_SECRET");
     const environment = Deno.env.get("DECENTRO_ENVIRONMENT");
     const environmentConfigured = environment === "staging" || environment === "production";
@@ -127,6 +127,20 @@ Deno.serve(async (request: Request) => {
         outcomes: execution.body.outcomes ?? [],
         reason: execution.body.reason ?? execution.body.error ?? null,
       };
+    } else {
+      const disabledReason = Deno.env.get("DECENTRO_PAYOUTS_ENABLED") !== "true"
+        ? "DECENTRO_PAYOUTS_ENABLED is not true"
+        : !executorSecret
+        ? "DECENTRO_PAYOUT_EXECUTOR_SECRET is missing"
+        : !environmentConfigured
+        ? "DECENTRO_ENVIRONMENT must be staging or production"
+        : !providerCredentialsConfigured
+        ? "Decentro client credentials or consumer URN are missing"
+        : !productionAllowed
+        ? "DECENTRO_PRODUCTION_PAYOUTS_ENABLED is not true"
+        : "Provider configuration is incomplete";
+      providerExecution = { enabled: false, reason: disabledReason };
+      providerReconciliation = { enabled: false, reason: disabledReason };
     }
 
     return json(200, {
