@@ -71,14 +71,26 @@ Deno.serve(async (request: Request) => {
   });
   if (!secretResponse.ok) return json(503, { error: "Push authorization could not be verified" });
   const expectedSecret = await secretResponse.json();
-  if (typeof expectedSecret !== "string" || !equalSecret(suppliedSecret, expectedSecret)) {
+  // Require a high-entropy shared secret; an accidentally weak Vault value must
+  // not turn this internal delivery endpoint into an easily guessed API.
+  if (typeof expectedSecret !== "string" || expectedSecret.length < 32) {
+    return json(503, { error: "Push authorization secret is not configured securely" });
+  }
+  if (!equalSecret(suppliedSecret, expectedSecret)) {
     return json(401, { error: "Unauthorized" });
   }
 
   let input: { notification_id?: string; user_id?: string };
-  try { input = await request.json(); } catch { return json(400, { error: "Invalid JSON" }); }
-  if (!input.notification_id || !input.user_id) {
-    return json(400, { error: "notification_id and user_id are required" });
+  try {
+    const parsed: unknown = await request.json();
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+      return json(400, { error: "A JSON object is required" });
+    }
+    input = parsed as { notification_id?: string; user_id?: string };
+  } catch { return json(400, { error: "Invalid JSON" }); }
+  const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+  if (!uuidPattern.test(String(input.notification_id || "")) || !uuidPattern.test(String(input.user_id || ""))) {
+    return json(400, { error: "Valid notification_id and user_id UUIDs are required" });
   }
 
   const headers = { apikey: serviceKey, Authorization: "Bearer " + serviceKey };
@@ -107,8 +119,16 @@ Deno.serve(async (request: Request) => {
   if (!Array.isArray(tokenRows) || tokenRows.length === 0) return json(200, { sent: 0, message: "No Android devices registered" });
 
   let account: Record<string, string>;
-  try { account = JSON.parse(serviceJson); } catch { return json(503, { error: "Firebase service-account JSON is invalid" }); }
-  if (!account.project_id || !account.client_email || !account.private_key) {
+  try {
+    const parsed: unknown = JSON.parse(serviceJson);
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+      return json(503, { error: "Firebase service-account JSON must be an object" });
+    }
+    account = parsed as Record<string, string>;
+  } catch { return json(503, { error: "Firebase service-account JSON is invalid" }); }
+  if (typeof account.project_id !== "string" || !account.project_id ||
+      typeof account.client_email !== "string" || !account.client_email ||
+      typeof account.private_key !== "string" || !account.private_key) {
     return json(503, { error: "Firebase service-account JSON is incomplete" });
   }
   let accessToken: string;

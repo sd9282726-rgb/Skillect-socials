@@ -20,3 +20,24 @@ verify_jwt = true
 
 [functions.auto-moderate-video]
 verify_jwt = false
+
+[functions.save-upi-payout-destination]
+verify_jwt = true
+
+[functions.payout-automation-worker]
+verify_jwt = false
+
+[functions.decentro-payout-executor]
+verify_jwt = false
+
+[functions.decentro-payout-reconciler]
+verify_jwt = false
+
+[functions.payoneer-payee-status-sync]
+verify_jwt = false
+
+[functions.payoneer-payout-executor]
+verify_jwt = false
+
+[functions.payoneer-payout-reconciler]
+verify_jwt = false

@@ -84,8 +84,7 @@ interface SupabasePostgrestApi {
         @Query("limit") limit: Int = 100,
     ): Response<List<CreatorPayoutRequestDto>>
 
-    @Headers("Prefer: return=representation")
-    @POST("rest/v1/creator_payout_requests")
+    @POST("rest/v1/rpc/request_creator_payout")
     suspend fun createCreatorPayoutRequest(
         @Body request: CreateCreatorPayoutRequestDto,
     ): Response<List<CreatorPayoutRequestDto>>
@@ -94,6 +93,31 @@ interface SupabasePostgrestApi {
     suspend fun getAdminCreatorPayoutRequests(
         @Body params: Map<String, @JvmSuppressWildcards Any>,
     ): Response<List<AdminCreatorPayoutRequestDto>>
+
+    @POST("rest/v1/rpc/get_creator_payout_automation_status")
+    suspend fun getCreatorPayoutAutomationStatus(
+        @Body params: Map<String, @JvmSuppressWildcards Any>,
+    ): Response<List<CreatorPayoutAutomationStatusDto>>
+
+    @POST("rest/v1/rpc/admin_list_creator_payout_batches")
+    suspend fun getCreatorPayoutBatches(
+        @Body params: Map<String, @JvmSuppressWildcards Any>,
+    ): Response<List<CreatorPayoutBatchDto>>
+
+    @POST("rest/v1/rpc/admin_list_creator_payout_batch_items")
+    suspend fun getCreatorPayoutBatchItems(
+        @Body params: Map<String, @JvmSuppressWildcards Any>,
+    ): Response<List<CreatorPayoutBatchItemDto>>
+
+    @POST("rest/v1/rpc/update_creator_payout_auto_approval_config")
+    suspend fun updateCreatorPayoutAutoApprovalConfig(
+        @Body params: Map<String, @JvmSuppressWildcards Any>,
+    ): Response<ResponseBody>
+
+    @POST("rest/v1/rpc/approve_creator_payout_batch")
+    suspend fun approveCreatorPayoutBatch(
+        @Body params: Map<String, @JvmSuppressWildcards Any>,
+    ): Response<ResponseBody>
 
     @POST("rest/v1/rpc/admin_transition_creator_payout")
     suspend fun adminTransitionCreatorPayout(

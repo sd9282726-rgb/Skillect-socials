@@ -676,14 +676,55 @@ data class AdminCreatorPayoutRequestDto(
     @Json(name = "amount_minor") val amountMinor: Long,
     val currency: String,
     val status: String,
+    @Json(name = "upi_vpa") val upiVpa: String = "",
     @Json(name = "requested_at") val requestedAt: String = "",
     @Json(name = "processed_at") val processedAt: String? = null,
 )
 
 @JsonClass(generateAdapter = true)
 data class CreateCreatorPayoutRequestDto(
+    @Json(name = "p_amount_minor") val amountMinor: Long,
+    @Json(name = "p_upi_vpa") val upiVpa: String,
+)
+
+
+@JsonClass(generateAdapter = true)
+data class CreatorPayoutAutomationStatusDto(
+    @Json(name = "auto_approval_enabled") val autoApprovalEnabled: Boolean = false,
+    @Json(name = "max_item_amount_minor") val maxItemAmountMinor: Long? = null,
+    @Json(name = "max_batch_amount_minor") val maxBatchAmountMinor: Long? = null,
+    @Json(name = "max_batch_items") val maxBatchItems: Int? = null,
+    @Json(name = "batches_waiting_for_review") val batchesWaitingForReview: Long = 0,
+    @Json(name = "last_decision_at") val lastDecisionAt: String? = null,
+)
+
+@JsonClass(generateAdapter = true)
+data class CreatorPayoutBatchDto(
+    @Json(name = "batch_id") val batchId: String,
+    @Json(name = "payout_route") val payoutRoute: String,
+    val currency: String,
+    val status: String,
+    @Json(name = "approval_mode") val approvalMode: String,
+    @Json(name = "item_count") val itemCount: Int,
+    @Json(name = "total_amount_minor") val totalAmountMinor: Long,
+    @Json(name = "created_at") val createdAt: String,
+    @Json(name = "approved_at") val approvedAt: String? = null,
+    @Json(name = "last_decision") val lastDecision: String? = null,
+    @Json(name = "last_reason_code") val lastReasonCode: String? = null,
+)
+
+
+@JsonClass(generateAdapter = true)
+data class CreatorPayoutBatchItemDto(
+    @Json(name = "batch_item_id") val batchItemId: String,
     @Json(name = "creator_id") val creatorId: String,
-    @Json(name = "payout_method") val payoutMethod: String,
+    val username: String,
+    @Json(name = "display_name") val displayName: String,
     @Json(name = "amount_minor") val amountMinor: Long,
     val currency: String,
+    @Json(name = "item_status") val itemStatus: String,
+    @Json(name = "provider_status") val providerStatus: String? = null,
+    @Json(name = "bank_reference_number") val bankReferenceNumber: String? = null,
+    @Json(name = "submitted_at") val submittedAt: String? = null,
+    @Json(name = "settled_at") val settledAt: String? = null,
 )

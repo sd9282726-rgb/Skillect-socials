@@ -72,6 +72,7 @@ import androidx.compose.ui.res.stringResource
 import com.example.ui.profile.ProfileSettingsUiState
 import com.example.ui.profile.ProfileSettingsViewModel
 import com.example.ui.creator.CreatorPayoutAdminSection
+import com.example.ui.creator.CreatorPayoutAutomationAdminSection
 import com.example.ui.creator.CreatorPayoutRow
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -126,6 +127,25 @@ fun SettingsScreen(
                     }
                     Spacer(modifier = Modifier.height(6.dp))
                     HorizontalDivider(thickness = 1.dp, color = MaterialTheme.colorScheme.outlineVariant)
+                }
+            }
+
+            if (privacyOptionsRequired) {
+                item {
+                    SkillectCard(modifier = Modifier.fillMaxWidth()) {
+                        Text("Privacy choices", style = MaterialTheme.typography.titleMedium)
+                        Spacer(modifier = Modifier.height(6.dp))
+                        Text(
+                            "Review or change the advertising consent choices available for this device.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Spacer(modifier = Modifier.height(10.dp))
+                        SkillectOutlinedButton(
+                            text = "Manage privacy choices",
+                            onClick = { SkillectAds.showPrivacyOptions(context) },
+                        )
+                    }
                 }
             }
 
@@ -191,25 +211,6 @@ fun SettingsScreen(
                     }
                 }
             } else {
-                if (privacyOptionsRequired) {
-                    item {
-                        SkillectCard(modifier = Modifier.fillMaxWidth()) {
-                            Text("Privacy choices", style = MaterialTheme.typography.titleMedium)
-                            Spacer(modifier = Modifier.height(6.dp))
-                            Text(
-                                "Review or change the advertising consent choices available for this device.",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                            Spacer(modifier = Modifier.height(10.dp))
-                            SkillectOutlinedButton(
-                                text = "Manage privacy choices",
-                                onClick = { SkillectAds.showPrivacyOptions(context) },
-                            )
-                        }
-                    }
-                }
-
                 // Privacy & 16+ Safety Controls
                 item {
                     var isPrivate by remember(myProfile) { mutableStateOf(myProfile?.isPrivate ?: false) }
@@ -556,6 +557,25 @@ fun ModerationAdminScreen(
 
             if (isAuthorizedFinancialAdmin) {
                 item {
+                    CreatorPayoutAutomationAdminSection(
+                        status = uiState.creatorPayoutAutomationStatus,
+                        batches = uiState.adminCreatorPayoutBatches,
+                        batchItems = uiState.selectedCreatorPayoutBatchItems,
+                        selectedBatchId = uiState.selectedCreatorPayoutBatchId,
+                        isLoadingBatchItems = uiState.isLoadingCreatorPayoutBatchItems,
+                        isLoading = uiState.isLoadingCreatorPayoutAutomation,
+                        isSaving = uiState.isSavingCreatorPayoutAutomation,
+                        error = uiState.creatorPayoutAutomationError,
+                        onRefresh = viewModel::refreshCreatorPayoutAutomation,
+                        onSavePolicy = viewModel::saveCreatorPayoutAutomationConfig,
+                        onLoadBatchItems = viewModel::loadCreatorPayoutBatchItems,
+                        onApproveHeldBatch = viewModel::approveHeldCreatorPayoutBatch,
+                    )
+                }
+            }
+
+            if (isAuthorizedFinancialAdmin) {
+                item {
                     val payoutRows = uiState.adminCreatorPayouts.map { payout ->
                         CreatorPayoutRow(
                             id = payout.id,
@@ -564,6 +584,7 @@ fun ModerationAdminScreen(
                             methodLabel = payout.payoutMethod.replace('_', ' '),
                             statusLabel = payout.status,
                             isTerminal = payout.status in setOf("paid", "failed", "cancelled"),
+                            upiVpa = payout.upiVpa,
                         )
                     }
                     CreatorPayoutAdminSection(

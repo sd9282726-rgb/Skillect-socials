@@ -1,58 +1,104 @@
 # Creator payout routing
 
-## Product rule
+## Non-negotiable treasury funding rule — owner instruction, 21 December 2026
 
-Creator payout routing is determined by the creator's verified country of residence:
+**Skillect must never initiate, schedule, authorize, or automate a debit, transfer, mandate, or payment from the owner's personal bank account.** There must be no bank-login integration, open-banking payment initiation, UPI collect request, e-mandate, standing instruction, or bank-transfer API connected to the owner's account.
 
-- **India:** manual UPI payout in INR.
-- **Other countries:** Payoneer Mass Payouts, but only where Payoneer supports the recipient country and payout currency and the platform's Payoneer account is enabled for that route.
+The owner personally initiates every transfer from their bank to the approved Decentro and Payoneer funding accounts using their own bank app/site. Skillect may calculate and display the required funding amounts, show provider-specific transfer instructions/reference details supplied by the provider, and record a funding confirmation after the owner confirms the transfer. It must never press the bank's send/confirm button or initiate that transfer through an API.
 
-This is a country-based payout policy, not a creator-selectable method. A creator must not be able to choose UPI for a non-India profile or Payoneer for an India profile.
+After funds have actually arrived in the provider's approved prefunded balance, the existing server-side payout automation may submit approved creator payouts from that provider balance, subject to provider terms, account approval, configured limits, and reconciliation. This is a separate provider-to-creator disbursement—not a debit from the owner's personal bank account. If the provider's product would pull funds directly from the owner's bank for an individual payout, that route must remain disabled and must not be used.
 
-## Trusted payout-country rule
+The locker is an accounting/orchestration dashboard, not a bank, wallet, or custodian. A recorded funding confirmation is an audit record, not proof of settlement unless independently reconciled against provider balance/transaction data. No payout execution may be enabled until the provider confirms that the funding arrangement is prefunded and does not automatically debit the owner's bank.
 
-The Android profile's `country_code` / `country` fields are editable profile information and must not be treated as verified country of residence for financial routing. The current profile-save flow accepts these values from the creator. Do not route payouts based on a self-reported profile field, device locale, IP address, phone prefix, or inferred location.
 
-Before enabling either route, establish a separate server-controlled payout-country record using the country information verified through the approved payout/KYC process (and any additional verification required for the India UPI route). Store a normalized ISO 3166-1 alpha-2 country code, verification status, verification source, and audit timestamps. The server must derive payout method and currency from that verified record; ignore client-supplied payout method/currency for authorization. A country change must trigger re-verification and must not silently reroute an existing payout destination or an in-flight payout.
+## Owner-approved policy — 21 December 2026
 
-## Eligibility
+Payout routing is determined only by a server-controlled, verified country-of-residence record:
 
-- Skillect community access remains 16+.
-- Creator rewards and payout requests are restricted to verified adults aged 18+.
-- The server must independently verify the account's DOB, trusted 18+ verification, and payout eligibility. Android UI checks are not authorization.
-- Only platform-funded rewards are in scope. No gigs, commissions, marketplace earnings, or ad-engagement rewards.
+- **India:** UPI, INR only.
+- **Outside India:** Payoneer Mass Payouts, using only the country/currency/payment corridors enabled for Skillect's approved Payoneer program.
 
-## Payoneer Mass Payouts boundary
+Creators cannot choose or override a payout route, currency, or provider. Editable profile country, device locale, IP address, and phone prefix are not financial verification.
 
-The international route is **not implemented or connected yet**. Before enabling it, implementation must:
+## Shared operating flow
 
-1. Confirm the Payoneer Mass Payout API product, account approval, supported recipient countries, currencies, and minimum/maximum limits for Skillect's account.
-2. Use Payoneer's documented Mass Payout payee-onboarding flow. Skillect generates a stable, unique `payee_id` for each creator in its own system; the creator does not manually invent or type this identifier.
-3. The server calls Payoneer's Create Registration Link API with that `payee_id`, then sends the creator to the returned Payoneer-hosted URL. For creators with an existing Payoneer account, use the documented `already_have_an_account: true` option where supported. Optional prefilled profile fields must be limited to fields the creator has supplied and consented to share.
-4. Track registration and approval using Payoneer's payee-status API and/or verified webhook events. A creator is not payout-ready until Payoneer reports the payee as active. Store the Skillect `payee_id` and the minimum status/reference metadata; never store Payoneer passwords, API secrets, OTPs, or login credentials.
-5. Create an authenticated server-side payout workflow. Submit payout instructions using the active `payee_id`, a unique `client_reference_id`, approved amount, and validated currency. Use the same client reference when safely retrying the same instruction; do not create a new payout identity on retry.
-6. Ensure the Payoneer program balance is funded before submitting payouts. Payoneer requires sufficient prefunded balance and an active payee; API acceptance alone does not mean every instruction passed asynchronous validation.
-7. Process each payout asynchronously. Verify webhook authenticity, deduplicate events, reconcile status through Payoneer's status API, and retain the provider's raw status and identifiers for audit. `Pending` and `Pending Payee` are not paid states. Do not automatically map `Transferred` to Skillect's `paid` state for bank routes: Payoneer documents that a transfer can still fail while reaching the beneficiary bank. Map provider statuses to internal terminal states only after confirming the exact semantics for Skillect's enabled payout routes. If the provider's status is ambiguous, leave the request in processing/reconciliation-required and require a documented manual resolution; never mark paid merely because submission was accepted.
-8. Use the same `client_reference_id` when safely retrying the same payout instruction; do not create a second payout with a new reference after an ambiguous timeout. Reconcile by client reference before retrying.
-9. Keep provider API secrets in Supabase secrets, never in Android or the repository.
+1. The server calculates eligible amounts from the append-only reward ledger and verifies age, country, available balance, destination readiness, and account standing.
+2. The server prepares batches by route and settlement currency.
+3. The scheduled payout worker automatically approves routine batches only when an active-admin policy is enabled, configured per-item/per-batch/item-count limits are satisfied, and every creator, destination, corridor, and total is revalidated. Anything outside policy remains held for review. An active Skillect administrator can still manually approve an eligible held batch.
+4. The server submits approved items to the provider. The Android client never holds provider secrets or executes transfers.
+5. Provider status queries are reconciled against stable client references. Webhook events may be used only after the account-specific authentication contract is confirmed and implemented.
+6. Only a provider-confirmed terminal success creates the payout debit in the immutable creator ledger. Queued or accepted requests are not considered paid.
+7. Exceptions are held for review. Ambiguous outcomes are reconciled before retry; retries reuse the original client reference.
 
-## Current Stage B implementation gap
+No manual per-creator transfers are part of the intended workflow.
 
-The current Stage B source does not yet implement this policy end-to-end:
+## India — UPI
 
-- The payout table constraint currently permits only `india_manual_upi` with `INR`.
-- The Android creator wallet currently hardcodes India UPI and INR.
-- The repository rejects every payout request except India UPI/INR.
-- The admin workflow is manual and records a transaction reference; it does not call Payoneer or any other payment provider.
+India creators are routed to UPI in INR only. A UPI ID is a destination identifier, not an outbound payout API or authorization to debit funds. The owner approved **Decentro** as the non-Razorpay UPI payout provider on 21 December 2026. This approval selects the provider for implementation; it does not establish that Skillect has been accepted as a Decentro merchant or that production credentials are available.
 
-Do not describe Payoneer Mass Payouts as active, available, or connected until the API integration and account configuration have been completed and verified.
+Decentro documents direct UPI payouts, JSON bulk payouts, transaction-status callbacks, account-balance callbacks, and status lookup. Its documented direct-payout request requires Decentro-issued `client_id` and `client_secret`, a Decentro `consumer_urn`, a unique alphanumeric reference, a purpose message, INR amount, UPI transfer type, recipient UPI ID, and payee name. Decentro states that its payouts are for Indian business entities and that its virtual payout account must be funded from a whitelisted account. Skillect must confirm merchant approval, account funding arrangements, limits, fees, webhook authentication, and production API access with Decentro before live execution. No creator bank account number, IFSC, bank login, UPI PIN, or OTP is required by Skillect for a UPI-ID payout.
 
-## Release sequencing
+**Current state: execution adapter and polling reconciliation are implemented in source, but payouts remain disabled.** Skillect must still complete Decentro merchant onboarding, obtain the assigned consumer URN and credentials, confirm its approved funding/whitelisted source account, and verify the staging request/response and status-polling contract before any live activation. The public docs describe callbacks, but their account-specific authentication contract must be confirmed before enabling callback ingestion; scheduled status polling is implemented as the current fallback, subject to Decentro account terms. Production additionally requires an explicit production enable flag. Never treat an API-level acceptance as transaction success.
 
-1. Keep India UPI manual payouts as the only enabled route until international support is implemented.
-2. Implement country/currency eligibility and recipient onboarding against the verified Payoneer contract.
-3. Add server-side Payoneer transfer creation and verified webhook reconciliation.
-4. Add admin reconciliation and failure/reversal handling.
-5. Enable the international route only after provider sandbox and live-account validation, without weakening the 18+ or ledger controls.
+Never request or store a UPI PIN, OTP, bank login, bank account number, IFSC, or banking documents.
 
-No production migrations, provider calls, or payment transfers are performed by this design note.
+### Creator UPI destination setup implementation
+
+- Added `supabase/functions/save-upi-payout-destination/index.ts` as an authenticated creator endpoint.
+- It validates the signed-in creator, onboarded profile, adult monetization verification, verified India payout country, account restrictions, UPI ID format, and payee name before saving to the private `creator_upi_payout_destinations` table.
+- It uses the Supabase server-side admin-key helper. Creators do not need Decentro accounts and never receive provider credentials.
+- JWT verification is explicitly enabled for this function.
+- Because the `private` schema is not assumed to be exposed through PostgREST, the Edge Function writes through `public.save_creator_upi_payout_destination`, a narrowly scoped `SECURITY DEFINER` RPC executable only by `service_role`; it writes to the private table and validates the VPA/name again in SQL.
+- This endpoint only saves or updates a destination. It does not create payout obligations, submit transfers, or enable payout intake.
+
+## Worldwide excluding India — Payoneer
+
+International creators are routed to Payoneer Mass Payouts only. Payoneer program approval, API access, supported country/currency/method matrix, funding, and credentials must be confirmed for Skillect's platform-reward use case. Owning an ordinary Payoneer account does not establish Mass Payout API eligibility.
+
+The server-generated `payee_id` is stable and is used for Payoneer-hosted onboarding. Recipients must be Active before payment. Every payout instruction uses a unique stable `client_reference_id`; submissions are asynchronous and must be reconciled through the status API or the webhook contract enabled for Skillect's program.
+
+**Current state: onboarding function scaffold committed; live API use is blocked until the approved program ID, API token, production/sandbox base URL, and exact provider response/webhook contract are configured and verified.** Secrets belong only in Supabase Edge Function Secrets, never in Android, GitHub, or chat. The function is fail-closed when configuration is missing.
+
+## Trusted eligibility and security
+
+- Creator payouts are restricted to adults aged 18+ with trusted monetization verification.
+- Payout country must be stored in the service-role-only `creator_payout_country_verifications` record.
+- The server, not the client, selects the route and currency.
+- A verified country change requires re-verification and must not reroute an in-flight obligation.
+- Provider credentials are server-side only.
+- Batch approval is a single explicit Skillect admin action. No transfer occurs before approval.
+- Stable client references, unique constraints, event deduplication, reconciliation, and append-only ledger debits prevent duplicate payment and false settlement.
+- Provider webhooks must not update payout state until their exact program-specific signature/authentication contract is implemented and verified. The current Decentro source path uses status polling only.
+
+## Repository implementation status
+
+- Legacy UPI payout request and manual transition RPCs remain revoked; Android payout actions remain fail-closed.
+- Added private server-only records for Payoneer payee mappings, payout obligations, batch headers/items, and provider event deduplication.
+- Added `supabase/functions/payoneer-onboarding/index.ts` to authenticate the creator, enforce verified non-India country and adult eligibility, generate a stable Skillect `payee_id`, and request a Payoneer-hosted registration link.
+- Added `payoneer-payee-status-sync` to poll the provider's payee status API. Only payees reported Active can enter a payout batch; unknown states remain pending review.
+- Added `payoneer-payout-executor` for the documented Mass Payout API and `payoneer-payout-reconciler` for per-reference status polling. Both are source-only, disabled by default, and not deployed.
+- Added source-only `prepare_creator_payout_batches()` and `approve_creator_payout_batch(uuid)` RPCs. Preparation allocates unallocated platform-reward ledger entries once. Added `auto_approve_creator_payout_batches()`, a service-role-only worker RPC that approves only batches passing explicit per-item, per-batch, item-count, eligibility, destination, corridor, and totals checks; all other batches are held and logged. Neither approval path submits a payment.
+- Batch preparation handles only 5 creator/currency candidates per scheduled run, selects whole ledger credits that fit the provider's per-transfer ceiling, skips previously allocated credits, and applies a cooldown to candidates whose remaining credits cannot safely form a payout. This prevents one ineligible or unallocatable creator from starving later creators.
+- Added `supabase/functions/payout-automation-worker/index.ts` to run preparation, automatic approval, and—only when explicitly enabled—invoke the Decentro status reconciler and executor. It is protected by `PAYOUT_AUTOMATION_CRON_SECRET`; the provider functions also require `DECENTRO_PAYOUT_EXECUTOR_SECRET`. It uses server-side Supabase credentials only. Schedule it with Supabase Cron after deployment; the function is not deployed or scheduled yet.
+- Automatic approval is fail-closed by default. An active admin must explicitly enable it and configure all three positive limits through `update_creator_payout_auto_approval_config(...)`. The Android admin moderation hub exposes these controls and exception review.
+- Added a private provider/country/currency corridor allowlist. All corridors start disabled; they must be explicitly enabled only after Skillect's provider onboarding, limits, currency support, and funding arrangements are confirmed.
+- The Android admin batch review and policy controls are connected in source. The Decentro submit adapter, atomic batch claim, provider status polling queue, and provider-confirmed ledger settlement RPC are also committed in source. They are not deployed.
+- Decentro has been selected as the India UPI provider. The source-only `decentro-payout-executor` calls the documented V3 UPI initiate endpoint using Skillect's server-side `client_id`, `client_secret`, and assigned `consumer_urn`; it claims one approved batch atomically, uses stable alphanumeric references, and never retries an ambiguous submission. Preparation limits each route/currency batch to 5 items so the scheduled Edge Function can finish a bounded sequential submission run.
+- The source-only `decentro-payout-reconciler` polls the V3 transaction-status endpoint by Decentro transaction ID or the original client reference. Polling is rate-limited per item and does not re-initiate transfers.
+- The source-only Payoneer executor submits up to 10 approved payee instructions in one Mass Payout API request with stable client references. The provider API acknowledgement moves items only to pending; it does not mark creators paid.
+- The Payoneer reconciler polls each item by client reference. Pending and Pending Payee remain pending. Transferred also remains pending because Payoneer's published status guide warns that a bank payout can still fail after the Transferred state. Cancelled is recorded as failed and held for admin exception handling. No Payoneer payout is marked paid by this polling path.
+- `record_decentro_payout_result(...)` creates the immutable creator-ledger debit and marks an obligation paid only for transaction status `SUCCESS`. `PENDING`, `UNKNOWN`, transport errors, and mismatched responses do not mark a creator paid. `FAILURE` is held for reconciliation; it does not trigger an automatic retry.
+- Both functions require `DECENTRO_PAYOUTS_ENABLED=true`, a server-only executor secret, the provider credentials, consumer URN, and an explicit `DECENTRO_ENVIRONMENT`. The scheduled payout worker invokes Decentro reconciliation/execution in parallel, and refreshes Payoneer payee/payout status before submitting a new Payoneer batch. One cron schedule drives the source pipeline. Production additionally requires `DECENTRO_PRODUCTION_PAYOUTS_ENABLED=true`. No values have been configured and neither function is deployed.
+- The executor is capped at 5 items per batch and the documented UPI amount range of INR 1 to INR 100,000 per transaction. Larger or malformed batches are blocked before provider submission.
+- Decentro's exact callback authentication/signature contract is not established by the public reference pages reviewed; webhook processing is intentionally not implemented. Status polling is the current fallback reconciliation mechanism. UPI execution remains disabled.
+- The migration and function are source-only on the feature branch. They have not been applied to production or deployed.
+
+## Provider documentation
+
+- [Payoneer payee onboarding](https://www.payoneer.com/developers-docs/mass-payout/mass-payee-onboarding/)
+- [Payoneer submit mass payout](https://www.payoneer.com/developers-docs/mass-payout/mass-submit-payout/)
+- [Decentro Direct Payouts](https://docs.decentro.tech/docs/payments-direct-payouts)
+- [Decentro Initiate Payout API](https://docs.decentro.tech/reference/payments_api-initiate-payout-v3)
+- [Decentro Bulk Payouts JSON](https://docs.decentro.tech/docs/batch-payouts-json)
+- [Decentro Payout FAQs](https://docs.decentro.tech/docs/payments-payouts-faqs)
+- [NPCI UPI FAQs](https://www.npci.org.in/what-we-do/upi/faqs)

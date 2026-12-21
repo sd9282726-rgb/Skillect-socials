@@ -61,8 +61,8 @@ CREATE OR REPLACE FUNCTION public.upsert_my_notification_preferences(
 RETURNS void
 LANGUAGE plpgsql
 SECURITY DEFINER
-SET search_path = public
-AS $
+SET search_path = ''
+AS $$
 DECLARE
   v_user_id uuid := auth.uid();
 BEGIN
@@ -80,7 +80,7 @@ BEGIN
     notify_community_updates = EXCLUDED.notify_community_updates,
     updated_at = now();
 END;
-$;
+$$;
 REVOKE ALL ON FUNCTION public.upsert_my_notification_preferences(boolean, boolean, boolean, boolean) FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION public.upsert_my_notification_preferences(boolean, boolean, boolean, boolean) TO authenticated;
 
@@ -141,6 +141,9 @@ BEGIN
 END;
 $$;
 
+-- Replace the legacy queue trigger; keeping both would call send-push twice
+-- for every notification and deliver duplicate Android notifications.
+DROP TRIGGER IF EXISTS enqueue_android_push_for_notifications ON public.notifications;
 DROP TRIGGER IF EXISTS trg_dispatch_notification_push ON public.notifications;
 CREATE TRIGGER trg_dispatch_notification_push
 AFTER INSERT ON public.notifications
@@ -152,7 +155,7 @@ CREATE OR REPLACE FUNCTION public.handle_post_like_change()
 RETURNS trigger
 LANGUAGE plpgsql
 SECURITY DEFINER
-SET search_path = public
+SET search_path = ''
 AS $$
 DECLARE
   v_author_id uuid;
@@ -185,7 +188,7 @@ CREATE OR REPLACE FUNCTION public.handle_post_comment_change()
 RETURNS trigger
 LANGUAGE plpgsql
 SECURITY DEFINER
-SET search_path = public
+SET search_path = ''
 AS $$
 DECLARE
   v_post_author uuid;
@@ -247,7 +250,7 @@ CREATE OR REPLACE FUNCTION public.handle_follow_change()
 RETURNS trigger
 LANGUAGE plpgsql
 SECURITY DEFINER
-SET search_path = public
+SET search_path = ''
 AS $$
 BEGIN
   PERFORM set_config('app.internal_trigger', 'on', true);
@@ -278,7 +281,7 @@ CREATE OR REPLACE FUNCTION public.handle_new_message_updates()
 RETURNS trigger
 LANGUAGE plpgsql
 SECURITY DEFINER
-SET search_path = public
+SET search_path = ''
 AS $$
 BEGIN
   UPDATE public.conversations SET updated_at = now() WHERE id = NEW.conversation_id;
@@ -301,7 +304,7 @@ CREATE OR REPLACE FUNCTION public.handle_community_member_change()
 RETURNS trigger
 LANGUAGE plpgsql
 SECURITY DEFINER
-SET search_path = public
+SET search_path = ''
 AS $$
 BEGIN
   IF TG_OP = 'INSERT' THEN
@@ -337,7 +340,7 @@ CREATE OR REPLACE FUNCTION public.notify_community_join_request()
 RETURNS trigger
 LANGUAGE plpgsql
 SECURITY DEFINER
-SET search_path = public
+SET search_path = ''
 AS $$
 DECLARE
   v_name text;
@@ -378,7 +381,7 @@ CREATE OR REPLACE FUNCTION public.notify_community_join_approval()
 RETURNS trigger
 LANGUAGE plpgsql
 SECURITY DEFINER
-SET search_path = public
+SET search_path = ''
 AS $$
 DECLARE
   v_actor uuid := auth.uid();
@@ -411,7 +414,7 @@ CREATE OR REPLACE FUNCTION public.notify_community_join_rejection()
 RETURNS trigger
 LANGUAGE plpgsql
 SECURITY DEFINER
-SET search_path = public
+SET search_path = ''
 AS $$
 DECLARE
   v_actor uuid := auth.uid();
@@ -444,7 +447,7 @@ CREATE OR REPLACE FUNCTION public.notify_community_post()
 RETURNS trigger
 LANGUAGE plpgsql
 SECURITY DEFINER
-SET search_path = public
+SET search_path = ''
 AS $$
 DECLARE
   v_author_name text;

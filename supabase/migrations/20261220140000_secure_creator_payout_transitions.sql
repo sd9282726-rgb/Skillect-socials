@@ -85,7 +85,10 @@ end;
 $$;
 
 revoke all on function public.admin_transition_creator_payout(uuid, text, text, text) from public, anon;
-grant execute on function public.admin_transition_creator_payout(uuid, text, text, text) to authenticated;
+-- Deliberately keep the legacy manual-transfer transition RPC unavailable to every
+-- client role. Direct-bank automated execution is not implemented yet; no client
+-- or admin should be able to mark a payout paid through a manual reference.
+revoke all on function public.admin_transition_creator_payout(uuid, text, text, text) from public, anon, authenticated;
 
 comment on function public.admin_transition_creator_payout(uuid, text, text, text) is
-    'Admin-only manual payout state transition. Does not send money. Mark paid only after an out-of-band transfer succeeds and a transaction reference is supplied.';
+    'Disabled legacy manual payout transition. No client role may invoke this function; payout execution remains disabled until approved direct-bank UPI automation exists.';

@@ -27,6 +27,18 @@ function b2Client() {
 
 const adminHeaders = (key: string) => ({ apikey: key, Authorization: "Bearer " + key });
 
+function isAtLeast16(value: unknown, now: Date = new Date()): boolean {
+  if (typeof value !== "string") return false;
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+  if (!match) return false;
+  const year = Number(match[1]), month = Number(match[2]), day = Number(match[3]);
+  const birth = new Date(Date.UTC(year, month - 1, day));
+  if (birth.getUTCFullYear() !== year || birth.getUTCMonth() !== month - 1 || birth.getUTCDate() !== day) return false;
+  let age = now.getUTCFullYear() - year;
+  if (now.getUTCMonth() < month - 1 || (now.getUTCMonth() === month - 1 && now.getUTCDate() < day)) age--;
+  return age >= 16 && birth.getTime() <= now.getTime();
+}
+
 Deno.serve(async (request: Request) => {
   if (request.method === "OPTIONS") return new Response("ok", { headers: cors });
   if (request.method !== "POST") return json(405, { error: "Method not allowed" });
@@ -41,6 +53,19 @@ Deno.serve(async (request: Request) => {
   const user = await auth.json();
   const userId = user?.id as string | undefined;
   if (!userId) return json(401, { error: "Invalid session" });
+
+  // Enforce Skillect's 16+ community eligibility on the server. The service-role
+  // submission path bypasses client RLS, so onboarding and DOB must be checked here.
+  const profileResponse = await fetch(
+    base + "/rest/v1/profiles?select=id,onboarded,date_of_birth&id=eq." + encodeURIComponent(userId) + "&limit=1",
+    { headers: adminHeaders(service) },
+  );
+  if (!profileResponse.ok) return json(503, { error: "Could not verify profile eligibility" });
+  const profiles = await profileResponse.json();
+  const profile = Array.isArray(profiles) ? profiles[0] : null;
+  if (!profile?.onboarded || !isAtLeast16(profile.date_of_birth)) {
+    return json(403, { error: "Complete an eligible 16+ profile before publishing videos" });
+  }
 
   const account = await fetch(base + "/rest/v1/account_enforcements?select=status&user_id=eq." + encodeURIComponent(userId) + "&limit=1", { headers: adminHeaders(service) });
   if (!account.ok) return json(503, { error: "Could not verify account status" });

@@ -1,18 +1,37 @@
 -- Skillect creator monetization foundation.
--- Supports Skillect platform rewards only. Creator payouts are manual.
--- This migration is source-only until explicitly reviewed and deployed.
+-- Platform-funded rewards only. The legacy UPI payout schema is retained for
+-- compatibility, but Android payout actions remain disabled until direct-bank
+-- UPI batch automation and trusted verification are implemented.
+-- Source-only until explicitly reviewed and deployed.
 
 create table if not exists public.creator_monetization_verifications (
     creator_id uuid primary key references auth.users(id) on delete cascade,
     verification_status text not null default 'unverified'
         check (verification_status in ('unverified', 'verified_18_plus', 'rejected', 'expired')),
     age_verified_at timestamptz,
-    verified_by uuid references auth.users(id) on delete set null,
+    verified_by uuid references auth.users(id) on delete restrict,
     verification_method text,
     updated_at timestamptz not null default now(),
     constraint creator_monetization_verification_consistency check (
         (verification_status = 'verified_18_plus' and age_verified_at is not null and verified_by is not null)
         or verification_status <> 'verified_18_plus'
+    )
+);
+
+-- Financial routing must use a server-controlled country verification record,
+-- never the editable profile country or device/IP inference.
+create table if not exists public.creator_payout_country_verifications (
+    creator_id uuid primary key references auth.users(id) on delete restrict,
+    country_code text not null check (country_code ~ '^[A-Z]{2}$'),
+    verification_status text not null default 'unverified'
+        check (verification_status in ('unverified', 'verified', 'rejected', 'expired')),
+    verification_source text not null check (length(btrim(verification_source)) between 1 and 120),
+    verified_at timestamptz,
+    verified_by uuid references auth.users(id) on delete restrict,
+    updated_at timestamptz not null default now(),
+    constraint creator_payout_country_verification_consistency check (
+        (verification_status = 'verified' and verified_at is not null and verified_by is not null)
+        or verification_status <> 'verified'
     )
 );
 
@@ -65,21 +84,23 @@ create table if not exists public.creator_payout_requests (
 create index if not exists creator_payout_requests_creator_status_idx
     on public.creator_payout_requests (creator_id, status, requested_at desc);
 
--- Creators can read their own earning history and payout requests.
--- All financial writes and all verification writes are service-role/admin operations.
+-- Financial reads are scoped to the creator or active admin by RLS/RPC.
+-- Financial writes and verification writes are trusted server/admin operations.
 alter table public.creator_monetization_verifications enable row level security;
+alter table public.creator_payout_country_verifications enable row level security;
 alter table public.creator_earning_entries enable row level security;
 alter table public.creator_payout_requests enable row level security;
 
 revoke all on table public.creator_monetization_verifications from public, anon, authenticated;
+revoke all on table public.creator_payout_country_verifications from public, anon, authenticated;
 revoke all on table public.creator_earning_entries from public, anon, authenticated;
 revoke all on table public.creator_payout_requests from public, anon, authenticated;
 
 grant select on table public.creator_earning_entries to authenticated;
 grant select on table public.creator_payout_requests to authenticated;
-grant insert on table public.creator_payout_requests to authenticated;
 
 grant all on table public.creator_monetization_verifications to service_role;
+grant all on table public.creator_payout_country_verifications to service_role;
 grant all on table public.creator_earning_entries to service_role;
 grant all on table public.creator_payout_requests to service_role;
 
@@ -93,13 +114,8 @@ create policy "Creators read own payout requests"
     on public.creator_payout_requests for select to authenticated
     using (creator_id = (select auth.uid()));
 
-drop policy if exists "Creators request own payouts" on public.creator_payout_requests;
-create policy "Creators request own payouts"
-    on public.creator_payout_requests for insert to authenticated
-    with check (creator_id = (select auth.uid()));
-
--- Guard payout requests against unverified/under-18 accounts and concurrent
--- over-withdrawal. UPI/Payoneer destination details are intentionally absent.
+-- The request RPC is SECURITY DEFINER. Direct client inserts are not granted.
+-- A trigger still independently validates the authenticated caller and eligibility.
 create or replace function private.guard_creator_payout_request()
 returns trigger
 language plpgsql
@@ -109,6 +125,7 @@ as $$
 declare
     v_birth_date date;
     v_verified boolean;
+    v_verified_country text;
     v_available bigint;
     v_reserved bigint;
 begin
@@ -116,8 +133,6 @@ begin
         raise exception 'Payout requests must belong to the signed-in creator';
     end if;
 
-    -- Client inserts may only create a fresh request. Processing metadata and
-    -- completion status are controlled by trusted admin/service-role workflows.
     if new.status <> 'requested'
         or new.payment_reference is not null
         or new.processed_at is not null
@@ -147,6 +162,17 @@ begin
 
     if not v_verified then
         raise exception 'Creator monetization eligibility has not been verified';
+    end if;
+
+    select country_code
+      into v_verified_country
+      from public.creator_payout_country_verifications
+     where creator_id = new.creator_id
+       and verification_status = 'verified'
+       and verified_at is not null;
+
+    if v_verified_country is distinct from 'IN' then
+        raise exception 'UPI payouts require a verified India payout-country record';
     end if;
 
     select coalesce(sum(
@@ -241,9 +267,11 @@ create trigger prevent_creator_earning_entry_mutation
     before update or delete on public.creator_earning_entries
     for each row execute function private.prevent_creator_earning_entry_mutation();
 
+comment on table public.creator_payout_country_verifications is
+    'Server-controlled verified payout-country record used for financial routing. Never derive it from editable profile country, device locale, IP, or phone prefix.';
 comment on table public.creator_monetization_verifications is
     'Stores only an eligibility decision and audit metadata; never store PAN, Aadhaar, identity document images, or payment credentials here.';
 comment on table public.creator_earning_entries is
     'Append-only creator ledger for platform rewards and completed payouts. Analytics events are not payout evidence.';
 comment on table public.creator_payout_requests is
-    'Manual payout requests only. Intentionally contains no UPI ID, bank account, Payoneer login, PIN, OTP, or recipient credential.';
+    'Legacy India UPI payout request schema only. Android payout actions remain disabled; this is not the approved direct-bank batch payout route.';

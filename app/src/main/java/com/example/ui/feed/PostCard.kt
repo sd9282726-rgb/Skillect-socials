@@ -160,7 +160,6 @@ fun PostCard(
                 avatarUrl = author?.avatarUrl,
                 contentDescription = "${author?.displayName ?: "Member"} avatar",
                 size = 38.dp,
-                hasActiveStory = true,
                 onClick = { onAuthorClick(post.authorId) },
             )
             Spacer(modifier = Modifier.width(10.dp))

@@ -29,6 +29,14 @@ declare
 begin
   if v_actor is null then raise exception 'Sign in required' using errcode='42501'; end if;
   if p_target_id = v_actor then raise exception 'Cannot connect to yourself'; end if;
+  if not exists (
+    select 1 from public.profiles target_profile
+    where target_profile.id = p_target_id
+      and target_profile.is_private = true
+      and target_profile.account_status = 'active'
+  ) then
+    raise exception 'Connection requests are available only for active private profiles';
+  end if;
   if private.accounts_are_blocked(v_actor, p_target_id) then
     raise exception 'Blocked accounts cannot connect' using errcode='42501';
   end if;
@@ -64,6 +72,7 @@ begin
   if not found or r.target_id is distinct from auth.uid() then
     raise exception 'Connection request not found' using errcode='42501';
   end if;
+  if p_accept is null then raise exception 'A response choice is required'; end if;
   if r.status <> 'pending' then raise exception 'Request already handled'; end if;
   if p_accept then
     perform private.accept_follow_request(p_request_id);
