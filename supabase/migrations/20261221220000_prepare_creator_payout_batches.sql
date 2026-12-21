@@ -155,7 +155,7 @@ begin
                   )
            ) >= corridor.minimum_amount_minor
          order by earning.creator_id, earning.currency
-         limit 10
+         limit 5
     loop
         -- Lock the profile row while eligibility is evaluated and the obligation is created.
         select profile.id, profile.date_of_birth, profile.onboarded
@@ -489,7 +489,7 @@ begin
                   )
            ) >= corridor.minimum_amount_minor
          order by earning.creator_id, earning.currency
-         limit 10
+         limit 5
     loop
         -- Lock the profile row while eligibility is evaluated and the obligation is created.
         select profile.id, profile.date_of_birth, profile.onboarded
