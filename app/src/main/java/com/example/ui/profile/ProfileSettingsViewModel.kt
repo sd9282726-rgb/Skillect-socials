@@ -213,27 +213,9 @@ class ProfileSettingsViewModel(
         upiVpa: String,
         onResult: (String?) -> Unit,
     ) {
-        viewModelScope.launch {
-            val requestedUserId = repository.sessionStore.currentSession().userId
-            if (requestedUserId.isBlank()) {
-                val message = "Sign in to request a payout."
-                _uiState.update { it.copy(statusMessage = message) }
-                onResult(message)
-                return@launch
-            }
-            repository.requestCreatorPayout(requestedUserId, amountMinor, method, currency, upiVpa).fold(
-                onSuccess = {
-                    _uiState.update { it.copy(statusMessage = "Payout request submitted.") }
-                    refreshCreatorWallet()
-                    onResult(null)
-                },
-                onFailure = { error ->
-                    val message = error.message ?: "Payout request could not be submitted."
-                    _uiState.update { it.copy(statusMessage = message) }
-                    onResult(message)
-                },
-            )
-        }
+        val message = "UPI payouts are temporarily unavailable until verified-country onboarding and automated direct-bank batch payouts are ready."
+        _uiState.update { it.copy(statusMessage = message) }
+        onResult(message)
     }
 
     fun cancelCreatorAnalyticsRefresh() {
