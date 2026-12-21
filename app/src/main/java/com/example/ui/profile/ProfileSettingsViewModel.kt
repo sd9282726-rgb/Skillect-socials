@@ -1110,26 +1110,17 @@ class ProfileSettingsViewModel(
         }
     }
 
+    @Suppress("UNUSED_PARAMETER")
     fun transitionAdminCreatorPayout(
         requestId: String,
         nextStatus: String,
         paymentReference: String?,
         onResult: (String?) -> Unit,
     ) {
-        viewModelScope.launch {
-            repository.transitionAdminCreatorPayout(requestId, nextStatus, paymentReference).fold(
-                onSuccess = {
-                    _uiState.update { it.copy(statusMessage = "Payout request updated. No money was transferred by Skillect.") }
-                    onResult(null)
-                    refreshAdminCreatorPayouts()
-                },
-                onFailure = { error ->
-                    val message = error.message ?: "Payout request could not be updated."
-                    _uiState.update { it.copy(statusMessage = message) }
-                    onResult(message)
-                },
-            )
-        }
+        // Fail closed even if a legacy caller still invokes this method.
+        val message = "Manual payout status changes are disabled. Only bank-confirmed automated direct-bank UPI batch processing will be enabled."
+        _uiState.update { it.copy(statusMessage = message) }
+        onResult(message)
     }
 
     fun resolveMedia(mediaAssetId: String, approved: Boolean) {
