@@ -14,12 +14,15 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Switch
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -284,5 +287,154 @@ fun CreatorPayoutAdminSection(
                 }
             }
         }
+    }
+}
+
+
+@Composable
+fun CreatorPayoutAutomationAdminSection(
+    status: com.example.core.network.CreatorPayoutAutomationStatusDto?,
+    batches: List<com.example.core.network.CreatorPayoutBatchDto>,
+    isLoading: Boolean,
+    isSaving: Boolean,
+    error: String?,
+    onRefresh: () -> Unit,
+    onSavePolicy: (enabled: Boolean, maxItemAmountMinor: Long, maxBatchAmountMinor: Long, maxBatchItems: Int) -> Unit,
+    onApproveHeldBatch: (String) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    var autoApprovalEnabled by remember(status) { mutableStateOf(status?.autoApprovalEnabled ?: false) }
+    var maxItemText by remember(status) { mutableStateOf(status?.maxItemAmountMinor?.toString().orEmpty()) }
+    var maxBatchText by remember(status) { mutableStateOf(status?.maxBatchAmountMinor?.toString().orEmpty()) }
+    var maxItemsText by remember(status) { mutableStateOf(status?.maxBatchItems?.toString().orEmpty()) }
+    var selectedBatch by remember { mutableStateOf<com.example.core.network.CreatorPayoutBatchDto?>(null) }
+
+    Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Text("Creator payout automation", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+            TextButton(onClick = onRefresh, enabled = !isLoading && !isSaving) { Text("Refresh") }
+        }
+        Card {
+            Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    if (status?.autoApprovalEnabled == true) "Automatic approval is enabled" else "Automatic approval is disabled",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                Text(
+                    "Routine batches can be approved automatically within these limits. Batches that fail checks remain held for administrator review. Approval does not send money.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text("Enable automatic approval", style = MaterialTheme.typography.bodyMedium)
+                    Switch(checked = autoApprovalEnabled, onCheckedChange = { autoApprovalEnabled = it }, enabled = !isSaving)
+                }
+                OutlinedTextField(
+                    value = maxItemText,
+                    onValueChange = { maxItemText = it.filter(Char::isDigit) },
+                    label = { Text("Maximum per creator (minor units)") },
+                    supportingText = { Text("For INR, 100 minor units = ₹1") },
+                    singleLine = true,
+                    enabled = !isSaving,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                OutlinedTextField(
+                    value = maxBatchText,
+                    onValueChange = { maxBatchText = it.filter(Char::isDigit) },
+                    label = { Text("Maximum per batch (minor units)") },
+                    singleLine = true,
+                    enabled = !isSaving,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                OutlinedTextField(
+                    value = maxItemsText,
+                    onValueChange = { maxItemsText = it.filter(Char::isDigit) },
+                    label = { Text("Maximum creators per batch") },
+                    singleLine = true,
+                    enabled = !isSaving,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Button(
+                    onClick = {
+                        val itemLimit = maxItemText.toLongOrNull()
+                        val batchLimit = maxBatchText.toLongOrNull()
+                        val countLimit = maxItemsText.toIntOrNull()
+                        if (itemLimit != null && batchLimit != null && countLimit != null &&
+                            itemLimit > 0 && batchLimit > 0 && countLimit > 0
+                        ) onSavePolicy(autoApprovalEnabled, itemLimit, batchLimit, countLimit)
+                    },
+                    enabled = !isSaving &&
+                        maxItemText.toLongOrNull()?.let { it > 0 } == true &&
+                        maxBatchText.toLongOrNull()?.let { it > 0 } == true &&
+                        maxItemsText.toIntOrNull()?.let { it > 0 } == true,
+                ) {
+                    Text(if (isSaving) "Saving…" else "Save automation policy")
+                }
+                Text(
+                    "Waiting for review: ${status?.batchesWaitingForReview ?: 0}",
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                status?.lastDecisionAt?.let {
+                    Text("Last automated decision: $it", style = MaterialTheme.typography.bodySmall)
+                }
+            }
+        }
+
+        Text("Payout batches", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+        if (isLoading) {
+            CircularProgressIndicator()
+        } else if (batches.isEmpty()) {
+            Text("No payout batches have been prepared yet.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+        } else {
+            batches.forEach { batch ->
+                Card {
+                    Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                        Text("${batch.payoutRoute.replace('_', ' ')} · ${batch.currency}", fontWeight = FontWeight.SemiBold)
+                        Text("Total: ${batch.currency} ${String.format(java.util.Locale.US, "%.2f", batch.totalAmountMinor / 100.0)}")
+                        Text("${batch.itemCount} creators · ${batch.status.replace('_', ' ')}")
+                        Text(
+                            "Approval: ${batch.approvalMode} · Decision: ${batch.lastDecision ?: "pending"}",
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                        batch.lastReasonCode?.let {
+                            Text("Review reason: ${it.replace('_', ' ')}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+                        }
+                        if (batch.status == "awaiting_admin_approval") {
+                            OutlinedButton(
+                                onClick = { selectedBatch = batch },
+                                enabled = !isSaving,
+                            ) { Text("Review and approve batch") }
+                        }
+                    }
+                }
+            }
+        }
+        error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
+    }
+
+    selectedBatch?.let { batch ->
+        AlertDialog(
+            onDismissRequest = { selectedBatch = null },
+            title = { Text("Approve payout batch?") },
+            text = {
+                Text(
+                    "You are approving ${batch.itemCount} creator payouts totalling ${batch.currency} ${String.format(java.util.Locale.US, "%.2f", batch.totalAmountMinor / 100.0)}. This records approval only. It does not submit transfers or mark creators as paid.",
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        onApproveHeldBatch(batch.batchId)
+                        selectedBatch = null
+                    },
+                    enabled = !isSaving,
+                ) { Text("Approve batch") }
+            },
+            dismissButton = {
+                TextButton(onClick = { selectedBatch = null }) { Text("Cancel") }
+            },
+        )
     }
 }
