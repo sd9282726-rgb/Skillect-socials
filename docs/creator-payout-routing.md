@@ -23,9 +23,11 @@ No manual per-creator transfers are part of the intended workflow.
 
 ## India — UPI
 
-India creators are routed to UPI in INR only. A UPI ID is a destination identifier, not an outbound payout API or authorization to debit funds. No bank integration, UPI intent/deep link, Razorpay, payout aggregator, or manual transfer has been authorized.
+India creators are routed to UPI in INR only. A UPI ID is a destination identifier, not an outbound payout API or authorization to debit funds. The owner approved **Decentro** as the non-Razorpay UPI payout provider on 21 December 2026. This approval selects the provider for implementation; it does not establish that Skillect has been accepted as a Decentro merchant or that production credentials are available.
 
-**Current state: disabled.** The repository has legacy UPI destination storage, but the creator request and admin transition RPCs are revoked and the Android payout UI fails closed. No approved automated UPI execution rail exists under the current constraints. Do not enable payout requests or mark a payout paid until a compliant automated UPI execution route is explicitly approved and implemented.
+Decentro documents direct UPI payouts, JSON bulk payouts, transaction-status callbacks, account-balance callbacks, and status lookup. Its documented direct-payout request requires Decentro-issued `client_id` and `client_secret`, a Decentro `consumer_urn`, a unique alphanumeric reference, a purpose message, INR amount, UPI transfer type, recipient UPI ID, and payee name. Decentro states that its payouts are for Indian business entities and that its virtual payout account must be funded from a whitelisted account. Skillect must confirm merchant approval, account funding arrangements, limits, fees, webhook authentication, and production API access with Decentro before live execution. No creator bank account number, IFSC, bank login, UPI PIN, or OTP is required by Skillect for a UPI-ID payout.
+
+**Current state: disabled pending provider onboarding and implementation.** The repository has legacy UPI destination storage, but the creator request and admin transition RPCs are revoked and the Android payout UI fails closed. Do not enable payout requests or mark a payout paid until Decentro credentials, the consumer URN, the approved funding account, the exact callback-authentication contract, and the server-side batch/approval/submission/reconciliation implementation are in place.
 
 Never request or store a UPI PIN, OTP, bank login, bank account number, IFSC, or banking documents.
 
@@ -55,11 +57,15 @@ The server-generated `payee_id` is stable and is used for Payoneer-hosted onboar
 - Added `supabase/functions/payoneer-onboarding/index.ts` to authenticate the creator, enforce verified non-India country and adult eligibility, generate a stable Skillect `payee_id`, and request a Payoneer-hosted registration link.
 - The Payoneer onboarding function requires `PAYONEER_PROGRAM_ID`, `PAYONEER_API_TOKEN`, and `PAYONEER_API_BASE_URL` in Supabase Edge Function Secrets. It has not been deployed or exercised against a Payoneer account.
 - Payoneer active-payee status sync, admin batch preparation/approval UI and RPCs, payout submission, authenticated webhooks, scheduled reconciliation, and production corridor configuration are not yet implemented.
-- India UPI execution is not implemented and remains disabled.
+- Decentro has been selected as the India UPI provider, but its Edge Function integration, provider event verification, admin batch approval/submission, and reconciliation are not implemented. UPI execution remains disabled.
 - The migration and function are source-only on the feature branch. They have not been applied to production or deployed.
 
 ## Provider documentation
 
 - [Payoneer payee onboarding](https://www.payoneer.com/developers-docs/mass-payout/mass-payee-onboarding/)
 - [Payoneer submit mass payout](https://www.payoneer.com/developers-docs/mass-payout/mass-submit-payout/)
+- [Decentro Direct Payouts](https://docs.decentro.tech/docs/payments-direct-payouts)
+- [Decentro Initiate Payout API](https://docs.decentro.tech/reference/payments_api-initiate-payout-v3)
+- [Decentro Bulk Payouts JSON](https://docs.decentro.tech/docs/batch-payouts-json)
+- [Decentro Payout FAQs](https://docs.decentro.tech/docs/payments-payouts-faqs)
 - [NPCI UPI FAQs](https://www.npci.org.in/what-we-do/upi/faqs)
