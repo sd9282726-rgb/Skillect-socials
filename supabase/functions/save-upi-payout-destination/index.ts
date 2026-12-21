@@ -70,9 +70,11 @@ Deno.serve(async (request: Request) => {
     const restrictions = await rest(base, admin, "account_enforcements?" + query({ select: "user_id,status", user_id: "eq." + creatorId, status: "in.(suspended,permanent)", limit: "1" }));
     if (Array.isArray(restrictions) && restrictions.length) return json(403, { error: "Payout setup is unavailable for restricted accounts" });
 
-    await rest(base, admin, "creator_upi_payout_destinations?on_conflict=creator_id", "POST", {
-      creator_id: creatorId, upi_vpa: vpa, payee_name: name, updated_at: new Date().toISOString(),
-    }, "resolution=merge-duplicates,return=minimal");
+    await rest(base, admin, "rpc/save_creator_upi_payout_destination", "POST", {
+      p_creator_id: creatorId,
+      p_upi_vpa: vpa,
+      p_payee_name: name,
+    });
     const at = vpa.indexOf("@");
     return json(200, {
       saved: true,
