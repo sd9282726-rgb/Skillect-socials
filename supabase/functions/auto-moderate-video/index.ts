@@ -31,6 +31,12 @@ Deno.serve(async(req:Request)=>{
   try{return await fetch(input,{...init,signal:controller.signal});}finally{clearTimeout(timer);}
  };
  const recordPending=async(reason:string)=>{await cleanupFetch(base+"/rest/v1/media_assets?id=eq."+encodeURIComponent(asset),{method:"PATCH",headers:{...headers,"Content-Type":"application/json"},body:JSON.stringify({status:"pending",reviewed_at:null,decision_reason:reason})}).catch(()=>undefined);};
+ let ownerId="";
+ const assetLookup=await fetchWithinBudget(base+"/rest/v1/media_assets?select=owner_id,post_id,status&id=eq."+encodeURIComponent(asset)+"&limit=1",{headers});
+ const assetRows=assetLookup.ok?await assetLookup.json():[];
+ if(!assetRows[0]||assetRows[0].post_id!==post) return json(404,{error:"Moderation asset does not match the post"});
+ ownerId=String(assetRows[0].owner_id||"");
+ if(!ownerId) return json(404,{error:"Moderation asset owner is missing"});
  let fileName="";
  try{
   const source=await fetchWithinBudget(url);if(!source.ok)throw new Error("Could not retrieve uploaded video");
@@ -55,7 +61,7 @@ Deno.serve(async(req:Request)=>{
   if(d.decision==="unsafe"){
    const p=await fetchWithinBudget(base+"/rest/v1/posts?id=eq."+encodeURIComponent(post),{method:"PATCH",headers:{...headers,"Content-Type":"application/json"},body:JSON.stringify({moderation_hidden:true})});if(!p.ok)throw new Error("Could not hide unsafe video");
    const a=await fetchWithinBudget(base+"/rest/v1/media_assets?id=eq."+encodeURIComponent(asset),{method:"PATCH",headers:{...headers,"Content-Type":"application/json"},body:JSON.stringify({status:"rejected",provider:"gemini-video-auto",reviewed_at:new Date().toISOString(),decision_reason:"Gemini automatic review: "+reason})});if(!a.ok)throw new Error("Could not save rejection");
-   const n=await cleanupFetch(base+"/rest/v1/notifications",{method:"POST",headers:{...headers,"Content-Type":"application/json",Prefer:"return=minimal"},body:JSON.stringify({user_id:x.owner_id,actor_id:null,type:"moderation_removed",entity_type:"post",entity_id:post,message:"Your video was removed because it was found to contain inappropriate content."})}).catch(()=>null);
+   const n=await cleanupFetch(base+"/rest/v1/notifications",{method:"POST",headers:{...headers,"Content-Type":"application/json",Prefer:"return=minimal"},body:JSON.stringify({user_id:ownerId,actor_id:null,type:"moderation_removed",entity_type:"post",entity_id:post,message:"Your video was removed because it was found to contain inappropriate content."})}).catch(()=>null);
    if(!n?.ok)console.error("gemini_video_moderation_notification_failed");
    return json(200,{status:"rejected",removed:true,notified:Boolean(n?.ok)});
   }
