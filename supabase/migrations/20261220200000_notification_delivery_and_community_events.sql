@@ -141,6 +141,9 @@ BEGIN
 END;
 $$;
 
+-- Replace the legacy queue trigger; keeping both would call send-push twice
+-- for every notification and deliver duplicate Android notifications.
+DROP TRIGGER IF EXISTS enqueue_android_push_for_notifications ON public.notifications;
 DROP TRIGGER IF EXISTS trg_dispatch_notification_push ON public.notifications;
 CREATE TRIGGER trg_dispatch_notification_push
 AFTER INSERT ON public.notifications
