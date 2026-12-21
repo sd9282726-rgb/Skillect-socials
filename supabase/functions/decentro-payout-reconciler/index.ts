@@ -128,7 +128,7 @@ Deno.serve(async (request: Request) => {
         const response = await fetch(endpoint + "?" + query, {
           method: "GET",
           headers: { client_id: clientId, client_secret: clientSecret },
-          signal: AbortSignal.timeout(8_000),
+          signal: AbortSignal.timeout(6_000),
         });
         raw = await response.text();
         httpOk = response.ok;
