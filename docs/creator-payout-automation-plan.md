@@ -39,16 +39,20 @@ Repository work now includes:
 - A service-only worker path for batch preparation, while the authenticated admin path remains available.
 - A server-side `payoneer-onboarding` Edge Function that authenticates the creator, requires verified adult eligibility and verified non-India country, creates a Payoneer registration link, and refuses country-mapping changes or disabled/active mappings.
 
+Implemented in source, still blocked from activation:
+- Payoneer payee status synchronization through the provider status API; only Active payees are eligible.
+- Payoneer Mass Payout submission for approved batches and per-client-reference status polling.
+
 Still blocked / not implemented:
-- Payoneer program approval, program ID, API token, and confirmed account-specific coverage.
-- Payoneer active-payee status synchronization, mass payout submission, exact signed webhook contract, and scheduled reconciliation.
+- Payoneer program approval, program ID, API token, funding/prefunding, and confirmed country/currency/method coverage.
+- Account-specific authenticated payout webhook handling and terminal settlement ledger posting. Pending and Pending Payee remain pending; Transferred also remains pending because the provider documents that a bank delivery can still fail after that status. Cancelled is recorded as failed and held; no automatic retry.
 - Deploying/scheduling the worker and setting its cron secret after migration review. Supabase Cron can invoke the Edge Function on a recurring schedule; no cron job or secret has been configured.
 - Decentro merchant onboarding, consumer URN, client credentials, approved funding/whitelisted account, staging verification, and production authorization.
 - Deploying the Decentro executor/reconciler and setting the server-only secrets after explicit deployment approval.
 - Decentro callback authentication remains unimplemented pending written provider confirmation; current source uses status polling.
 - Verified payout-country onboarding workflow and production activation.
 
-Required Payoneer Edge Function Secrets (never put these in Android, GitHub, or chat): `PAYONEER_PROGRAM_ID`, `PAYONEER_API_TOKEN`, and `PAYONEER_API_BASE_URL`. The base URL must be the official HTTPS Payoneer production or sandbox API host. Supabase runtime secrets are supplied by the platform.
+Required Payoneer Edge Function Secrets (never put these in Android, GitHub, or chat): `PAYONEER_PROGRAM_ID`, `PAYONEER_API_TOKEN`, `PAYONEER_API_BASE_URL`, `PAYONEER_PAYOUT_EXECUTOR_SECRET`, and `PAYONEER_PAYOUTS_ENABLED`. Production additionally requires `PAYONEER_PRODUCTION_PAYOUTS_ENABLED=true`. The base URL must be the official HTTPS Payoneer production or sandbox API host. Supabase runtime secrets are supplied by the platform.
 
 ## Security and operational controls
 
@@ -73,7 +77,7 @@ The migrations, Decentro executor/reconciler Edge Functions, payout automation w
 4. Schedule a recurring HTTP POST to `/functions/v1/payout-automation-worker`, sending the publishable key in `apikey` and the Vault secret in `x-payout-cron-secret`.
 5. Monitor `cron.job_run_details`, Edge Function logs, and `private.creator_payout_auto_approval_events`.
 
-The payout automation worker prepares batches and records automatic approval decisions, then invokes the Decentro reconciler and executor in parallel only when DECENTRO_PAYOUTS_ENABLED=true, the executor secret is present, and the production flag (if applicable) is enabled. The executor submits only previously approved India UPI batches; the reconciler polls by the original client reference or Decentro transaction ID. One scheduled worker invocation now drives the source pipeline. Nothing has been deployed or scheduled.
+The payout automation worker prepares batches and records automatic approval decisions, then invokes Decentro and Payoneer status/reconciliation/execution functions only when each provider's separate enable flags and server-side credentials are configured. For Payoneer, the worker also polls payee status before future runs can submit to payees that become Active. One scheduled worker invocation now drives the source pipeline. Nothing has been deployed or scheduled.
 
 ## Official references
 
@@ -90,4 +94,4 @@ The payout automation worker prepares batches and records automatic approval dec
 - Preparation limits each route/currency batch to 10 items, and the executor is limited to 10 items per run and INR 1–100,000 per UPI instruction. It uses stable alphanumeric references and never creates a new reference after an ambiguous request.
 - Required Edge Function Secrets: DECENTRO_CLIENT_ID, DECENTRO_CLIENT_SECRET, DECENTRO_CONSUMER_URN, DECENTRO_PAYOUT_EXECUTOR_SECRET, DECENTRO_ENVIRONMENT (staging or production), DECENTRO_PAYOUTS_ENABLED (true only when intentionally activated). Production also requires DECENTRO_PRODUCTION_PAYOUTS_ENABLED=true. No secret values belong in GitHub, Android, or chat.
 - The public Decentro API reference documents transaction-status callbacks but the exact account-specific callback authentication/signature contract has not been confirmed. Callback ingestion is intentionally not implemented; scheduled status polling is the current reconciliation path.
-- Decentro's V3 reference distinguishes api_status from transaction_status; only the latter controls settlement. See https://docs.decentro.tech/reference/payments_api-initiate-payout-v3, https://docs.decentro.tech/reference/payments_api-get-transaction-status-v3, and https://docs.decentro.tech/reference/payments_api-payouts-v3.
+- Decentro's V3 reference distinguishes api_status from transaction_status; only the latter controls settlement. See https://docs.decentro.tech/reference/payments_api-initiate-payout-v3, https://docs.decentro.tech/reference/payments_api-get-transaction-status-v3, and https://docs.decentro.tech/reference/payments_api-payouts-v3.\n## Payoneer Mass Payout source implementation\n\n- payoneer-payee-status-sync polls the program's payee status endpoint. Only provider status Active maps to the private active state; unknown values stay pending_review.\n- payoneer-payout-executor claims one approved international batch and submits a Payments array to POST /v4/programs/{program_id}/masspayouts. Each instruction uses the stored payee_id, stable client_reference_id, currency, amount, and a short description. The API acknowledgement is recorded as pending, never paid.\n- payoneer-payout-reconciler polls GET /v4/programs/{program_id}/payouts/{client_reference_id}/status. Pending and Pending Payee remain pending. Transferred also remains pending because Payoneer's published status guide warns that a bank payout can still fail after this state. Cancelled becomes failed and is held for review.\n- Currency minor-unit precision is read from the enabled country/currency corridor and must match across every country in a batch. The source path uses 10-item batches, below the provider's published 500-instruction maximum.\n- No Payoneer payout webhook is consumed yet because the exact account/program-specific authentication and terminal delivery event must be confirmed with Payoneer. No Payoneer ledger debit is written by the current status polling path; creators are not marked paid on an intermediate Transferred state.\n- Payoneer documents pre-funding the program balance before submission. Skillect must confirm its own funding workflow and program permissions before enabling this path.
