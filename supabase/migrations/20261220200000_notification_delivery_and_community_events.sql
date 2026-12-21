@@ -61,7 +61,7 @@ CREATE OR REPLACE FUNCTION public.upsert_my_notification_preferences(
 RETURNS void
 LANGUAGE plpgsql
 SECURITY DEFINER
-SET search_path = public
+SET search_path = ''
 AS $
 DECLARE
   v_user_id uuid := auth.uid();
@@ -152,7 +152,7 @@ CREATE OR REPLACE FUNCTION public.handle_post_like_change()
 RETURNS trigger
 LANGUAGE plpgsql
 SECURITY DEFINER
-SET search_path = public
+SET search_path = ''
 AS $$
 DECLARE
   v_author_id uuid;
@@ -185,7 +185,7 @@ CREATE OR REPLACE FUNCTION public.handle_post_comment_change()
 RETURNS trigger
 LANGUAGE plpgsql
 SECURITY DEFINER
-SET search_path = public
+SET search_path = ''
 AS $$
 DECLARE
   v_post_author uuid;
@@ -247,7 +247,7 @@ CREATE OR REPLACE FUNCTION public.handle_follow_change()
 RETURNS trigger
 LANGUAGE plpgsql
 SECURITY DEFINER
-SET search_path = public
+SET search_path = ''
 AS $$
 BEGIN
   PERFORM set_config('app.internal_trigger', 'on', true);
@@ -278,7 +278,7 @@ CREATE OR REPLACE FUNCTION public.handle_new_message_updates()
 RETURNS trigger
 LANGUAGE plpgsql
 SECURITY DEFINER
-SET search_path = public
+SET search_path = ''
 AS $$
 BEGIN
   UPDATE public.conversations SET updated_at = now() WHERE id = NEW.conversation_id;
@@ -301,7 +301,7 @@ CREATE OR REPLACE FUNCTION public.handle_community_member_change()
 RETURNS trigger
 LANGUAGE plpgsql
 SECURITY DEFINER
-SET search_path = public
+SET search_path = ''
 AS $$
 BEGIN
   IF TG_OP = 'INSERT' THEN
@@ -337,7 +337,7 @@ CREATE OR REPLACE FUNCTION public.notify_community_join_request()
 RETURNS trigger
 LANGUAGE plpgsql
 SECURITY DEFINER
-SET search_path = public
+SET search_path = ''
 AS $$
 DECLARE
   v_name text;
@@ -378,7 +378,7 @@ CREATE OR REPLACE FUNCTION public.notify_community_join_approval()
 RETURNS trigger
 LANGUAGE plpgsql
 SECURITY DEFINER
-SET search_path = public
+SET search_path = ''
 AS $$
 DECLARE
   v_actor uuid := auth.uid();
@@ -411,7 +411,7 @@ CREATE OR REPLACE FUNCTION public.notify_community_join_rejection()
 RETURNS trigger
 LANGUAGE plpgsql
 SECURITY DEFINER
-SET search_path = public
+SET search_path = ''
 AS $$
 DECLARE
   v_actor uuid := auth.uid();
@@ -444,7 +444,7 @@ CREATE OR REPLACE FUNCTION public.notify_community_post()
 RETURNS trigger
 LANGUAGE plpgsql
 SECURITY DEFINER
-SET search_path = public
+SET search_path = ''
 AS $$
 DECLARE
   v_author_name text;
