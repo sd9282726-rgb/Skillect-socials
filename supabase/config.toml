@@ -32,3 +32,12 @@ verify_jwt = false
 
 [functions.decentro-payout-reconciler]
 verify_jwt = false
+
+[functions.payoneer-payee-status-sync]
+verify_jwt = false
+
+[functions.payoneer-payout-executor]
+verify_jwt = false
+
+[functions.payoneer-payout-reconciler]
+verify_jwt = false
