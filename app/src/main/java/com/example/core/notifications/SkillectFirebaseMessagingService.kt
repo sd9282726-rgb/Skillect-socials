@@ -89,11 +89,14 @@ class SkillectFirebaseMessagingService : FirebaseMessagingService() {
         val title = message.notification?.title ?: message.data["title"] ?: getString(R.string.app_name)
         val body = message.notification?.body ?: message.data["body"] ?: ""
         val rawType = message.data["type"] ?: "social"
+        // Normalize the database notification types emitted by send-push.
+        // Keeping these aligned ensures taps open the correct destination.
         val type = when (rawType) {
             "new_message", "message" -> "message"
-            "follow" -> "profile"
-            "like", "comment", "reply", "repost" -> "post"
-            "community" -> "community"
+            "follow", "new_follower" -> "profile"
+            "like", "post_like", "comment", "post_comment", "reply", "repost", "post_repost" -> "post"
+            "community", "community_post", "community_update" -> "community"
+            "safety" -> "safety"
             else -> rawType
         }
         val channelId = when (type) {
