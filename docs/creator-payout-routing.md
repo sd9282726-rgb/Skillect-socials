@@ -27,7 +27,7 @@ India creators are routed to UPI in INR only. A UPI ID is a destination identifi
 
 Decentro documents direct UPI payouts, JSON bulk payouts, transaction-status callbacks, account-balance callbacks, and status lookup. Its documented direct-payout request requires Decentro-issued `client_id` and `client_secret`, a Decentro `consumer_urn`, a unique alphanumeric reference, a purpose message, INR amount, UPI transfer type, recipient UPI ID, and payee name. Decentro states that its payouts are for Indian business entities and that its virtual payout account must be funded from a whitelisted account. Skillect must confirm merchant approval, account funding arrangements, limits, fees, webhook authentication, and production API access with Decentro before live execution. No creator bank account number, IFSC, bank login, UPI PIN, or OTP is required by Skillect for a UPI-ID payout.
 
-**Current state: disabled pending provider onboarding and implementation.** The repository has legacy UPI destination storage, but the creator request and admin transition RPCs are revoked and the Android payout UI fails closed. Do not enable payout requests or mark a payout paid until Decentro credentials, the consumer URN, the approved funding account, the exact callback-authentication contract, and the server-side batch/approval/submission/reconciliation implementation are in place.
+**Current state: execution adapter and polling reconciliation are implemented in source, but payouts remain disabled.** Skillect must still complete Decentro merchant onboarding, obtain the assigned consumer URN and credentials, confirm its approved funding/whitelisted source account, verify the staging request/response contract, and confirm the authenticated callback contract before any live activation. Production additionally requires an explicit production enable flag. Never treat an API-level acceptance as transaction success.
 
 Never request or store a UPI PIN, OTP, bank login, bank account number, IFSC, or banking documents.
 
@@ -38,7 +38,7 @@ Never request or store a UPI PIN, OTP, bank login, bank account number, IFSC, or
 - It uses the Supabase server-side admin-key helper. Creators do not need Decentro accounts and never receive provider credentials.
 - JWT verification is explicitly enabled for this function.
 - Because the `private` schema is not assumed to be exposed through PostgREST, the Edge Function writes through `public.save_creator_upi_payout_destination`, a narrowly scoped `SECURITY DEFINER` RPC executable only by `service_role`; it writes to the private table and validates the VPA/name again in SQL.
-- This endpoint only saves or updates a destination. It does not create payout obligations, submit transfers, or enable payout intake. UPI remains disabled until batch approval, Decentro submission, callback verification, and reconciliation are implemented and deployed.
+- This endpoint only saves or updates a destination. It does not create payout obligations, submit transfers, or enable payout intake.
 
 ## Worldwide excluding India — Payoneer
 
@@ -57,7 +57,7 @@ The server-generated `payee_id` is stable and is used for Payoneer-hosted onboar
 - Provider credentials are server-side only.
 - Batch approval is a single explicit Skillect admin action. No transfer occurs before approval.
 - Stable client references, unique constraints, event deduplication, reconciliation, and append-only ledger debits prevent duplicate payment and false settlement.
-- Provider webhooks must not update payout state until their exact program-specific signature/authentication contract is implemented and verified.
+- Provider webhooks must not update payout state until their exact program-specific signature/authentication contract is implemented and verified. The current Decentro source path uses status polling only.
 
 ## Repository implementation status
 
@@ -67,10 +67,15 @@ The server-generated `payee_id` is stable and is used for Payoneer-hosted onboar
 - The Payoneer onboarding function requires `PAYONEER_PROGRAM_ID`, `PAYONEER_API_TOKEN`, and `PAYONEER_API_BASE_URL` in Supabase Edge Function Secrets. It has not been deployed or exercised against a Payoneer account.
 - Added source-only `prepare_creator_payout_batches()` and `approve_creator_payout_batch(uuid)` RPCs. Preparation allocates unallocated platform-reward ledger entries once. Added `auto_approve_creator_payout_batches()`, a service-role-only worker RPC that approves only batches passing explicit per-item, per-batch, item-count, eligibility, destination, corridor, and totals checks; all other batches are held and logged. Neither approval path submits a payment.
 - Added `supabase/functions/payout-automation-worker/index.ts` to run preparation and automatic approval from a trusted scheduled invocation. It is protected by `PAYOUT_AUTOMATION_CRON_SECRET` and uses server-side Supabase credentials only. Schedule it with Supabase Cron after deployment; the function is not deployed or scheduled yet.
-- Automatic approval is fail-closed by default. An active admin must explicitly enable it and configure all three positive limits through `update_creator_payout_auto_approval_config(...)`. The admin dashboard controls for this policy are not yet wired into the Android admin UI.
+- Automatic approval is fail-closed by default. An active admin must explicitly enable it and configure all three positive limits through `update_creator_payout_auto_approval_config(...)`. The Android admin moderation hub exposes these controls and exception review.
 - Added a private provider/country/currency corridor allowlist. All corridors start disabled; they must be explicitly enabled only after Skillect's provider onboarding, limits, currency support, and funding arrangements are confirmed.
-- The admin batch review UI, payout submission, authenticated webhooks, scheduled reconciliation, provider-confirmed ledger settlement, and production corridor configuration are not yet implemented.
-- Decentro has been selected as the India UPI provider. Its live payout submission adapter, authenticated provider event verification, status polling, reconciliation, and settlement ledger writer are not implemented. UPI execution remains disabled.
+- The Android admin batch review and policy controls are connected in source. The Decentro submit adapter, atomic batch claim, provider status polling queue, and provider-confirmed ledger settlement RPC are also committed in source. They are not deployed.
+- Decentro has been selected as the India UPI provider. The source-only `decentro-payout-executor` calls the documented V3 UPI initiate endpoint using Skillect's server-side `client_id`, `client_secret`, and assigned `consumer_urn`; it claims one approved batch atomically, uses stable alphanumeric references, and never retries an ambiguous submission.
+- The source-only `decentro-payout-reconciler` polls the V3 transaction-status endpoint by Decentro transaction ID or the original client reference. Polling is rate-limited per item and does not re-initiate transfers.
+- `record_decentro_payout_result(...)` creates the immutable creator-ledger debit and marks an obligation paid only for transaction status `SUCCESS`. `PENDING`, `UNKNOWN`, transport errors, and mismatched responses do not mark a creator paid. `FAILURE` is held for reconciliation; it does not trigger an automatic retry.
+- Both functions require `DECENTRO_PAYOUTS_ENABLED=true`, a server-only executor secret, the provider credentials, consumer URN, and an explicit `DECENTRO_ENVIRONMENT`. Production additionally requires `DECENTRO_PRODUCTION_PAYOUTS_ENABLED=true`. No values have been configured and neither function is deployed.
+- The executor is capped at 100 items per batch and the documented UPI amount range of INR 1 to INR 100,000 per transaction. Larger or malformed batches are blocked before provider submission.
+- Decentro's exact callback authentication/signature contract is not established by the public reference pages reviewed; webhook processing is intentionally not implemented. Status polling is the current fallback reconciliation mechanism. UPI execution remains disabled.
 - The migration and function are source-only on the feature branch. They have not been applied to production or deployed.
 
 ## Provider documentation
