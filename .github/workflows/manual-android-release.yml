@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
   push:
     branches:
-      - design/skillect-orange-studio-ui
+      - release/2.2.9-stability
 
 permissions:
   contents: read
@@ -20,9 +20,9 @@ jobs:
       - name: Verify release version
         run: |
           set -euo pipefail
-          grep -q 'versionCode = 40' app/build.gradle.kts
-          grep -q 'versionName = "2.2.8"' app/build.gradle.kts
-          echo "Building Skillect 2.2.8 (40) from the checked-out source without replacing app files."
+          grep -q 'versionCode = 41' app/build.gradle.kts
+          grep -q 'versionName = "2.2.9"' app/build.gradle.kts
+          echo "Building Skillect 2.2.9 (41) from the checked-out source without replacing app files."
 
       - name: Set up JDK 17
         uses: actions/setup-java@v4
