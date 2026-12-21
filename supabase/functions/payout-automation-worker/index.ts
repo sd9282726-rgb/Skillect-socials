@@ -78,6 +78,12 @@ Deno.serve(async (request: Request) => {
     // Preparation and approval are database-only. Provider execution is a separate,
     // explicitly disabled-by-default server function. A single scheduled invocation
     // reconciles older items and submits one newly approved small batch in parallel.
+    // IMPORTANT OWNER CONTROL: this worker must never connect to the owner's bank,
+    // call a bank-transfer/payment-initiation API, create a UPI collect request, or
+    // initiate a debit/mandate from the owner's bank account. Provider executors may
+    // only disburse from provider balances that Skillect's owner has manually funded
+    // outside this app and that the provider confirms as available. Never add bank
+    // payment-initiation credentials or endpoints to this worker.
     const prepared = await callRpc<Array<Record<string, unknown>>>(
       base,
       adminKey,
