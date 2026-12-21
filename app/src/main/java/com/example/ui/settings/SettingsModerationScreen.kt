@@ -129,6 +129,25 @@ fun SettingsScreen(
                 }
             }
 
+            if (privacyOptionsRequired) {
+                item {
+                    SkillectCard(modifier = Modifier.fillMaxWidth()) {
+                        Text("Privacy choices", style = MaterialTheme.typography.titleMedium)
+                        Spacer(modifier = Modifier.height(6.dp))
+                        Text(
+                            "Review or change the advertising consent choices available for this device.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Spacer(modifier = Modifier.height(10.dp))
+                        SkillectOutlinedButton(
+                            text = "Manage privacy choices",
+                            onClick = { SkillectAds.showPrivacyOptions(context) },
+                        )
+                    }
+                }
+            }
+
             // Theme Preferences (Dark-First + Light Mode support)
             item {
                 SkillectCard(modifier = Modifier.fillMaxWidth()) {
@@ -191,25 +210,6 @@ fun SettingsScreen(
                     }
                 }
             } else {
-                if (privacyOptionsRequired) {
-                    item {
-                        SkillectCard(modifier = Modifier.fillMaxWidth()) {
-                            Text("Privacy choices", style = MaterialTheme.typography.titleMedium)
-                            Spacer(modifier = Modifier.height(6.dp))
-                            Text(
-                                "Review or change the advertising consent choices available for this device.",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                            Spacer(modifier = Modifier.height(10.dp))
-                            SkillectOutlinedButton(
-                                text = "Manage privacy choices",
-                                onClick = { SkillectAds.showPrivacyOptions(context) },
-                            )
-                        }
-                    }
-                }
-
                 // Privacy & 16+ Safety Controls
                 item {
                     var isPrivate by remember(myProfile) { mutableStateOf(myProfile?.isPrivate ?: false) }
