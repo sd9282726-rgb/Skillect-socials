@@ -56,50 +56,6 @@ Deno.serve(async (request: Request) => {
         }),
       });
       if (!approved.ok) return json(503, { error: "Could not save moderator approval" });
-      if (asset.post_id) {
-        const hide = await fetch(base + "/rest/v1/posts?id=eq." + asset.post_id, {
-          method: "PATCH",
-          headers: { ...h(service), "Content-Type": "application/json", Prefer: "return=minimal" },
-          body: JSON.stringify({ moderation_hidden: true }),
-        });
-        if (!hide.ok) {
-          await fetch(base + "/rest/v1/media_assets?id=eq." + id, {
-            method: "PATCH",
-            headers: { ...h(service), "Content-Type": "application/json", Prefer: "return=minimal" },
-            body: JSON.stringify({ status: "quarantined", reviewed_at: null, decision_reason: "Could not safely hide post while checking its other media" }),
-          });
-          return json(503, { error: "Could not safely update post visibility" });
-        }
-        const remainingResponse = await fetch(
-          base + "/rest/v1/media_assets?select=id&post_id=eq." + asset.post_id + "&status=neq.approved&limit=1",
-          { headers: h(service) },
-        );
-        if (!remainingResponse.ok) {
-          await fetch(base + "/rest/v1/media_assets?id=eq." + id, {
-            method: "PATCH",
-            headers: { ...h(service), "Content-Type": "application/json", Prefer: "return=minimal" },
-            body: JSON.stringify({ status: "quarantined", reviewed_at: null, decision_reason: "Could not verify all attached media approvals" }),
-          });
-          return json(503, { error: "Could not verify the other media attached to this post" });
-        }
-        const remaining = await remainingResponse.json();
-        if (Array.isArray(remaining) && remaining.length > 0) {
-          return json(200, { status: "approved_waiting_for_other_media", post_id: asset.post_id, post_published: false });
-        }
-        const publish = await fetch(base + "/rest/v1/posts?id=eq." + asset.post_id, {
-          method: "PATCH",
-          headers: { ...h(service), "Content-Type": "application/json", Prefer: "return=minimal" },
-          body: JSON.stringify({ moderation_hidden: false }),
-        });
-        if (!publish.ok) {
-          await fetch(base + "/rest/v1/media_assets?id=eq." + id, {
-            method: "PATCH",
-            headers: { ...h(service), "Content-Type": "application/json", Prefer: "return=minimal" },
-            body: JSON.stringify({ status: "quarantined", reviewed_at: null, decision_reason: "All media was reviewed but post publication failed; review required" }),
-          });
-          return json(503, { error: "Post remains hidden because publication failed" });
-        }
-      }
       return json(200, { status: "approved", post_id: asset.post_id, post_published: Boolean(asset.post_id) });
     }
 
@@ -173,14 +129,6 @@ Deno.serve(async (request: Request) => {
     : publicPrefix + rawPath;
 
   if (decision === "approve") {
-    if (asset.post_id) {
-      const hide = await fetch(base + "/rest/v1/posts?id=eq." + asset.post_id, {
-        method: "PATCH",
-        headers: { ...h(service), "Content-Type": "application/json", Prefer: "return=minimal" },
-        body: JSON.stringify({ moderation_hidden: true }),
-      });
-      if (!hide.ok) return json(503, { error: "Could not safely hide the post before approving media" });
-    }
     const approved = await fetch(base + "/rest/v1/media_assets?id=eq." + id + "&status=in.(pending,quarantined)", {
       method: "PATCH",
       headers: { ...h(service), "Content-Type": "application/json", Prefer: "return=minimal" },
