@@ -551,7 +551,8 @@ fun FeedScreen(
                                 else reportTarget = post
                             },
                         )
-                        if (showAds && index == 6) {
+                        // Insert a native ad after each 8 organic posts in the scrollable feed.
+                        if (showAds && (index + 1) % 8 == 0) {
                             SkillectNativeAd(
                                 modifier = Modifier
                                     .fillMaxWidth()
