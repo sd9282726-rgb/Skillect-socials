@@ -148,7 +148,7 @@ Deno.serve(async (request: Request) => {
       reason: "PAYONEER_PAYOUTS_ENABLED is not true",
     };
     const payoneerSecret = Deno.env.get("PAYONEER_PAYOUT_EXECUTOR_SECRET");
-    const payoneerBaseUrl = (Deno.env.get("PAYONEER_API_BASE_URL") ?? "").replace(/\\/$/, "");
+    const payoneerBaseUrl = (Deno.env.get("PAYONEER_API_BASE_URL") ?? "").replace(/\/$/, "");
     const payoneerEnvironmentConfigured =
       payoneerBaseUrl === "https://api.sandbox.payoneer.com" ||
       payoneerBaseUrl === "https://api.payoneer.com";
