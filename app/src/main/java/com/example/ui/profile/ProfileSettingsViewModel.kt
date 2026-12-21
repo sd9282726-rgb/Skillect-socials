@@ -205,20 +205,31 @@ class ProfileSettingsViewModel(
         _uiState.update { it.copy(isLoadingCreatorWallet = false) }
     }
 
-    fun requestCreatorWalletPayout(amountMinor: Long, method: String, currency: String, upiVpa: String) {
+    fun requestCreatorWalletPayout(
+        amountMinor: Long,
+        method: String,
+        currency: String,
+        upiVpa: String,
+        onResult: (String?) -> Unit,
+    ) {
         viewModelScope.launch {
             val requestedUserId = repository.sessionStore.currentSession().userId
             if (requestedUserId.isBlank()) {
-                _uiState.update { it.copy(statusMessage = "Sign in to request a payout.") }
+                val message = "Sign in to request a payout."
+                _uiState.update { it.copy(statusMessage = message) }
+                onResult(message)
                 return@launch
             }
             repository.requestCreatorPayout(requestedUserId, amountMinor, method, currency, upiVpa).fold(
                 onSuccess = {
                     _uiState.update { it.copy(statusMessage = "Payout request submitted.") }
                     refreshCreatorWallet()
+                    onResult(null)
                 },
                 onFailure = { error ->
-                    _uiState.update { it.copy(statusMessage = error.message ?: "Payout request could not be submitted.") }
+                    val message = error.message ?: "Payout request could not be submitted."
+                    _uiState.update { it.copy(statusMessage = message) }
+                    onResult(message)
                 },
             )
         }
