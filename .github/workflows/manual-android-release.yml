@@ -57,8 +57,36 @@ jobs:
           case "${SUPABASE_ANON_KEY}" in
             *YOUR_SUPABASE_ANON_KEY*|"") echo "::error::SUPABASE_ANON_KEY is still a placeholder."; exit 1 ;;
           esac
-          printf 'SUPABASE_URL=%s\nSUPABASE_ANON_KEY=%s\n' "${SUPABASE_URL}" "${SUPABASE_ANON_KEY}" > "$GITHUB_WORKSPACE/.env"
+          printf 'SUPABASE_URL=%s\nSUPABASE_ANON_KEY=%s\nADMOB_APP_ID=%s\nADMOB_NATIVE_AD_UNIT_ID=%s\nADMOB_TEST_MODE=false\n' \
+            "${SUPABASE_URL}" "${SUPABASE_ANON_KEY}" \
+            "ca-app-pub-9242121456218968~2628220532" \
+            "ca-app-pub-9242121456218968/2945107277" > "$GITHUB_WORKSPACE/.env"
           chmod 600 "$GITHUB_WORKSPACE/.env"
+
+      - name: Restore Firebase Android client configuration
+        env:
+          GOOGLE_SERVICES_JSON_BASE64: ${{ secrets.GOOGLE_SERVICES_JSON_BASE64 }}
+        run: |
+          set -euo pipefail
+          if [ -z "${GOOGLE_SERVICES_JSON_BASE64}" ]; then
+            echo "::error::Missing GOOGLE_SERVICES_JSON_BASE64 GitHub Actions secret."
+            exit 1
+          fi
+          mkdir -p "$GITHUB_WORKSPACE/app"
+          printf '%s' "$GOOGLE_SERVICES_JSON_BASE64" | base64 --decode > "$GITHUB_WORKSPACE/app/google-services.json"
+          test -s "$GITHUB_WORKSPACE/app/google-services.json"
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          config = json.loads(Path("app/google-services.json").read_text())
+          clients = config.get("client", [])
+          assert any(
+              item.get("client_info", {}).get("android_client_info", {}).get("package_name") == "com.skillect.app"
+              for item in clients
+          ), "Firebase config does not contain the com.skillect.app Android client"
+          assert config.get("project_info", {}).get("project_id"), "Firebase project_id is missing"
+          print("Firebase Android configuration validated for com.skillect.app")
+          PY
 
       - name: Restore private release keystore
         env:
