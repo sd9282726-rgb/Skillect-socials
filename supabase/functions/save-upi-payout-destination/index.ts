@@ -10,9 +10,15 @@ const json = (status: number, body: Record<string, unknown>) =>
 const query = (values: Record<string, string>) => new URLSearchParams(values).toString();
 
 async function rest(base: string, key: string, path: string, method = "GET", body?: unknown, prefer?: string) {
+  const headers: Record<string, string> = {
+    apikey: key,
+    "Content-Type": "application/json",
+    ...(prefer ? { Prefer: prefer } : {}),
+  };
+  if (!key.startsWith("sb_secret_")) headers.Authorization = "Bearer " + key;
   const response = await fetch(base + "/rest/v1/" + path, {
     method,
-    headers: { apikey: key, Authorization: "Bearer " + key, "Content-Type": "application/json", ...(prefer ? { Prefer: prefer } : {}) },
+    headers,
     body: body === undefined ? undefined : JSON.stringify(body),
   });
   const raw = await response.text();
