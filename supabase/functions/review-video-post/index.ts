@@ -206,8 +206,9 @@ Deno.serve(async (request: Request) => {
         await fetch(base + "/rest/v1/media_assets?id=eq." + id, {
           method: "PATCH",
           headers: { ...h(service), "Content-Type": "application/json", Prefer: "return=minimal" },
-          body: JSON.stringify({ status: "quarantined", reviewed_at: null, decision_reason: "Could not verify all attached media approvals" }),
+          body: JSON.stringify({ status: "quarantined", storage_path: storedPath, public_url: mediaLocation, reviewed_at: null, decision_reason: "Could not verify all attached media approvals" }),
         });
+        await fetch(base + "/storage/v1/object/" + destinationBucket + "/" + encodedDestination, { method: "DELETE", headers: h(service) });
         return json(503, { error: "Could not verify the other media attached to this post" });
       }
       const remaining = await remainingResponse.json();
@@ -224,8 +225,9 @@ Deno.serve(async (request: Request) => {
         await fetch(base + "/rest/v1/media_assets?id=eq." + id, {
           method: "PATCH",
           headers: { ...h(service), "Content-Type": "application/json", Prefer: "return=minimal" },
-          body: JSON.stringify({ status: "quarantined", reviewed_at: null, decision_reason: "Could not assemble the approved post media list" }),
+          body: JSON.stringify({ status: "quarantined", storage_path: storedPath, public_url: mediaLocation, reviewed_at: null, decision_reason: "Could not assemble the approved post media list" }),
         });
+        await fetch(base + "/storage/v1/object/" + destinationBucket + "/" + encodedDestination, { method: "DELETE", headers: h(service) });
         return json(503, { error: "Could not assemble approved post media" });
       }
       const allAssets = await allResponse.json();
@@ -241,8 +243,9 @@ Deno.serve(async (request: Request) => {
         await fetch(base + "/rest/v1/media_assets?id=eq." + id, {
           method: "PATCH",
           headers: { ...h(service), "Content-Type": "application/json", Prefer: "return=minimal" },
-          body: JSON.stringify({ status: "quarantined", reviewed_at: null, decision_reason: "No approved media URLs were available for publication" }),
+          body: JSON.stringify({ status: "quarantined", storage_path: storedPath, public_url: mediaLocation, reviewed_at: null, decision_reason: "No approved media URLs were available for publication" }),
         });
+        await fetch(base + "/storage/v1/object/" + destinationBucket + "/" + encodedDestination, { method: "DELETE", headers: h(service) });
         return json(503, { error: "No approved media is available to publish" });
       }
       const postPatch = await fetch(base + "/rest/v1/posts?id=eq." + asset.post_id, {
@@ -260,7 +263,7 @@ Deno.serve(async (request: Request) => {
         await fetch(base + "/rest/v1/media_assets?id=eq." + id, {
           method: "PATCH",
           headers: { ...h(service), "Content-Type": "application/json", Prefer: "return=minimal" },
-          body: JSON.stringify({ status: "quarantined", reviewed_at: null, decision_reason: "Moderator approved media but post publication failed; review required" }),
+          body: JSON.stringify({ status: "quarantined", storage_path: storedPath, public_url: mediaLocation, reviewed_at: null, decision_reason: "Moderator approved media but post publication failed; review required" }),
         });
         await fetch(base + "/storage/v1/object/" + destinationBucket + "/" + encodedDestination, { method: "DELETE", headers: h(service) });
         return json(503, { error: "Post remains hidden because publication failed" });
