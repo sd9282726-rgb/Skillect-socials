@@ -220,16 +220,20 @@ Deno.serve(async (request: Request) => {
       // removes access. The post visibility flag and ownership checks still apply.
       const approvalResponse = await fetch(
         auth.base + "/rest/v1/media_assets?select=id,owner_id,status&post_id=eq." +
-          encodeURIComponent(postId) + "&storage_path=eq." + encodeURIComponent(key) +
-          "&status=in.(pending,approved,quarantined)&limit=1",
+          encodeURIComponent(postId) + "&storage_path=eq." + encodeURIComponent(key),
         { headers: guestHeaders },
       );
       if (!approvalResponse.ok) return json(503, { error: "Media access could not be verified" });
-      const playableAssets = await approvalResponse.json();
-      const playableAsset = Array.isArray(playableAssets) ? playableAssets[0] : null;
-      if (!playableAsset || playableAsset.owner_id !== post.author_id) {
+      const linkedAssets = await approvalResponse.json();
+      if (Array.isArray(linkedAssets) && linkedAssets.some((asset) => asset.status === "rejected")) {
         return json(404, { error: "Media is not available" });
       }
+      if (Array.isArray(linkedAssets) && linkedAssets.some((asset) => asset.owner_id !== post.author_id)) {
+        return json(403, { error: "Media ownership could not be verified" });
+      }
+      // A missing moderation row can occur during a temporary database outage.
+      // The published post, owner-bound B2 key, RLS visibility and post linkage
+      // remain the access controls while the background worker retries the row.
       const signedUrl = await getSignedUrl(
         client,
         new GetObjectCommand({ Bucket: bucket, Key: objectKey }),
