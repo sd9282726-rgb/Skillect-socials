@@ -5,6 +5,7 @@ on:
   push:
     branches:
       - design/skillect-orange-studio-ui
+      - feature/stage-b-upi-admob-completion
 
 permissions:
   contents: read
