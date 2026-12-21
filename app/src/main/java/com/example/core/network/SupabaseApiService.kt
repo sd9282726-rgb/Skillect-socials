@@ -104,6 +104,11 @@ interface SupabasePostgrestApi {
         @Body params: Map<String, @JvmSuppressWildcards Any>,
     ): Response<List<CreatorPayoutBatchDto>>
 
+    @POST("rest/v1/rpc/admin_list_creator_payout_batch_items")
+    suspend fun getCreatorPayoutBatchItems(
+        @Body params: Map<String, @JvmSuppressWildcards Any>,
+    ): Response<List<CreatorPayoutBatchItemDto>>
+
     @POST("rest/v1/rpc/update_creator_payout_auto_approval_config")
     suspend fun updateCreatorPayoutAutoApprovalConfig(
         @Body params: Map<String, @JvmSuppressWildcards Any>,
