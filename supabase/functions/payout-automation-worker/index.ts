@@ -94,6 +94,20 @@ Deno.serve(async (request: Request) => {
       adminKey,
       "auto_approve_creator_payout_batches",
     );
+    // Fail closed: no provider executor is called unless fresh provider-reported
+    // prefunded balances cover all approved/in-flight batches in each currency.
+    // This balance gate is unrelated to the owner's bank and cannot debit it.
+    const fundingReadiness = await callRpc<Array<Record<string, unknown>>>(
+      base,
+      adminKey,
+      "get_creator_payout_provider_funding_readiness",
+    );
+    const decentroFundingReady = Array.isArray(fundingReadiness) &&
+      fundingReadiness.filter((row) => row.provider === "decentro").every((row) => row.ready === true) &&
+      fundingReadiness.some((row) => row.provider === "decentro");
+    const payoneerFundingReady = Array.isArray(fundingReadiness) &&
+      fundingReadiness.filter((row) => row.provider === "payoneer").every((row) => row.ready === true) &&
+      fundingReadiness.some((row) => row.provider === "payoneer");
 
     let providerExecution: Record<string, unknown> = { enabled: false, reason: "Provider execution is disabled" };
     let providerReconciliation: Record<string, unknown> = { enabled: false, reason: "Provider execution is disabled" };
@@ -110,6 +124,7 @@ Deno.serve(async (request: Request) => {
 
     if (
       Deno.env.get("DECENTRO_PAYOUTS_ENABLED") === "true" &&
+      decentroFundingReady &&
       executorSecret &&
       environmentConfigured &&
       providerCredentialsConfigured &&
@@ -136,6 +151,8 @@ Deno.serve(async (request: Request) => {
     } else {
       const disabledReason = Deno.env.get("DECENTRO_PAYOUTS_ENABLED") !== "true"
         ? "DECENTRO_PAYOUTS_ENABLED is not true"
+        : !decentroFundingReady
+        ? "Fresh confirmed Decentro prefunding is insufficient or unavailable"
         : !executorSecret
         ? "DECENTRO_PAYOUT_EXECUTOR_SECRET is missing"
         : !environmentConfigured
@@ -166,6 +183,7 @@ Deno.serve(async (request: Request) => {
 
     if (
       Deno.env.get("PAYONEER_PAYOUTS_ENABLED") === "true" &&
+      payoneerFundingReady &&
       payoneerSecret &&
       payoneerEnvironmentConfigured &&
       payoneerProductionAllowed &&
@@ -205,6 +223,8 @@ Deno.serve(async (request: Request) => {
     } else {
       const disabledReason = Deno.env.get("PAYONEER_PAYOUTS_ENABLED") !== "true"
         ? "PAYONEER_PAYOUTS_ENABLED is not true"
+        : !payoneerFundingReady
+        ? "Fresh confirmed Payoneer prefunding is insufficient or unavailable"
         : !payoneerSecret
         ? "PAYONEER_PAYOUT_EXECUTOR_SECRET is missing"
         : !payoneerEnvironmentConfigured
@@ -223,6 +243,7 @@ Deno.serve(async (request: Request) => {
       provider_reconciliation: providerReconciliation,
       provider_execution: providerExecution,
       payoneer_automation: payoneerAutomation,
+      provider_funding_readiness: fundingReadiness,
     });
   } catch {
     return json(503, { error: "Payout automation could not complete this run" });
