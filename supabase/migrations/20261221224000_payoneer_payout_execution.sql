@@ -22,6 +22,7 @@ declare
     v_item_count integer;
     v_total bigint;
     v_exponent integer;
+    v_exponent_max integer;
     v_items jsonb;
 begin
     if coalesce(auth.role(), '') <> 'service_role' then
@@ -66,16 +67,23 @@ begin
         return jsonb_build_object('batch_id', v_batch.id, 'blocked', 'batch_totals_or_item_state_mismatch');
     end if;
 
-    select corridor.minor_unit_exponent
-      into v_exponent
+    select min(corridor.minor_unit_exponent),
+           max(corridor.minor_unit_exponent)
+      into v_exponent, v_exponent_max
       from private.creator_payout_corridors corridor
      where corridor.provider = 'payoneer'
        and corridor.country_code <> 'IN'
        and corridor.currency = v_batch.currency
        and corridor.enabled = true
-     limit 1;
+       and corridor.country_code in (
+           select distinct obligation.country_code
+             from private.creator_payout_batch_items item
+             join private.creator_payout_obligations obligation
+               on obligation.id = item.obligation_id
+            where item.batch_id = v_batch.id
+       );
 
-    if not found then
+    if v_exponent is null or v_exponent_max is null or v_exponent <> v_exponent_max then
         update private.creator_payout_batches
            set status = 'reconciliation_required',
                provider_submission_status = 'BLOCKED_CORRIDOR'
