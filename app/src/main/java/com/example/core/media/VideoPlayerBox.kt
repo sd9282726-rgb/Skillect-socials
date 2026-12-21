@@ -18,6 +18,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -63,7 +64,7 @@ fun VideoPlayerBox(
             }
     }
 
-    DisposableEffect(exoPlayer, isActive, isMuted) {
+    LaunchedEffect(exoPlayer, isActive, isMuted) {
         exoPlayer.volume = if (isMuted) 0f else 1f
         if (isActive) {
             if (exoPlayer.playbackState == Player.STATE_IDLE) exoPlayer.prepare()
@@ -72,17 +73,14 @@ fun VideoPlayerBox(
             exoPlayer.playWhenReady = false
             exoPlayer.pause()
         }
-        isPlaying = isActive
-        onDispose {
-            exoPlayer.playWhenReady = false
-            exoPlayer.pause()
-        }
+        isPlaying = exoPlayer.isPlaying
     }
 
     DisposableEffect(exoPlayer, onPlaybackStateChanged) {
         val listener = object : Player.Listener {
-            override fun onIsPlayingChanged(isPlaying: Boolean) {
-                onPlaybackStateChanged?.invoke(isPlaying)
+            override fun onIsPlayingChanged(isPlayingNow: Boolean) {
+                isPlaying = isPlayingNow
+                onPlaybackStateChanged?.invoke(isPlayingNow)
             }
         }
         exoPlayer.addListener(listener)
