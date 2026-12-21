@@ -4,9 +4,11 @@ on:
   push:
     branches:
       - feature/stage-b-profile-creator-analytics
+      - release/2.2.9-stability
   pull_request:
     branches:
       - feature/stage-a-content-view-tracking
+      - release/2.2.9-stability
   workflow_dispatch:
 
 permissions:
