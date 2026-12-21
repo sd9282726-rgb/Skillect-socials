@@ -96,7 +96,7 @@ Deno.serve(async (request: Request) => {
       supabaseUrl,
       adminKey,
       "list_payoneer_payees_for_status_sync",
-      { p_limit: 10 },
+      { p_limit: 5 },
     );
     if (!Array.isArray(payees) || payees.length === 0) {
       return json(200, { checked: 0, activated: 0, pending: 0, declined: 0 });
