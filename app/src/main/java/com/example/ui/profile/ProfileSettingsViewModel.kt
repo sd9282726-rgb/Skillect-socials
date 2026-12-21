@@ -24,6 +24,8 @@ import com.example.core.network.UserPreferences
 import com.example.data.repository.SkillectRepository
 import com.example.data.repository.CreatorWalletData
 import com.example.core.network.AdminCreatorPayoutRequestDto
+import com.example.core.network.CreatorPayoutAutomationStatusDto
+import com.example.core.network.CreatorPayoutBatchDto
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
@@ -54,6 +56,11 @@ data class ProfileSettingsUiState(
     val adminCreatorPayouts: List<AdminCreatorPayoutRequestDto> = emptyList(),
     val isLoadingAdminCreatorPayouts: Boolean = false,
     val adminCreatorPayoutError: String? = null,
+    val creatorPayoutAutomationStatus: CreatorPayoutAutomationStatusDto? = null,
+    val adminCreatorPayoutBatches: List<CreatorPayoutBatchDto> = emptyList(),
+    val isLoadingCreatorPayoutAutomation: Boolean = false,
+    val isSavingCreatorPayoutAutomation: Boolean = false,
+    val creatorPayoutAutomationError: String? = null,
     val savedPosts: List<SavedPostDto> = emptyList(),
     val blockedAccounts: List<BlockRowDto> = emptyList(),
     val networkProfiles: List<ProfileDto> = emptyList(),
@@ -238,6 +245,11 @@ class ProfileSettingsViewModel(
                 adminCreatorPayouts = emptyList(),
                 isLoadingAdminCreatorPayouts = false,
                 adminCreatorPayoutError = null,
+                creatorPayoutAutomationStatus = null,
+                adminCreatorPayoutBatches = emptyList(),
+                isLoadingCreatorPayoutAutomation = false,
+                isSavingCreatorPayoutAutomation = false,
+                creatorPayoutAutomationError = null,
             )
         }
         creatorAnalyticsRequestGeneration.incrementAndGet()
@@ -1002,20 +1014,28 @@ class ProfileSettingsViewModel(
                 adminCreatorPayouts = emptyList(),
                 isLoadingAdminCreatorPayouts = true,
                 adminCreatorPayoutError = null,
+                creatorPayoutAutomationStatus = null,
+                adminCreatorPayoutBatches = emptyList(),
+                isLoadingCreatorPayoutAutomation = true,
+                creatorPayoutAutomationError = null,
             )
         }
         viewModelScope.launch {
-            // The database RPC requires the signed-in JWT app_metadata role to be admin
-            // and rejects accounts with an account_enforcements record. Moderator permissions
-            // never grant payout access; this client-side check is only for displaying the queue.
-            val payoutQueue = repository.fetchAdminCreatorPayouts()
-            val canModerate = repository.currentUserCanModerate()
-            payoutQueue.fold(
-                onSuccess = { rows ->
-                    _uiState.update {
-                        it.copy(
+            // The payout automation RPC independently checks the admin app_metadata claim
+            // and active-account status. Moderation permissions never grant financial access.
+            val automationStatus = repository.fetchCreatorPayoutAutomationStatus()
+            val legacyQueue = repository.fetchAdminCreatorPayouts()
+            automationStatus.fold(
+                onSuccess = { status ->
+                    val batches = repository.fetchCreatorPayoutBatches()
+                    _uiState.update { state ->
+                        state.copy(
                             isMonetizationAdmin = true,
-                            adminCreatorPayouts = rows,
+                            creatorPayoutAutomationStatus = status,
+                            adminCreatorPayoutBatches = batches.getOrDefault(emptyList()),
+                            creatorPayoutAutomationError = batches.exceptionOrNull()?.message,
+                            isLoadingCreatorPayoutAutomation = false,
+                            adminCreatorPayouts = legacyQueue.getOrDefault(emptyList()),
                             isLoadingAdminCreatorPayouts = false,
                             adminCreatorPayoutError = null,
                         )
@@ -1025,13 +1045,18 @@ class ProfileSettingsViewModel(
                     _uiState.update {
                         it.copy(
                             isMonetizationAdmin = false,
+                            creatorPayoutAutomationStatus = null,
+                            adminCreatorPayoutBatches = emptyList(),
+                            isLoadingCreatorPayoutAutomation = false,
+                            creatorPayoutAutomationError = error.message ?: "Payout automation is unavailable.",
                             adminCreatorPayouts = emptyList(),
                             isLoadingAdminCreatorPayouts = false,
-                            adminCreatorPayoutError = if (canModerate) error.message else null,
+                            adminCreatorPayoutError = null,
                         )
                     }
                 },
             )
+            val canModerate = repository.currentUserCanModerate()
             if (!canModerate) return@launch
             val reports = repository.fetchModerationReports().getOrDefault(emptyList())
             val logs = repository.fetchAuditLogs().getOrDefault(emptyList())
@@ -1046,6 +1071,93 @@ class ProfileSettingsViewModel(
                     moderationMedia = media,
                 )
             }
+        }
+    }
+
+    fun refreshCreatorPayoutAutomation() {
+        val requestedAdminId = repository.sessionStore.currentSession().userId
+        if (requestedAdminId.isBlank()) {
+            _uiState.update { it.copy(isMonetizationAdmin = false, creatorPayoutAutomationError = "Sign in as an administrator.") }
+            return
+        }
+        viewModelScope.launch {
+            _uiState.update { it.copy(isLoadingCreatorPayoutAutomation = true, creatorPayoutAutomationError = null) }
+            val status = repository.fetchCreatorPayoutAutomationStatus()
+            val batches = if (status.isSuccess) repository.fetchCreatorPayoutBatches() else Result.failure(status.exceptionOrNull() ?: IllegalStateException("Not authorized"))
+            if (repository.sessionStore.currentSession().userId != requestedAdminId) return@launch
+            status.fold(
+                onSuccess = { value ->
+                    _uiState.update {
+                        it.copy(
+                            isMonetizationAdmin = true,
+                            creatorPayoutAutomationStatus = value,
+                            adminCreatorPayoutBatches = batches.getOrDefault(emptyList()),
+                            isLoadingCreatorPayoutAutomation = false,
+                            creatorPayoutAutomationError = batches.exceptionOrNull()?.message,
+                        )
+                    }
+                },
+                onFailure = { error ->
+                    _uiState.update {
+                        it.copy(
+                            isMonetizationAdmin = false,
+                            creatorPayoutAutomationStatus = null,
+                            adminCreatorPayoutBatches = emptyList(),
+                            isLoadingCreatorPayoutAutomation = false,
+                            creatorPayoutAutomationError = error.message ?: "Payout automation could not be refreshed.",
+                        )
+                    }
+                },
+            )
+        }
+    }
+
+    fun saveCreatorPayoutAutomationConfig(
+        enabled: Boolean,
+        maxItemAmountMinor: Long,
+        maxBatchAmountMinor: Long,
+        maxBatchItems: Int,
+    ) {
+        if (!_uiState.value.isMonetizationAdmin) return
+        viewModelScope.launch {
+            _uiState.update { it.copy(isSavingCreatorPayoutAutomation = true, creatorPayoutAutomationError = null) }
+            repository.updateCreatorPayoutAutoApprovalConfig(
+                enabled, maxItemAmountMinor, maxBatchAmountMinor, maxBatchItems,
+            ).fold(
+                onSuccess = {
+                    _uiState.update { it.copy(isSavingCreatorPayoutAutomation = false, statusMessage = "Automatic payout approval settings saved.") }
+                    refreshCreatorPayoutAutomation()
+                },
+                onFailure = { error ->
+                    _uiState.update {
+                        it.copy(
+                            isSavingCreatorPayoutAutomation = false,
+                            creatorPayoutAutomationError = error.message ?: "Settings could not be saved.",
+                        )
+                    }
+                },
+            )
+        }
+    }
+
+    fun approveHeldCreatorPayoutBatch(batchId: String) {
+        if (!_uiState.value.isMonetizationAdmin) return
+        viewModelScope.launch {
+            _uiState.update { it.copy(isSavingCreatorPayoutAutomation = true, creatorPayoutAutomationError = null) }
+            repository.approveCreatorPayoutBatch(batchId).fold(
+                onSuccess = {
+                    _uiState.update { it.copy(isSavingCreatorPayoutAutomation = false, statusMessage = "Batch approved. No payment has been sent.") }
+                    refreshCreatorPayoutAutomation()
+                },
+                onFailure = { error ->
+                    _uiState.update {
+                        it.copy(
+                            isSavingCreatorPayoutAutomation = false,
+                            creatorPayoutAutomationError = error.message ?: "Batch could not be approved.",
+                        )
+                    }
+                },
+            )
         }
     }
 
