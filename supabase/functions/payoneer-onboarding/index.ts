@@ -169,6 +169,23 @@ Deno.serve(async (request: Request) => {
       onboarding_status: "not_started",
     }, "resolution=ignore-duplicates");
 
+    const existingPayees = await rest(base, serviceKey, "creator_payoneer_payees?" + query({
+      select: "payee_id,country_code,onboarding_status",
+      creator_id: "eq." + creatorId,
+      limit: "1",
+    }));
+    const existingPayee = Array.isArray(existingPayees) ? existingPayees[0] : null;
+    if (!existingPayee || existingPayee.payee_id !== payeeId ||
+        existingPayee.country_code !== country.country_code) {
+      return json(409, { error: "Payoneer recipient mapping requires administrator review after a country change" });
+    }
+    if (existingPayee.onboarding_status === "active") {
+      return json(409, { error: "This Payoneer recipient is already active" });
+    }
+    if (existingPayee.onboarding_status === "disabled") {
+      return json(403, { error: "This Payoneer recipient has been disabled" });
+    }
+
     const endpoint = new URL(
       "/v4/programs/" + encodeURIComponent(programId) + "/payees/registration-link",
       providerBase,
