@@ -140,7 +140,7 @@ fun CreatorMonetizationAdminScreen(
     ) {
         item {
             Text("Creator monetization", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
-            Text("Review creator eligibility and manual payout status. Never mark a transfer paid before confirming it in the banking app.", style = MaterialTheme.typography.bodyMedium)
+            Text("Read-only legacy payout history. Manual transfer actions are disabled until automated direct-bank UPI payouts are implemented.", style = MaterialTheme.typography.bodyMedium)
         }
         item { Text("Payout requests", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold) }
         if (payouts.isEmpty()) item { Text("No payout requests waiting for review.") }
