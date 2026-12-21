@@ -93,10 +93,22 @@ Deno.serve(async (request: Request) => {
     let providerReconciliation: Record<string, unknown> = { enabled: false, reason: "DECENTRO_PAYOUTS_ENABLED is not true" };
     const executorSecret = Deno.env.get("DECENTRO_PAYOUT_EXECUTOR_SECRET");
     const environment = Deno.env.get("DECENTRO_ENVIRONMENT");
+    const environmentConfigured = environment === "staging" || environment === "production";
+    const providerCredentialsConfigured = Boolean(
+      Deno.env.get("DECENTRO_CLIENT_ID") &&
+      Deno.env.get("DECENTRO_CLIENT_SECRET") &&
+      Deno.env.get("DECENTRO_CONSUMER_URN")
+    );
     const productionAllowed = environment !== "production" ||
       Deno.env.get("DECENTRO_PRODUCTION_PAYOUTS_ENABLED") === "true";
 
-    if (Deno.env.get("DECENTRO_PAYOUTS_ENABLED") === "true" && executorSecret && productionAllowed) {
+    if (
+      Deno.env.get("DECENTRO_PAYOUTS_ENABLED") === "true" &&
+      executorSecret &&
+      environmentConfigured &&
+      providerCredentialsConfigured &&
+      productionAllowed
+    ) {
       const [reconciliation, execution] = await Promise.all([
         callInternalFunction(base, adminKey, executorSecret, "decentro-payout-reconciler"),
         callInternalFunction(base, adminKey, executorSecret, "decentro-payout-executor"),
