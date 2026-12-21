@@ -215,7 +215,6 @@ Deno.serve(async (request: Request) => {
     body: JSON.stringify({ post_id: postId }),
   });
   if (!linked.ok) {
-    console.error("moderate-media asset link failed", { stage, upstream_status: linked.status });
     console.error("moderate-media asset link failed; post remains published for background moderation", { stage, upstream_status: linked.status });
     EdgeRuntime.waitUntil(retryImageAssetLink(base, service, assets[0].id, postId, async () => {
       await moderateImage(base, service, sightUser, sightSecret, file, objectKey, storage.bucket, postId, assets[0].id,
@@ -306,11 +305,12 @@ async function moderateImage(
       Number(n.erotica ?? 0) >= 0.05 ||
       Number(n.very_suggestive ?? 0) >= 0.15;
     if (violation) {
-      await fetch(base + "/rest/v1/posts?id=eq." + postId, {
+      const hidden = await fetch(base + "/rest/v1/posts?id=eq." + postId, {
         method: "PATCH", headers: { ...admin, "Content-Type": "application/json" },
         body: JSON.stringify({ moderation_hidden: true }),
       });
-      await storage.client.send(new DeleteObjectCommand({ Bucket: bucket, Key: objectKey })).catch(() => undefined);
+      if (!hidden.ok) throw new Error("Could not hide the post after an explicit content violation");
+      await storage.client.send(new DeleteObjectCommand({ Bucket: bucket, Key: objectKey }));
       const rejected = await fetch(base + "/rest/v1/media_assets?id=eq." + assetId, {
         method: "PATCH", headers: { ...admin, "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -368,13 +368,8 @@ async function moderateImage(
       }),
     });
     if (!approved.ok) throw new Error("Could not save image approval");
-    screeningStage = "publish_approved_post";
-    const visible = await fetch(base + "/rest/v1/posts?id=eq." + postId, {
-      method: "PATCH",
-      headers: { ...admin, "Content-Type": "application/json", Prefer: "return=minimal" },
-      body: JSON.stringify({ moderation_hidden: false }),
-    });
-    if (!visible.ok) throw new Error("Could not publish approved image post");
+    // The image was already published before screening began. Approval only
+    // records the review result; it must not alter post visibility.
     void keepPrivate;
   } catch (error) {
     console.error("moderate-media Sightengine screening failed", {
