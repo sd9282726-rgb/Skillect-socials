@@ -215,6 +215,20 @@ Deno.serve(async (request: Request) => {
       if (!post.author_id || !objectKey.startsWith(post.author_id + "/posts/") || objectKey.includes("..")) {
         return json(403, { error: "Media ownership could not be verified" });
       }
+      // Never issue a playable URL until the linked moderation asset is approved.
+      // Pending, rejected, quarantined, missing, or mismatched assets fail closed.
+      const approvalResponse = await fetch(
+        auth.base + "/rest/v1/media_assets?select=id,owner_id,status&post_id=eq." +
+          encodeURIComponent(postId) + "&storage_path=eq." + encodeURIComponent(key) +
+          "&status=eq.approved&limit=1",
+        { headers: guestHeaders },
+      );
+      if (!approvalResponse.ok) return json(503, { error: "Media approval could not be verified" });
+      const approvedAssets = await approvalResponse.json();
+      const approvedAsset = Array.isArray(approvedAssets) ? approvedAssets[0] : null;
+      if (!approvedAsset || approvedAsset.owner_id !== post.author_id) {
+        return json(404, { error: "Media is not approved for playback" });
+      }
       const signedUrl = await getSignedUrl(
         client,
         new GetObjectCommand({ Bucket: bucket, Key: objectKey }),
