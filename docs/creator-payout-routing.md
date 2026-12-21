@@ -28,7 +28,9 @@ Payoneer is paused and outside the current UPI-only payout scope. Do not impleme
 
 ## Current Stage B implementation status
 
-The Stage B follow-up branch implements the India UPI request path, but it is still a manual payout workflow:
+The Stage B follow-up branch contains legacy India UPI request and manual state-transition code, but those actions are disabled in the Android app. Creator wallet screens are read-only for payouts, the Android payout request method fails closed without calling the request RPC, and admin payout screens no longer expose manual transition controls. The backend schema/RPC code remains legacy feature-branch code and is not an enabled production payout route. It must be replaced by the approved direct-bank batch workflow before payout controls can return.
+
+The legacy backend implementation details are:
 
 - The payout schema permits only `india_manual_upi` with `INR`. No non-UPI payout routing is enabled.
 - The Android creator wallet collects a UPI ID and a positive payout amount in paise. The client validates the basic VPA format, and the server validates it again.
