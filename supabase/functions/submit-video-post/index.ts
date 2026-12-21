@@ -88,9 +88,14 @@ Deno.serve(async (request: Request) => {
     headers: { apikey: anon, Authorization: authorization, "Content-Type": "application/json" },
     body: JSON.stringify({ type: "media_caption", content: textForScreening }),
   });
-  const captionDecision = captionCheck.ok ? await captionCheck.json() : null;
-  if (!captionCheck.ok || !["approved", "pending_review"].includes(captionDecision?.status)) {
-    return json(captionCheck.status || 503, { error: captionDecision?.error || "Caption safety screening failed. Nothing was published." });
+  const captionDecision = captionCheck.ok ? await captionCheck.json().catch(() => null) : null;
+  if (captionCheck.ok && captionDecision && !["approved", "pending_review"].includes(captionDecision?.status)) {
+    return json(captionCheck.status || 400, { error: captionDecision?.error || "The caption was rejected by the safety check." });
+  }
+  if (!captionCheck.ok || !captionDecision) {
+    // Technical screening outage: do not block the video. Video moderation follows
+    // the fail-open policy, while any explicit unsafe result still blocks publication.
+    console.warn("video_caption_screening_unavailable", { http_status: captionCheck.status });
   }
 
   let b2;
@@ -173,7 +178,7 @@ Deno.serve(async (request: Request) => {
       tags,
       ...(category ? { category } : {}),
       ...(communityId ? { community_id: communityId } : {}),
-      // Keep media hidden until automated screening explicitly approves it.
+      // Hold briefly while the async screening starts; technical failures publish by policy.
       moderation_hidden: true,
     }),
   });
@@ -202,7 +207,7 @@ Deno.serve(async (request: Request) => {
   return json(201, {
     status: "pending_moderation",
     post_id: postId,
-    message: "Your video is being checked and will appear in Shorts after it passes safety review."
+    message: "Your video is being checked. If the screening service is temporarily unavailable, it will remain published; detected inappropriate content will be removed."
   });
 
 });
@@ -223,7 +228,7 @@ async function startVideoScreening(
       api_user_present: Boolean(sightUser),
       api_secret_present: Boolean(sightSecret),
     });
-    await hideForReview(base, service, postId, assetId, "Automated video screening is not configured; moderator review is required");
+    await publishAfterTechnicalFailure(base, service, postId, assetId, "Automated video screening is not configured; published under the technical-failure policy");
     return;
   }
   const callbackUrl = base + "/functions/v1/media-moderation-callback?token=" + encodeURIComponent(callbackToken);
@@ -266,34 +271,39 @@ async function startVideoScreening(
       stage: "sightengine_video_check",
       error_name: error instanceof Error ? error.name : "UnknownError",
     });
-    await hideForReview(
+    await publishAfterTechnicalFailure(
       base,
       service,
       postId,
       assetId,
-      "Automated video screening could not start; moderator review is required",
+      "Automated video screening could not start; published under the technical-failure policy",
     );
   }
 }
 
-async function hideForReview(base: string, service: string, postId: string, assetId: string, reason: string) {
-  // Screening failures are fail-closed: quarantine the asset and keep its post hidden.
-  const [assetResult, postResult] = await Promise.all([
-    fetch(base + "/rest/v1/media_assets?id=eq." + assetId, {
+async function publishAfterTechnicalFailure(base: string, service: string, postId: string, assetId: string, reason: string) {
+  // Explicit policy: infrastructure/provider errors are not content violations.
+  // Mark the asset approved so the playback resolver can serve it, then publish.
+  const assetResult = await fetch(base + "/rest/v1/media_assets?id=eq." + assetId, {
+    method: "PATCH",
+    headers: { ...adminHeaders(service), "Content-Type": "application/json", Prefer: "return=minimal" },
+    body: JSON.stringify({ status: "approved", reviewed_at: null, callback_token: null, decision_reason: reason }),
+  });
+  if (!assetResult.ok) {
+    console.error("video_technical_failure_asset_update_failed", { asset_update_ok: false });
+    return;
+  }
+  const postResult = await fetch(base + "/rest/v1/posts?id=eq." + postId, {
+    method: "PATCH",
+    headers: { ...adminHeaders(service), "Content-Type": "application/json", Prefer: "return=minimal" },
+    body: JSON.stringify({ moderation_hidden: false }),
+  });
+  if (!postResult.ok) {
+    await fetch(base + "/rest/v1/media_assets?id=eq." + assetId, {
       method: "PATCH",
       headers: { ...adminHeaders(service), "Content-Type": "application/json", Prefer: "return=minimal" },
-      body: JSON.stringify({ status: "quarantined", decision_reason: reason }),
-    }),
-    fetch(base + "/rest/v1/posts?id=eq." + postId, {
-      method: "PATCH",
-      headers: { ...adminHeaders(service), "Content-Type": "application/json", Prefer: "return=minimal" },
-      body: JSON.stringify({ moderation_hidden: true }),
-    }),
-  ]);
-  if (!assetResult.ok || !postResult.ok) {
-    console.error("video_moderation_fail_closed_update_failed", {
-      asset_update_ok: assetResult.ok,
-      post_hide_ok: postResult.ok,
+      body: JSON.stringify({ status: "quarantined", decision_reason: "Technical screening failed and publication update failed; moderator review required" }),
     });
+    console.error("video_technical_failure_publish_failed", { post_publish_ok: false });
   }
 }
