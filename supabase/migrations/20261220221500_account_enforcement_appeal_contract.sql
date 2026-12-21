@@ -51,16 +51,38 @@ update public.moderation_appeals
 set enforcement_user_id = user_id
 where enforcement_user_id is null;
 
-update public.moderation_appeals
-set explanation = case
-  when length(btrim(coalesce(reason, ''))) >= 20 then left(reason, 5000)
-  else left('Legacy appeal details: ' || coalesce(reason, ''), 5000)
-end
-where explanation is null;
+do $appeal_backfill$
+begin
+  if exists (
+    select 1 from information_schema.columns
+    where table_schema = 'public'
+      and table_name = 'moderation_appeals'
+      and column_name = 'reason'
+  ) then
+    execute $sql$
+      update public.moderation_appeals
+      set explanation = case
+        when length(btrim(coalesce(reason, ''))) >= 20 then left(reason, 5000)
+        else left('Legacy appeal details: ' || coalesce(reason, ''), 5000)
+      end
+      where explanation is null
+    $sql$;
+  end if;
 
-update public.moderation_appeals
-set moderator_note = coalesce(nullif(reviewer_note, ''), '')
-where moderator_note is null;
+  if exists (
+    select 1 from information_schema.columns
+    where table_schema = 'public'
+      and table_name = 'moderation_appeals'
+      and column_name = 'reviewer_note'
+  ) then
+    execute $sql$
+      update public.moderation_appeals
+      set moderator_note = coalesce(nullif(reviewer_note, ''), '')
+      where moderator_note is null
+    $sql$;
+  end if;
+end
+$appeal_backfill$;
 
 alter table public.moderation_appeals
   alter column enforcement_user_id set not null,
