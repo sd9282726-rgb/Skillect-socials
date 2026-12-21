@@ -1805,6 +1805,20 @@ class SkillectRepository(
         if (response.isSuccessful) Result.success(Unit) else Result.failure(IllegalStateException(response.parseError()))
     }
 
+    suspend fun cancelPrivateConnectionRequest(targetUserId: String): Result<Unit> = guardConfigured {
+        val uid = requireUserId("cancel a connection request")
+            ?: return@guardConfigured Result.failure(AuthenticationRequiredException("cancel a connection request"))
+        if (targetUserId.isBlank() || targetUserId == uid) {
+            return@guardConfigured Result.failure(IllegalArgumentException("Choose a valid account."))
+        }
+        val response = postgrestApi.cancelOutgoingFollowRequest(
+            requesterIdEq = "eq.$uid",
+            targetIdEq = "eq.$targetUserId",
+        )
+        if (response.isSuccessful) Result.success(Unit)
+        else Result.failure(IllegalStateException(response.parseError()))
+    }
+
     suspend fun respondPrivateConnection(requestId: String, accept: Boolean): Result<Unit> = guardConfigured {
         requireUserId("respond to a connection request") ?: return@guardConfigured Result.failure(AuthenticationRequiredException("respond to a connection request"))
         val response = postgrestApi.respondPrivateConnection(mapOf("p_request_id" to requestId, "p_accept" to accept))
