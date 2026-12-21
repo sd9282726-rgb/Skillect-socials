@@ -291,9 +291,13 @@ fun CreatorWalletPanel(
                     }
                 }
             }
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text("Reward and payout history", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                if (wallet.monetizationStatus.eligible) Button(onClick = { payoutError = null; showDialog = true }) { Text("Request payout") }
+                Text(
+                    "UPI payouts are temporarily unavailable while Skillect completes verified payout-country onboarding and its automated bank payout setup. Your rewards balance remains visible.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             }
             wallet.earnings.take(10).forEach { entry ->
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
