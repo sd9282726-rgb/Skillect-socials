@@ -197,7 +197,7 @@ tasks.configureEach {
       check(projectConfigFile.isFile) {
         "Release build requires supabase/config.toml so the backend project can be verified."
       }
-      val expectedProjectRef = Regex("""(?m)^\\s*project_id\\s*=\\s*"([a-z0-9]+)"\\s*$""")
+      val expectedProjectRef = Regex("""(?m)^\s*project_id\s*=\s*"([a-z0-9]+)"\s*$""")
         .find(projectConfigFile.readText())
         ?.groupValues
         ?.getOrNull(1)
