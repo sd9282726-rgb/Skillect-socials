@@ -57,7 +57,7 @@ jobs:
           case "${SUPABASE_ANON_KEY}" in
             *YOUR_SUPABASE_ANON_KEY*|"") echo "::error::SUPABASE_ANON_KEY is still a placeholder."; exit 1 ;;
           esac
-          printf 'SUPABASE_URL=%s\nSUPABASE_ANON_KEY=%s\n' "${SUPABASE_URL}" "${SUPABASE_ANON_KEY}" > "$GITHUB_WORKSPACE/.env"
+          printf 'SUPABASE_URL=%s\nSUPABASE_ANON_KEY=%s\nADMOB_APP_ID=%s\nADMOB_NATIVE_AD_UNIT_ID=%s\nADMOB_TEST_MODE=false\n' "${SUPABASE_URL}" "${SUPABASE_ANON_KEY}" "ca-app-pub-9242121456218968~2628220532" "ca-app-pub-9242121456218968/2945107277" > "$GITHUB_WORKSPACE/.env"
           chmod 600 "$GITHUB_WORKSPACE/.env"
 
       - name: Restore private release keystore
