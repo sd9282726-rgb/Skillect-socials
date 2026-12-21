@@ -225,11 +225,11 @@ begin
     raise exception 'Connection requests are only for eligible private accounts' using errcode = '42501';
   end if;
 
-  insert into public.follow_requests (requester_id, target_id, status)
+  insert into public.follow_requests as existing_request (requester_id, target_id, status)
   values (v_requester_id, p_target_id, 'pending')
   on conflict (requester_id, target_id)
   do update set status = 'pending', updated_at = now()
-  where public.follow_requests.status = 'rejected'
+  where existing_request.status = 'rejected'
   returning id into request_id;
 
   if request_id is null then
