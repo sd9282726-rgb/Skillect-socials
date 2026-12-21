@@ -149,3 +149,46 @@ comment on table private.creator_payout_batch_items is
     'Provider instruction with a stable unique client reference for idempotent reconciliation.';
 comment on table private.creator_payout_provider_events is
     'Deduplicated provider event inbox. Events cannot change settlement state until provider authentication is verified.';
+
+-- The private schema is intentionally not exposed through the Data API.
+-- This narrowly-scoped RPC is the only Data API bridge for creator UPI
+-- destination writes and is callable only with the server service_role key.
+create or replace function public.save_creator_upi_payout_destination(
+    p_creator_id uuid,
+    p_upi_vpa text,
+    p_payee_name text
+)
+returns void
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+    if coalesce(auth.role(), '') <> 'service_role' then
+        raise exception 'Service role required';
+    end if;
+
+    if p_creator_id is null
+       or p_upi_vpa is null
+       or p_upi_vpa <> btrim(p_upi_vpa)
+       or p_upi_vpa !~ '^[A-Za-z0-9][A-Za-z0-9._-]{1,127}@[A-Za-z0-9][A-Za-z0-9.-]{1,63}$'
+       or p_payee_name is null
+       or length(btrim(p_payee_name)) not between 1 and 120 then
+        raise exception 'Invalid UPI payout destination';
+    end if;
+
+    insert into private.creator_upi_payout_destinations (
+        creator_id, upi_vpa, payee_name, updated_at
+    )
+    values (
+        p_creator_id, p_upi_vpa, btrim(p_payee_name), now()
+    )
+    on conflict (creator_id) do update
+       set upi_vpa = excluded.upi_vpa,
+           payee_name = excluded.payee_name,
+           updated_at = now();
+end;
+$$;
+
+revoke all on function public.save_creator_upi_payout_destination(uuid, text, text) from public, anon, authenticated;
+grant execute on function public.save_creator_upi_payout_destination(uuid, text, text) to service_role;
