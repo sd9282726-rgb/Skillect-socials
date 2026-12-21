@@ -27,7 +27,7 @@ create table if not exists public.creator_payout_country_verifications (
         check (verification_status in ('unverified', 'verified', 'rejected', 'expired')),
     verification_source text not null check (length(btrim(verification_source)) between 1 and 120),
     verified_at timestamptz,
-    verified_by uuid references auth.users(id) on delete set null,
+    verified_by uuid references auth.users(id) on delete restrict,
     updated_at timestamptz not null default now(),
     constraint creator_payout_country_verification_consistency check (
         (verification_status = 'verified' and verified_at is not null and verified_by is not null)
