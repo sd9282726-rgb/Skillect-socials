@@ -8,7 +8,7 @@ This applies only to Skillect-funded platform rewards. It does not introduce gig
 
 ## Target operator flow
 
-1. Accumulate and validate: the server calculates the payable amount from the append-only reward ledger, checks verified-adult status, verified payout country, payout destination readiness, minimum/maximum limits, currency, holds, duplicate requests, and available bank balance for UPI disbursement.
+1. Accumulate and validate: the server calculates the payable amount from the append-only reward ledger, checks verified-adult status, verified payout country, payout destination readiness, minimum/maximum limits, currency, holds, duplicate requests, and payout execution readiness and permitted disbursement limits.
 2. Prepare a batch: eligible requests are grouped by UPI payout currency (INR) and shown in an admin review screen with creator, amount, destination masked by default, eligibility result, exceptions, total batch value, and a downloadable audit record.
 3. Admin approval gate: an active administrator reviews the batch and explicitly approves or rejects it. Approval is recorded with actor, timestamp, batch contents/hash, and immutable audit history. No money moves before this action.
 4. Automated execution: after approval, a server-side worker submits each payout to the configured bank. The Android app never calls a payout bank directly and never holds bank secrets.
@@ -36,6 +36,14 @@ Before implementation, confirm with the bank:
 If the bank does not provide an approved direct payout API, Skillect cannot safely automate outbound UPI transfers through UPI alone. Do not simulate automation using UPI intent links or require an administrator to manually pay each creator. Keep payouts disabled until an acceptable direct-bank API route is confirmed or the owner explicitly changes this no-aggregator requirement.
 
 The intended approval design remains one Skillect admin review/approval gate. After approval, the server submits the bank instruction automatically and reconciles its final status. Any bank-side approval configuration must be understood before launch so it does not introduce an unplanned second manual step or bypass Skillect's approval.
+## Sensitive banking-data boundary
+
+Skillect must not collect or store a creator's bank account number, IFSC, net-banking credentials, UPI PIN, OTP, card details, or bank login. The only recipient destination contemplated by this UPI-only product is a UPI ID (VPA), and it must be stored privately with strict access controls if and when payout onboarding is enabled. A UPI ID is not authorization to debit an account and must never be used to request a PIN or OTP.
+
+No bank name, account number, credentials, API secret, certificate, or banking document should be requested in ChatGPT or pasted into source code, app configuration, issues, or pull requests. Any future payout-execution integration must be configured by the account owner directly through the institution's official secure onboarding and secret-management channels. The Android app must never receive bank credentials or call a payout endpoint directly.
+
+If the owner does not want a bank-connected payout integration, keep UPI payouts disabled. Do not replace it with manual transfers, UPI intent links, Razorpay, another aggregator, or Payoneer. This is a deliberate fail-closed state, not an incomplete manual workflow.
+
 ## Security and reliability requirements
 
 - Derive payout country and route from a server-controlled, verified country record. Never trust editable profile country, device locale, IP geolocation, or client-supplied payout method/currency.
@@ -74,7 +82,7 @@ Do not represent the current implementation as automated. This plan is a design 
 
 ## Delivery phases
 
-1. Confirm the India payout bank and account eligibility.
+1. The owner may independently decide whether to pursue a compliant payout-execution integration through official secure channels; no banking details are collected in Skillect or ChatGPT.
 2. Design and review the payout batch, approval audit, bank transfer, webhook inbox, and reconciliation schema.
 3. Implement server-side bank API adapter, beneficiary onboarding/validation, idempotent transfer worker, signed webhook handler, and reconciliation job in a feature branch.
 4. Implement admin batch review/approval and exception queue in Android/admin UI.
