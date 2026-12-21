@@ -9,7 +9,7 @@ create table if not exists public.creator_monetization_verifications (
     verification_status text not null default 'unverified'
         check (verification_status in ('unverified', 'verified_18_plus', 'rejected', 'expired')),
     age_verified_at timestamptz,
-    verified_by uuid references auth.users(id) on delete set null,
+    verified_by uuid references auth.users(id) on delete restrict,
     verification_method text,
     updated_at timestamptz not null default now(),
     constraint creator_monetization_verification_consistency check (
