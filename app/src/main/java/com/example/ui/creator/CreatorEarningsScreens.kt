@@ -189,8 +189,8 @@ fun CreatorMonetizationAdminScreen(
                     Text("Status: ${payout.statusLabel}", style = MaterialTheme.typography.bodySmall)
                     if (!payout.isTerminal) {
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            OutlinedButton(enabled = transitioningRequestId == null, onClick = { submitTransition(payout.id, "approved") }) { Text("Approve") }
-                            OutlinedButton(enabled = transitioningRequestId == null, onClick = { submitTransition(payout.id, "processing") }) { Text("Processing") }
+                            OutlinedButton(onClick = { onAdvancePayout(payout.id, "approved", null) }) { Text("Approve") }
+                            OutlinedButton(onClick = { onAdvancePayout(payout.id, "processing", null) }) { Text("Processing") }
                             Button(onClick = {
                                 confirmingPaidRequestId = payout.id
                                 paymentReference = ""
@@ -205,7 +205,7 @@ fun CreatorMonetizationAdminScreen(
 
     confirmingPaidRequestId?.let { requestId ->
         AlertDialog(
-            onDismissRequest = { if (transitioningRequestId == null) confirmingPaidRequestId = null },
+            onDismissRequest = { confirmingPaidRequestId = null },
             title = { Text("Confirm successful transfer") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -235,6 +235,246 @@ fun CreatorMonetizationAdminScreen(
 }
 
 /** Compact wallet panel for the creator analytics tab. */
+@Composable
+fun CreatorWalletPanel(
+    wallet: com.example.data.repository.CreatorWalletData?,
+    isLoading: Boolean,
+    error: String?,
+    onRefresh: () -> Unit,
+    onRequestPayout: (amountMinor: Long, method: String, currency: String, upiVpa: String, onResult: (String?) -> Unit) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    var showDialog by remember { mutableStateOf(false) }
+    var amount by remember { mutableStateOf("") }
+    var upiVpa by remember { mutableStateOf("") }
+    var isSubmitting by remember { mutableStateOf(false) }
+    var payoutError by remember { mutableStateOf<String?>(null) }
+    val method = "india_manual_upi"
+    val currency = "INR"
+
+    Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Text("Creator wallet", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+            TextButton(onClick = onRefresh) { Text("Refresh") }
+        }
+        if (isLoading) {
+            androidx.compose.material3.CircularProgressIndicator()
+        } else if (error != null) {
+            Text(error, color = MaterialTheme.colorScheme.error)
+        } else if (wallet == null) {
+            Text("Your wallet information will appear here when available.")
+        } else {
+            val credits = wallet.earnings.filter { it.balanceStatus == "available" }
+                .groupBy { it.currency }
+                .mapValues { item -> item.value.sumOf { if (it.entryKind == "credit") it.amountMinor else -it.amountMinor } }
+            val lifetimeEarned = wallet.earnings.filter { it.balanceStatus == "available" && it.entryKind == "credit" }
+                .groupBy { it.currency }.mapValues { item -> item.value.sumOf { it.amountMinor } }
+            val reserved = wallet.payouts.filter { it.status == "requested" || it.status == "approved" || it.status == "processing" }
+                .groupBy { it.currency }.mapValues { item -> item.value.sumOf { it.amountMinor } }
+            Card {
+                Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(if (wallet.monetizationStatus.eligible) "Verified 18+ creator" else "18+ verification required",
+                        color = if (wallet.monetizationStatus.eligible) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error)
+                    Text("Available balance", fontWeight = FontWeight.SemiBold)
+                    if (credits.isEmpty()) Text("No approved rewards yet")
+                    credits.forEach { item ->
+                        val available = item.value - (reserved[item.key] ?: 0L)
+                        Text(item.key + " " + String.format(java.util.Locale.US, "%.2f", available / 100.0))
+                    }
+                    Text("Pending payout reservations", fontWeight = FontWeight.SemiBold)
+                    Text(reserved.entries.joinToString { it.key + " " + String.format(java.util.Locale.US, "%.2f", it.value / 100.0) }.ifBlank { "None" })
+                    Text("Lifetime rewards", fontWeight = FontWeight.SemiBold)
+                    if (lifetimeEarned.isEmpty()) Text("None yet")
+                    lifetimeEarned.forEach { item ->
+                        Text(item.key + " " + String.format(java.util.Locale.US, "%.2f", item.value / 100.0))
+                    }
+                }
+            }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                Text("Reward and payout history", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                if (wallet.monetizationStatus.eligible) Button(onClick = { payoutError = null; showDialog = true }) { Text("Request payout") }
+            }
+            wallet.earnings.take(10).forEach { entry ->
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Column(Modifier.weight(1f)) {
+                        Text(entry.description, fontWeight = FontWeight.Medium)
+                        Text(entry.earningSource.replace('_', ' ') + " · " + entry.createdAt.take(10),
+                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    Text((if (entry.entryKind == "debit") "−" else "+") + entry.currency + " " + String.format(java.util.Locale.US, "%.2f", entry.amountMinor / 100.0))
+                }
+            }
+            wallet.payouts.take(10).forEach { payout ->
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Column(Modifier.weight(1f)) {
+                        Text("Payout request", fontWeight = FontWeight.Medium)
+                        Text(payout.payoutMethod.replace('_', ' ') + " · " + payout.requestedAt.take(10),
+                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    Text(payout.currency + " " + String.format(java.util.Locale.US, "%.2f", payout.amountMinor / 100.0) + " · " + payout.status)
+                }
+            }
+        }
+    }
+    if (showDialog) {
+        AlertDialog(
+            onDismissRequest = { if (!isSubmitting) showDialog = false },
+            title = { Text("Request a payout") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(value = amount, onValueChange = { amount = it.filter(Char::isDigit).take(12) },
+                        label = { Text("Amount in paise") },
+                        supportingText = { Text("INR uses paise. Example: 50000 = ₹500.") })
+                    OutlinedTextField(value = upiVpa, onValueChange = { upiVpa = it.trim().take(200) }, label = { Text("UPI ID") }, supportingText = { Text("Example: name@bank. Never share your UPI PIN or OTP.") }, singleLine = true)
+                    Text("Payout method: India UPI (INR)", fontWeight = FontWeight.Medium)
+                    Text("Never share your UPI PIN, OTP or account password.")
+                    payoutError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+                }
+            },
+            confirmButton = {
+                Button(enabled = !isSubmitting && (amount.toLongOrNull() ?: 0L) > 0L && wallet?.monetizationStatus?.eligible == true && Regex("^[A-Za-z0-9][A-Za-z0-9._-]{1,127}@[A-Za-z0-9][A-Za-z0-9.-]{1,63}$").matches(upiVpa.trim()),
+                    onClick = {
+                        val amountMinor = amount.toLongOrNull()?.takeIf { it > 0L } ?: return@Button
+                        isSubmitting = true
+                        payoutError = null
+                        onRequestPayout(amountMinor, method, currency, upiVpa.trim()) { error ->
+                            isSubmitting = false
+                            if (error == null) {
+                                showDialog = false
+                                amount = ""
+                                upiVpa = ""
+                            } else {
+                                payoutError = error
+                            }
+                        }
+                    }) { Text(if (isSubmitting) "Submitting..." else "Submit request") }
+            },
+            dismissButton = { TextButton(enabled = !isSubmitting, onClick = { showDialog = false }) { Text("Cancel") } },
+        )
+    }
+}
+
+/** Admin-only payout queue section. Authorization and transitions are enforced by Supabase RPCs. */
+@Composable
+fun CreatorWalletPanel(
+    wallet: com.example.data.repository.CreatorWalletData?,
+    isLoading: Boolean,
+    error: String?,
+    onRefresh: () -> Unit,
+    onRequestPayout: (amountMinor: Long, method: String, currency: String, upiVpa: String, onResult: (String?) -> Unit) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    var showDialog by remember { mutableStateOf(false) }
+    var amount by remember { mutableStateOf("") }
+    var upiVpa by remember { mutableStateOf("") }
+    var isSubmitting by remember { mutableStateOf(false) }
+    var payoutError by remember { mutableStateOf<String?>(null) }
+    val method = "india_manual_upi"
+    val currency = "INR"
+
+    Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Text("Creator wallet", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+            TextButton(onClick = onRefresh, enabled = transitioningRequestId == null) { Text("Refresh") }
+        }
+        if (isLoading) {
+            androidx.compose.material3.CircularProgressIndicator()
+        } else if (error != null) {
+            Text(error, color = MaterialTheme.colorScheme.error)
+        } else if (wallet == null) {
+            Text("Your wallet information will appear here when available.")
+        } else {
+            val credits = wallet.earnings.filter { it.balanceStatus == "available" }
+                .groupBy { it.currency }
+                .mapValues { item -> item.value.sumOf { if (it.entryKind == "credit") it.amountMinor else -it.amountMinor } }
+            val lifetimeEarned = wallet.earnings.filter { it.balanceStatus == "available" && it.entryKind == "credit" }
+                .groupBy { it.currency }.mapValues { item -> item.value.sumOf { it.amountMinor } }
+            val reserved = wallet.payouts.filter { it.status == "requested" || it.status == "approved" || it.status == "processing" }
+                .groupBy { it.currency }.mapValues { item -> item.value.sumOf { it.amountMinor } }
+            Card {
+                Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(if (wallet.monetizationStatus.eligible) "Verified 18+ creator" else "18+ verification required",
+                        color = if (wallet.monetizationStatus.eligible) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error)
+                    Text("Available balance", fontWeight = FontWeight.SemiBold)
+                    if (credits.isEmpty()) Text("No approved rewards yet")
+                    credits.forEach { item ->
+                        val available = item.value - (reserved[item.key] ?: 0L)
+                        Text(item.key + " " + String.format(java.util.Locale.US, "%.2f", available / 100.0))
+                    }
+                    Text("Pending payout reservations", fontWeight = FontWeight.SemiBold)
+                    Text(reserved.entries.joinToString { it.key + " " + String.format(java.util.Locale.US, "%.2f", it.value / 100.0) }.ifBlank { "None" })
+                    Text("Lifetime rewards", fontWeight = FontWeight.SemiBold)
+                    if (lifetimeEarned.isEmpty()) Text("None yet")
+                    lifetimeEarned.forEach { item ->
+                        Text(item.key + " " + String.format(java.util.Locale.US, "%.2f", item.value / 100.0))
+                    }
+                }
+            }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                Text("Reward and payout history", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                if (wallet.monetizationStatus.eligible) Button(onClick = { payoutError = null; showDialog = true }) { Text("Request payout") }
+            }
+            wallet.earnings.take(10).forEach { entry ->
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Column(Modifier.weight(1f)) {
+                        Text(entry.description, fontWeight = FontWeight.Medium)
+                        Text(entry.earningSource.replace('_', ' ') + " · " + entry.createdAt.take(10),
+                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    Text((if (entry.entryKind == "debit") "−" else "+") + entry.currency + " " + String.format(java.util.Locale.US, "%.2f", entry.amountMinor / 100.0))
+                }
+            }
+            wallet.payouts.take(10).forEach { payout ->
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Column(Modifier.weight(1f)) {
+                        Text("Payout request", fontWeight = FontWeight.Medium)
+                        Text(payout.payoutMethod.replace('_', ' ') + " · " + payout.requestedAt.take(10),
+                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    Text(payout.currency + " " + String.format(java.util.Locale.US, "%.2f", payout.amountMinor / 100.0) + " · " + payout.status)
+                }
+            }
+        }
+    }
+    if (showDialog) {
+        AlertDialog(
+            onDismissRequest = { if (!isSubmitting) showDialog = false },
+            title = { Text("Request a payout") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(value = amount, onValueChange = { amount = it.filter(Char::isDigit).take(12) },
+                        label = { Text("Amount in paise") },
+                        supportingText = { Text("INR uses paise. Example: 50000 = ₹500.") })
+                    OutlinedTextField(value = upiVpa, onValueChange = { upiVpa = it.trim().take(200) }, label = { Text("UPI ID") }, supportingText = { Text("Example: name@bank. Never share your UPI PIN or OTP.") }, singleLine = true)
+                    Text("Payout method: India UPI (INR)", fontWeight = FontWeight.Medium)
+                    Text("Never share your UPI PIN, OTP or account password.")
+                    payoutError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+                }
+            },
+            confirmButton = {
+                Button(enabled = !isSubmitting && (amount.toLongOrNull() ?: 0L) > 0L && wallet?.monetizationStatus?.eligible == true && Regex("^[A-Za-z0-9][A-Za-z0-9._-]{1,127}@[A-Za-z0-9][A-Za-z0-9.-]{1,63}$").matches(upiVpa.trim()),
+                    onClick = {
+                        val amountMinor = amount.toLongOrNull()?.takeIf { it > 0L } ?: return@Button
+                        isSubmitting = true
+                        payoutError = null
+                        onRequestPayout(amountMinor, method, currency, upiVpa.trim()) { error ->
+                            isSubmitting = false
+                            if (error == null) {
+                                showDialog = false
+                                amount = ""
+                                upiVpa = ""
+                            } else {
+                                payoutError = error
+                            }
+                        }
+                    }) { Text(if (isSubmitting) "Submitting..." else "Submit request") }
+            },
+            dismissButton = { TextButton(enabled = !isSubmitting, onClick = { showDialog = false }) { Text("Cancel") } },
+        )
+    }
+}
+
+/** Admin-only payout queue section. Authorization and transitions are enforced by Supabase RPCs. */
 @Composable
 fun CreatorWalletPanel(
     wallet: com.example.data.repository.CreatorWalletData?,
