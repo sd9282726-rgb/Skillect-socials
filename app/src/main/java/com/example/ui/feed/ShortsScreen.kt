@@ -99,7 +99,7 @@ fun ShortsScreen(
     var showNewCollectionDialog by remember { mutableStateOf(false) }
     var newCollectionName by remember { mutableStateOf("") }
 
-    LaunchedEffect(Unit) {
+    LaunchedEffect(currentUserId) {
         viewModel.loadShortVideos()
     }
 
