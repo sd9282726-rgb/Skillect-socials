@@ -10,6 +10,8 @@ import com.example.core.network.CreatorEarningEntryDto
 import com.example.core.network.CreatorMonetizationStatusDto
 import com.example.core.network.CreatorPayoutRequestDto
 import com.example.core.network.AdminCreatorPayoutRequestDto
+import com.example.core.network.CreatorPayoutAutomationStatusDto
+import com.example.core.network.CreatorPayoutBatchDto
 import com.example.core.network.CreateCreatorPayoutRequestDto
 import com.example.core.network.CommunityDto
 import com.example.core.network.CommunityMemberDto
@@ -1108,6 +1110,78 @@ class SkillectRepository(
         }
         Result.success(response.body().orEmpty())
     }
+
+    suspend fun fetchCreatorPayoutAutomationStatus(): Result<CreatorPayoutAutomationStatusDto> = guardConfigured {
+        val adminId = requireUserId("view payout automation settings")
+            ?: return@guardConfigured Result.failure(AuthenticationRequiredException("view payout automation settings"))
+        val response = postgrestApi.getCreatorPayoutAutomationStatus(emptyMap())
+        if (sessionStore.currentSession().userId != adminId) {
+            return@guardConfigured Result.failure(AuthenticationRequiredException("view payout automation settings"))
+        }
+        if (!response.isSuccessful) {
+            return@guardConfigured Result.failure(IllegalStateException("Payout automation settings are unavailable or you are not authorized."))
+        }
+        Result.success(response.body()?.firstOrNull()
+            ?: return@guardConfigured Result.failure(IllegalStateException("Payout automation settings were not returned.")))
+    }
+
+    suspend fun fetchCreatorPayoutBatches(): Result<List<CreatorPayoutBatchDto>> = guardConfigured {
+        val adminId = requireUserId("review payout batches")
+            ?: return@guardConfigured Result.failure(AuthenticationRequiredException("review payout batches"))
+        val response = postgrestApi.getCreatorPayoutBatches(mapOf("p_limit" to 50))
+        if (sessionStore.currentSession().userId != adminId) {
+            return@guardConfigured Result.failure(AuthenticationRequiredException("review payout batches"))
+        }
+        if (!response.isSuccessful) {
+            return@guardConfigured Result.failure(IllegalStateException("Payout batches are unavailable or you are not authorized."))
+        }
+        Result.success(response.body().orEmpty())
+    }
+
+    suspend fun updateCreatorPayoutAutoApprovalConfig(
+        enabled: Boolean,
+        maxItemAmountMinor: Long,
+        maxBatchAmountMinor: Long,
+        maxBatchItems: Int,
+    ): Result<Unit> = guardConfigured {
+        val adminId = requireUserId("update payout automation settings")
+            ?: return@guardConfigured Result.failure(AuthenticationRequiredException("update payout automation settings"))
+        if (maxItemAmountMinor <= 0 || maxBatchAmountMinor <= 0 || maxBatchItems <= 0) {
+            return@guardConfigured Result.failure(IllegalArgumentException("All automatic approval limits must be positive."))
+        }
+        val response = postgrestApi.updateCreatorPayoutAutoApprovalConfig(
+            mapOf(
+                "p_enabled" to enabled,
+                "p_max_item_amount_minor" to maxItemAmountMinor,
+                "p_max_batch_amount_minor" to maxBatchAmountMinor,
+                "p_max_batch_items" to maxBatchItems,
+            ),
+        )
+        if (sessionStore.currentSession().userId != adminId) {
+            return@guardConfigured Result.failure(AuthenticationRequiredException("update payout automation settings"))
+        }
+        if (!response.isSuccessful) {
+            return@guardConfigured Result.failure(IllegalStateException("Payout automation settings could not be saved."))
+        }
+        Result.success(Unit)
+    }
+
+    suspend fun approveCreatorPayoutBatch(batchId: String): Result<Unit> = guardConfigured {
+        val adminId = requireUserId("approve a payout batch")
+            ?: return@guardConfigured Result.failure(AuthenticationRequiredException("approve a payout batch"))
+        if (batchId.isBlank()) {
+            return@guardConfigured Result.failure(IllegalArgumentException("A payout batch is required."))
+        }
+        val response = postgrestApi.approveCreatorPayoutBatch(mapOf("p_batch_id" to batchId))
+        if (sessionStore.currentSession().userId != adminId) {
+            return@guardConfigured Result.failure(AuthenticationRequiredException("approve a payout batch"))
+        }
+        if (!response.isSuccessful) {
+            return@guardConfigured Result.failure(IllegalStateException("The batch could not be approved. Eligibility or payout routing may have changed."))
+        }
+        Result.success(Unit)
+    }
+
 
     /** Calls the isolated Gemini test endpoint; the Edge Function enforces the admin JWT claim. */
     suspend fun runGeminiModerationTest(
