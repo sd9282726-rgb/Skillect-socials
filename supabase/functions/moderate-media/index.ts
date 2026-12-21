@@ -216,11 +216,6 @@ Deno.serve(async (request: Request) => {
   });
   if (!linked.ok) {
     console.error("moderate-media asset link failed", { stage, upstream_status: linked.status });
-    await fetch(base + "/rest/v1/posts?id=eq." + postId, {
-      method: "PATCH",
-      headers: { ...adminHeaders(service), "Content-Type": "application/json" },
-      body: JSON.stringify({ moderation_hidden: true }),
-    });
     console.error("moderate-media asset link failed; post remains published for background moderation", { stage, upstream_status: linked.status });
     EdgeRuntime.waitUntil(retryImageAssetLink(base, service, assets[0].id, postId, async () => {
       await moderateImage(base, service, sightUser, sightSecret, file, objectKey, storage.bucket, postId, assets[0].id,
