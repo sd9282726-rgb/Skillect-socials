@@ -66,11 +66,6 @@ fun CreatorWalletScreen(
     onRequestPayout: (amountMinor: Long, method: String, upiVpa: String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    var showPayoutDialog by remember { mutableStateOf(false) }
-    var amountText by remember { mutableStateOf("") }
-    var upiVpa by remember { mutableStateOf("") }
-    var method by remember { mutableStateOf("india_manual_upi") }
-
     LazyColumn(
         modifier = modifier.fillMaxSize(),
         contentPadding = androidx.compose.foundation.layout.PaddingValues(20.dp),
@@ -127,8 +122,7 @@ fun CreatorWalletScreen(
 }
 
 /**
- * Admin queue UI. It intentionally does not collect or display payout destination details.
- * The host must provide admin-authorized data/actions and confirm transfers out-of-band.
+ * Legacy read-only admin payout list. Manual payout state transitions are intentionally disabled.
  */
 @Composable
 fun CreatorMonetizationAdminScreen(
@@ -182,14 +176,6 @@ fun CreatorWalletPanel(
     onRequestPayout: (amountMinor: Long, method: String, currency: String, upiVpa: String, onResult: (String?) -> Unit) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    var showDialog by remember { mutableStateOf(false) }
-    var amount by remember { mutableStateOf("") }
-    var upiVpa by remember { mutableStateOf("") }
-    var isSubmitting by remember { mutableStateOf(false) }
-    var payoutError by remember { mutableStateOf<String?>(null) }
-    val method = "india_manual_upi"
-    val currency = "INR"
-
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             Text("Creator wallet", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
@@ -261,7 +247,7 @@ fun CreatorWalletPanel(
 
 }
 
-/** Admin-only payout queue section. Authorization and transitions are enforced by Supabase RPCs. */
+/** Admin-only read-only payout queue. Automated batch controls are not available yet. */
 @Composable
 fun CreatorPayoutAdminSection(
     payouts: List<CreatorPayoutRow>,
