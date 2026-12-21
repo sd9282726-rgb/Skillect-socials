@@ -41,7 +41,7 @@ Repository work now includes:
 
 Still blocked / not implemented:
 - Payoneer program approval, program ID, API token, and confirmed account-specific coverage.
-- Payoneer active-payee status synchronization, admin batch review and automatic-approval policy UI, mass payout submission, exact signed webhook contract, and scheduled reconciliation.
+- Payoneer active-payee status synchronization, mass payout submission, exact signed webhook contract, and scheduled reconciliation.
 - Deploying/scheduling the worker and setting its cron secret after migration review. Supabase Cron can invoke the Edge Function on a recurring schedule; no cron job or secret has been configured.
 - India UPI execution.
 - Verified payout-country onboarding workflow and production activation.
@@ -61,7 +61,7 @@ Required Payoneer Edge Function Secrets (never put these in Android, GitHub, or 
 
 ## Deployment status
 
-The migrations and Edge Function are committed to `feature/stage-b-upi-admob-completion` only. They have not been applied to production or deployed. Automatic approval is disabled by default until an active admin configures its limits and enables it. No cron job or secret has been configured. No provider transfer has been submitted. No tests or builds were run.
+The migrations, Edge Function, repository/API wiring, and Android admin controls are committed to `feature/stage-b-upi-admob-completion` only. They have not been applied to production or deployed. Automatic approval is disabled by default until an active admin configures its limits and enables it. No cron job or secret has been configured. No provider transfer has been submitted. No tests or builds were run.
 
 ## Scheduled worker setup (after explicit deployment approval)
 
