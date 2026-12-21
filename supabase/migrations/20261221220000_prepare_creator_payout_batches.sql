@@ -243,7 +243,7 @@ begin
            set item_count = (
                    select count(*)::integer
                      from private.creator_payout_batch_items item
-                    where item.batch_id = batch_id
+                    where item.batch_id = v_new_batch_id
                ),
                total_amount_minor = (
                    select coalesce(sum(item.amount_minor), 0)::bigint
