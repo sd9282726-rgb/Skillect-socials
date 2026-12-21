@@ -560,11 +560,15 @@ fun ModerationAdminScreen(
                     CreatorPayoutAutomationAdminSection(
                         status = uiState.creatorPayoutAutomationStatus,
                         batches = uiState.adminCreatorPayoutBatches,
+                        batchItems = uiState.selectedCreatorPayoutBatchItems,
+                        selectedBatchId = uiState.selectedCreatorPayoutBatchId,
+                        isLoadingBatchItems = uiState.isLoadingCreatorPayoutBatchItems,
                         isLoading = uiState.isLoadingCreatorPayoutAutomation,
                         isSaving = uiState.isSavingCreatorPayoutAutomation,
                         error = uiState.creatorPayoutAutomationError,
                         onRefresh = viewModel::refreshCreatorPayoutAutomation,
                         onSavePolicy = viewModel::saveCreatorPayoutAutomationConfig,
+                        onLoadBatchItems = viewModel::loadCreatorPayoutBatchItems,
                         onApproveHeldBatch = viewModel::approveHeldCreatorPayoutBatch,
                     )
                 }
