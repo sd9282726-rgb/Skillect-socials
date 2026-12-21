@@ -11,6 +11,54 @@ CREATE EXTENSION IF NOT EXISTS pg_net WITH SCHEMA extensions;
 CREATE SCHEMA IF NOT EXISTS vault;
 CREATE EXTENSION IF NOT EXISTS supabase_vault WITH SCHEMA vault;
 
+-- Upgrade the original 0002 notification shape before newer functions and
+-- indexes reference the unified user_id/message/read contract.
+DO $
+DECLARE
+  v_constraint record;
+BEGIN
+  IF EXISTS (
+    SELECT 1 FROM information_schema.columns
+    WHERE table_schema = 'public' AND table_name = 'notifications' AND column_name = 'recipient_id'
+  ) AND NOT EXISTS (
+    SELECT 1 FROM information_schema.columns
+    WHERE table_schema = 'public' AND table_name = 'notifications' AND column_name = 'user_id'
+  ) THEN
+    ALTER TABLE public.notifications RENAME COLUMN recipient_id TO user_id;
+  END IF;
+
+  IF EXISTS (
+    SELECT 1 FROM information_schema.columns
+    WHERE table_schema = 'public' AND table_name = 'notifications' AND column_name = 'is_read'
+  ) AND NOT EXISTS (
+    SELECT 1 FROM information_schema.columns
+    WHERE table_schema = 'public' AND table_name = 'notifications' AND column_name = 'read'
+  ) THEN
+    ALTER TABLE public.notifications RENAME COLUMN is_read TO read;
+  END IF;
+
+  IF EXISTS (
+    SELECT 1 FROM information_schema.columns
+    WHERE table_schema = 'public' AND table_name = 'notifications' AND column_name = 'title'
+  ) AND NOT EXISTS (
+    SELECT 1 FROM information_schema.columns
+    WHERE table_schema = 'public' AND table_name = 'notifications' AND column_name = 'message'
+  ) THEN
+    ALTER TABLE public.notifications RENAME COLUMN title TO message;
+  END IF;
+
+  FOR v_constraint IN
+    SELECT conname
+    FROM pg_constraint
+    WHERE conrelid = 'public.notifications'::regclass
+      AND contype = 'c'
+      AND pg_get_constraintdef(oid) ILIKE '%type%'
+  LOOP
+    EXECUTE format('ALTER TABLE public.notifications DROP CONSTRAINT %I', v_constraint.conname);
+  END LOOP;
+END;
+$;
+
 ALTER TABLE public.notifications
   ADD COLUMN IF NOT EXISTS entity_type text,
   ADD COLUMN IF NOT EXISTS event_key text;
