@@ -417,6 +417,14 @@ $$;
 revoke all on function public.respond_private_connection(uuid, boolean) from public, anon;
 grant execute on function public.respond_private_connection(uuid, boolean) to authenticated;
 
+-- Existing unreviewed media must not remain visible while the approval queue is pending.
+update public.posts p
+set moderation_hidden = true
+from public.media_assets a
+where a.post_id = p.id
+  and a.status in ('pending', 'quarantined', 'rejected')
+  and p.moderation_hidden is distinct from true;
+
 -- A participant may never add another person to an existing private conversation.
 drop policy if exists "Conversation members can add participants" on public.conversation_participants;
 create policy "Conversation members can add themselves"
