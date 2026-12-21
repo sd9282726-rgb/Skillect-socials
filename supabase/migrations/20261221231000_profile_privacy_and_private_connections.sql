@@ -182,13 +182,13 @@ security definer
 set search_path = ''
 as $$
 declare
-  requester_id uuid := (select auth.uid());
+  v_requester_id uuid := (select auth.uid());
   request_id uuid;
 begin
-  if requester_id is null then
+  if v_requester_id is null then
     raise exception 'Sign in to request a connection' using errcode = '42501';
   end if;
-  if p_target_id is null or p_target_id = requester_id then
+  if p_target_id is null or p_target_id = v_requester_id then
     raise exception 'Choose a valid account' using errcode = '22023';
   end if;
   if not private.is_profile_onboarded() then
@@ -196,16 +196,16 @@ begin
   end if;
   if exists (
     select 1 from public.account_enforcements e
-    where e.user_id = requester_id and e.status in ('suspended', 'permanent')
+    where e.user_id = v_requester_id and e.status in ('suspended', 'permanent')
   ) then
     raise exception 'This account is restricted from connecting' using errcode = '42501';
   end if;
-  if private.accounts_are_blocked(requester_id, p_target_id) then
+  if private.accounts_are_blocked(v_requester_id, p_target_id) then
     raise exception 'Blocked accounts cannot connect' using errcode = '42501';
   end if;
   if exists (
     select 1 from public.follows f
-    where f.follower_id = requester_id and f.following_id = p_target_id
+    where f.follower_id = v_requester_id and f.following_id = p_target_id
   ) then
     raise exception 'You are already connected to this account' using errcode = '23505';
   end if;
@@ -221,7 +221,7 @@ begin
   end if;
 
   insert into public.follow_requests (requester_id, target_id, status)
-  values (requester_id, p_target_id, 'pending')
+  values (v_requester_id, p_target_id, 'pending')
   on conflict (requester_id, target_id)
   do update set status = 'pending', updated_at = now()
   where public.follow_requests.status = 'rejected'
@@ -230,7 +230,7 @@ begin
   if request_id is null then
     select r.id into request_id
     from public.follow_requests r
-    where r.requester_id = request_private_connection.requester_id
+    where r.requester_id = v_requester_id
       and r.target_id = p_target_id
       and r.status = 'pending'
     limit 1;
