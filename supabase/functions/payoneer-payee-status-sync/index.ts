@@ -116,7 +116,7 @@ Deno.serve(async (request: Request) => {
         const response = await fetch(endpoint, {
           method: "GET",
           headers: { Authorization: "Bearer " + apiToken, Accept: "application/json" },
-          signal: AbortSignal.timeout(8_000),
+          signal: AbortSignal.timeout(6_000),
         });
         raw = await response.text();
         httpOk = response.ok;
