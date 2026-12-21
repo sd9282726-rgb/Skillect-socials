@@ -72,6 +72,7 @@ import androidx.compose.ui.res.stringResource
 import com.example.ui.profile.ProfileSettingsUiState
 import com.example.ui.profile.ProfileSettingsViewModel
 import com.example.ui.creator.CreatorPayoutAdminSection
+import com.example.ui.creator.CreatorPayoutAutomationAdminSection
 import com.example.ui.creator.CreatorPayoutRow
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -550,6 +551,21 @@ fun ModerationAdminScreen(
                         icon = Icons.Rounded.Gavel,
                         title = "This area is for the moderation team",
                         subtitle = "Only approved moderators can review reports and account appeals here. You can manage your own privacy and safety from Settings.",
+                    )
+                }
+            }
+
+            if (isAuthorizedFinancialAdmin) {
+                item {
+                    CreatorPayoutAutomationAdminSection(
+                        status = uiState.creatorPayoutAutomationStatus,
+                        batches = uiState.adminCreatorPayoutBatches,
+                        isLoading = uiState.isLoadingCreatorPayoutAutomation,
+                        isSaving = uiState.isSavingCreatorPayoutAutomation,
+                        error = uiState.creatorPayoutAutomationError,
+                        onRefresh = viewModel::refreshCreatorPayoutAutomation,
+                        onSavePolicy = viewModel::saveCreatorPayoutAutomationConfig,
+                        onApproveHeldBatch = viewModel::approveHeldCreatorPayoutBatch,
                     )
                 }
             }
