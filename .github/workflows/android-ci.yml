@@ -6,10 +6,12 @@ on:
       - design/skillect-orange-studio-ui
       - feature/stage-a-content-view-tracking
       - feature/stage-b-profile-creator-analytics
+      - release/2.2.9-stability
   pull_request:
     branches:
       - design/skillect-orange-studio-ui
       - feature/stage-a-content-view-tracking
+      - release/2.2.9-stability
   workflow_dispatch:
 
 permissions:
