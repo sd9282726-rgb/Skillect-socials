@@ -61,7 +61,7 @@ The current Stage B follow-up branch contains legacy manual payout schema/RPC co
 
 - Creator payout request controls and dialogs are removed from the legacy and current wallet screens.
 - The Android payout request method returns an unavailable message and does not invoke the payout-request RPC.
-- Admin payout queues are read-only in Android; approve, processing, fail, cancel, and confirm-paid actions are removed.
+- Admin payout queues are read-only in Android; approve, processing, fail, cancel, and confirm-paid controls are removed, and the legacy Android admin transition method also fails closed without invoking its RPC.
 - The underlying legacy manual schema/RPC implementation may still exist in the feature branch and must not be treated as enabled production payout capability.
 
 The remaining legacy implementation details are:
