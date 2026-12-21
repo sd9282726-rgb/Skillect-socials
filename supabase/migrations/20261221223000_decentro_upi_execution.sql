@@ -87,6 +87,8 @@ begin
                or item.creator_id <> obligation.creator_id
                or item.amount_minor <> obligation.amount_minor
                or item.currency <> 'INR'
+               or item.amount_minor < 100
+               or item.amount_minor > 10000000
                or obligation.currency <> 'INR'
                or obligation.payout_route <> 'india_upi'
                or obligation.country_code <> 'IN'
@@ -346,3 +348,43 @@ comment on function public.claim_next_decentro_payout_batch() is
     'Atomically claims one approved India UPI batch, revalidates creator eligibility/destinations/corridor/totals, and returns provider instructions to the trusted executor only.';
 comment on function public.record_decentro_payout_result(text, text, text, text, text, text) is
     'Records a Decentro transaction status. Only verified SUCCESS creates the immutable payout debit and settles the obligation; pending/unknown/failure never mark creators paid.';
+
+
+create or replace function public.list_decentro_payout_items_for_reconciliation(p_limit integer default 50)
+returns table (
+    client_reference_id text,
+    decentro_txn_id text,
+    item_status text,
+    provider_status text
+)
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+    if coalesce(auth.role(), '') <> 'service_role' then
+        raise exception 'Service role required';
+    end if;
+
+    return query
+    select item.client_reference_id,
+           item.provider_payment_id,
+           item.status,
+           item.provider_status
+      from private.creator_payout_batch_items item
+      join private.creator_payout_batches batch
+        on batch.id = item.batch_id
+     where batch.payout_route = 'india_upi'
+       and batch.currency = 'INR'
+       and item.status in ('submitting', 'pending', 'reconciliation_required')
+       and coalesce(item.provider_status, '') not in ('SUCCESS', 'FAILURE')
+     order by coalesce(item.submitted_at, item.created_at), item.id
+     limit least(greatest(coalesce(p_limit, 50), 1), 50);
+end;
+$$;
+
+revoke all on function public.list_decentro_payout_items_for_reconciliation(integer) from public, anon, authenticated;
+grant execute on function public.list_decentro_payout_items_for_reconciliation(integer) to service_role;
+
+comment on function public.list_decentro_payout_items_for_reconciliation(integer) is
+    'Returns only non-terminal Decentro UPI payout items for status polling by reference or provider transaction ID. Does not retry or re-initiate transfers.';
