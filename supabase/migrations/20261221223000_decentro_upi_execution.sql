@@ -40,8 +40,8 @@ begin
        and payout_batch.status = 'approved'
        and payout_batch.approved_at is not null
      order by payout_batch.created_at, payout_batch.id
-     for update skip locked
-     limit 1;
+     limit 1
+     for update skip locked;
 
     if not found then
         return null;
@@ -388,8 +388,8 @@ begin
            and (item.last_status_checked_at is null
                 or item.last_status_checked_at < now() - interval '2 minutes')
          order by coalesce(item.submitted_at, item.created_at), item.id
-         for update of item skip locked
          limit least(greatest(coalesce(p_limit, 50), 1), 50)
+         for update of item skip locked
     ),
     marked as (
         update private.creator_payout_batch_items item
