@@ -54,3 +54,9 @@ A provider balance must be tracked separately per provider and currency. Do not 
 - Provider funding eligibility and prefunding instructions must be confirmed in writing for Skillect's actual individual/unregistered setup before activation.
 - Do not activate a provider route that automatically pulls money from the owner's bank.
 - No production migration, deployment, cron activation, payout enablement, or real-money transfer is authorized by this document.
+
+## Provider-balance execution gate (source-only)
+
+A new private provider-balance table stores the latest provider-reported available balance separately by provider and currency. The service-only balance RPC rejects stale observations, future-dated observations, negative balances, and malformed evidence references. The service-only readiness RPC compares a fresh balance with the total approved/submitting/processing batches for that exact provider and currency. The payout automation worker now requires a positive readiness result before it calls either provider executor. Missing rows, stale balances, or insufficient balances block that provider's execution.
+
+The balance writer is only a trusted server-side integration point. It must be called only after the provider's authenticated balance API response has been verified; an owner-entered transfer reference, screenshot, or manual confirmation must never be used to populate provider-available balance. The current branch does not yet include a verified Decentro/Payoneer balance-sync adapter or a user-facing funding dashboard. Therefore the new gate will remain closed until those adapters are implemented and provider responses are authenticated. No payout execution should be enabled before that work and provider onboarding are complete.
