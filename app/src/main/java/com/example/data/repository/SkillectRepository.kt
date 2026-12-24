@@ -192,18 +192,18 @@ class SkillectRepository(
             "weak_password" in lower || "password should be at least" in lower ->
                 "Password is too weak. Use at least 8 characters with letters and numbers."
             "email not confirmed" in lower ->
-                "Email confirmation is enabled on the backend. Disable it in Supabase Auth so new accounts can sign in immediately."
+                "We couldn’t complete your sign-up. Please try again later."
             "invalid_email" in lower || "email_address_invalid" in lower ->
-                "This email address is not accepted. Check the address and try again."
+                "Please check your email address and try again."
             "signup_disabled" in lower ->
-                "New account registration is currently disabled in Supabase Auth."
+                "Sign-up is temporarily unavailable. Please try again later."
             "over_email_send_rate_limit" in lower || "email rate limit exceeded" in lower ->
-                "Supabase is temporarily limiting sign-up attempts. Wait a few minutes and try again."
+                "Too many attempts. Please wait a few minutes and try again."
             "database error saving new user" in lower ->
-                "Supabase could not save the new account. Check the Auth database trigger and user-table permissions."
+                "We couldn’t create your account right now. Please try again later."
             "expired" in lower || "otp_expired" in lower ->
                 "This recovery link has expired or already been used. Please request a new reset email."
-            else -> "Supabase rejected the request: ${message.take(140)}"
+            else -> "We couldn’t create your account right now. Please try again later."
         }
     }
 
@@ -250,7 +250,7 @@ class SkillectRepository(
         if (!session.isAuthenticated) {
             return@guardConfigured Result.failure(
                 IllegalStateException(
-                    "Supabase accepted the sign-up request but returned no active session. Check that email confirmation is disabled in Supabase Auth.",
+                    "We couldn’t finish creating your account. Please try again in a moment.",
                 ),
             )
         }
