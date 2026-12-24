@@ -11,6 +11,7 @@ import com.example.core.network.ModerationAppealDto
 import com.example.core.network.ProfileDto
 import com.example.core.network.ProfileUpsertDto
 import com.example.data.repository.SkillectRepository
+import com.example.data.repository.EmailConfirmationRequiredException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -483,7 +484,19 @@ class AuthViewModel(
                             }
                         },
                         onFailure = { err ->
-                            _uiState.update { it.copy(isLoading = false, errorMessage = err.message) }
+                            if (err is EmailConfirmationRequiredException) {
+                                _uiState.update {
+                                    it.copy(
+                                        isLoading = false,
+                                        mode = AuthMode.SIGN_IN,
+                                        password = "",
+                                        errorMessage = null,
+                                        infoMessage = err.message,
+                                    )
+                                }
+                            } else {
+                                _uiState.update { it.copy(isLoading = false, errorMessage = err.message ?: "We couldn’t create your account. Please try again.") }
+                            }
                         },
                     )
                 }
