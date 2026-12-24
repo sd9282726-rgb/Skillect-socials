@@ -192,10 +192,18 @@ class SkillectRepository(
             "weak_password" in lower || "password should be at least" in lower ->
                 "Password is too weak. Use at least 8 characters with letters and numbers."
             "email not confirmed" in lower ->
-                "We couldn’t finish creating your account. Please try again later."
+                "We couldn’t complete your sign-up. Please try again later."
+            "invalid_email" in lower || "email_address_invalid" in lower ->
+                "Please check your email address and try again."
+            "signup_disabled" in lower ->
+                "Sign-up is temporarily unavailable. Please try again later."
+            "over_email_send_rate_limit" in lower || "email rate limit exceeded" in lower ->
+                "Too many attempts. Please wait a few minutes and try again."
+            "database error saving new user" in lower ->
+                "We couldn’t create your account right now. Please try again later."
             "expired" in lower || "otp_expired" in lower ->
                 "This recovery link has expired or already been used. Please request a new reset email."
-            else -> "Something went wrong. Please try again."
+            else -> "We couldn’t create your account right now. Please try again later."
         }
     }
 
@@ -242,7 +250,7 @@ class SkillectRepository(
         if (!session.isAuthenticated) {
             return@guardConfigured Result.failure(
                 IllegalStateException(
-                    "We couldn’t finish creating your account. Please try again later.",
+                    "We couldn’t finish creating your account. Please try again in a moment.",
                 ),
             )
         }
