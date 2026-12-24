@@ -90,8 +90,6 @@ class BackendNotConfiguredException :
 class AuthenticationRequiredException(action: String = "perform this action") :
     IllegalStateException("Sign in or create an account to $action.")
 
-class EmailConfirmationRequiredException :
-    IllegalStateException("Your account was created. Check your email for the verification link, then return here and sign in.")
 
 enum class FeedTab { FOLLOWING, RECOMMENDED, DISCOVER }
 
@@ -243,12 +241,6 @@ class SkillectRepository(
             email = trimmedEmail,
         )
         if (!session.isAuthenticated) {
-            // Supabase returns a user without access/refresh tokens when email
-            // confirmation is enabled. Treat that as a completed registration,
-            // not as a generic signup failure; the user can verify and sign in.
-            if (userId.isNotBlank()) {
-                return@guardConfigured Result.failure(EmailConfirmationRequiredException())
-            }
             return@guardConfigured Result.failure(
                 IllegalStateException("We couldn’t finish creating your account. Please try again later."),
             )
