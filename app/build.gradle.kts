@@ -53,8 +53,8 @@ android {
     applicationId = "com.skillect.app"
     minSdk = 24
     targetSdk = 36
-    versionCode = 41
-    versionName = "2.2.9"
+    versionCode = 42
+    versionName = "2.2.10"
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }
