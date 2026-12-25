@@ -32,8 +32,24 @@ object AppConfig {
             supabaseAnonKey.isNotBlank() &&
             !supabaseAnonKey.contains("YOUR_SUPABASE_ANON_KEY")
 
-    fun postShareUrl(postId: String): String =
-        "${supabaseUrl}/functions/v1/share-post/${android.net.Uri.encode(postId)}"
+    const val APPSTORE_LISTING_URL = "https://www.amazon.com/dp/B0HQ4H71L9"
+
+    // External shares should promote the public Skillect listing, never expose
+    // internal Supabase Edge Function endpoints.
+    fun postShareUrl(postId: String): String = APPSTORE_LISTING_URL
+
+    fun externalShareText(title: String, description: String = ""): String = buildString {
+        append(title.trim().ifBlank { "Discover Skillect" })
+        if (description.isNotBlank()) {
+            append(10.toChar())
+            append(10.toChar())
+            append(description.trim())
+        }
+        append(10.toChar())
+        append(10.toChar())
+        append("Get Skillect on Amazon Appstore: ")
+        append(APPSTORE_LISTING_URL)
+    }
 
     const val MAX_POST_LENGTH = 5000
     const val MAX_COMMENT_LENGTH = 1500
@@ -124,15 +140,21 @@ object AppConfig {
             val month = parts[1].toInt()
             val day = parts[2].toInt()
             val dob = Calendar.getInstance().apply {
-                set(Calendar.YEAR, year)
-                set(Calendar.MONTH, month - 1)
-                set(Calendar.DAY_OF_MONTH, day)
+                isLenient = false
+                clear()
+                set(year, month - 1, day, 0, 0, 0)
+                set(Calendar.MILLISECOND, 0)
+                timeInMillis // Force strict calendar validation; reject dates such as 2020-13-40.
             }
             val today = Calendar.getInstance()
+            if (dob.after(today)) return null
+
             var age = today.get(Calendar.YEAR) - dob.get(Calendar.YEAR)
-            if (today.get(Calendar.DAY_OF_YEAR) < dob.get(Calendar.DAY_OF_YEAR)) {
-                age -= 1
-            }
+            val birthdayHasNotOccurredThisYear =
+                today.get(Calendar.MONTH) < dob.get(Calendar.MONTH) ||
+                    (today.get(Calendar.MONTH) == dob.get(Calendar.MONTH) &&
+                        today.get(Calendar.DAY_OF_MONTH) < dob.get(Calendar.DAY_OF_MONTH))
+            if (birthdayHasNotOccurredThisYear) age -= 1
             age
         } catch (_: Exception) {
             null

@@ -89,7 +89,13 @@ class SkillectFirebaseMessagingService : FirebaseMessagingService() {
         val title = message.notification?.title ?: message.data["title"] ?: getString(R.string.app_name)
         val body = message.notification?.body ?: message.data["body"] ?: ""
         val rawType = message.data["type"] ?: "social"
-        val type = if (rawType == "new_message") "message" else rawType
+        val type = when (rawType) {
+            "new_message", "message" -> "message"
+            "follow" -> "profile"
+            "like", "comment", "reply", "repost" -> "post"
+            "community" -> "community"
+            else -> rawType
+        }
         val channelId = when (type) {
             "message" -> NotificationChannels.CHANNEL_MESSAGES
             "safety" -> NotificationChannels.CHANNEL_SAFETY
@@ -100,6 +106,7 @@ class SkillectFirebaseMessagingService : FirebaseMessagingService() {
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
             putExtra("deep_link_type", type)
             putExtra("deep_link_entity_id", message.data["entity_id"])
+            putExtra("deep_link_entity_type", message.data["entity_type"])
         }
         val pendingIntent = PendingIntent.getActivity(
             this,

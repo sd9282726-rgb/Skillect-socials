@@ -5,6 +5,12 @@ import com.example.core.config.AppConfig
 import com.example.core.network.AchievementDto
 import com.example.core.network.BlockRowDto
 import com.example.core.network.CommentDto
+import com.example.core.network.CreatorAnalyticsSummaryDto
+import com.example.core.network.CreatorEarningEntryDto
+import com.example.core.network.CreatorMonetizationStatusDto
+import com.example.core.network.CreatorPayoutRequestDto
+import com.example.core.network.AdminCreatorPayoutRequestDto
+import com.example.core.network.CreateCreatorPayoutRequestDto
 import com.example.core.network.CommunityDto
 import com.example.core.network.CommunityMemberDto
 import com.example.core.network.ConversationDto
@@ -21,6 +27,7 @@ import com.example.core.network.CreateProjectRequest
 import com.example.core.network.CreateReportRequest
 import com.example.core.network.ExperienceDto
 import com.example.core.network.FollowRowDto
+import com.example.core.network.FollowRequestDto
 import com.example.core.network.MessageDto
 import com.example.core.network.MessageRequestDto
 import com.example.core.network.ModerationAppealDto
@@ -86,6 +93,13 @@ class AuthenticationRequiredException(action: String = "perform this action") :
 enum class FeedTab { FOLLOWING, RECOMMENDED, DISCOVER }
 
 data class FollowToggleResult(val wasFollowing: Boolean, val isFollowing: Boolean)
+
+data class CreatorWalletData(
+    val monetizationStatus: CreatorMonetizationStatusDto,
+    val earnings: List<CreatorEarningEntryDto>,
+    val payouts: List<CreatorPayoutRequestDto>,
+)
+
 
 class SkillectRepository(
     val sessionStore: SessionStore,
@@ -425,7 +439,12 @@ class SkillectRepository(
         if (uid.isBlank()) return@guardConfigured Result.success(null)
         val resp = postgrestApi.getProfiles(idFilter = "eq.$uid", limit = 1)
         if (!resp.isSuccessful) return@guardConfigured Result.failure(IllegalStateException(resp.parseError()))
-        Result.success(resp.body()?.firstOrNull())
+        val profile = resp.body()?.firstOrNull() ?: return@guardConfigured Result.success(null)
+        val birthResponse = postgrestApi.getMyProfileBirthDate()
+        if (!birthResponse.isSuccessful) return@guardConfigured Result.failure(IllegalStateException(birthResponse.parseError()))
+        val ownProfile = profile.copy(dateOfBirth = birthResponse.body())
+        profileByIdCache[uid] = ownProfile
+        Result.success(ownProfile)
     }
 
     fun cachedProfileById(userId: String): ProfileDto? = profileByIdCache[userId]
@@ -433,7 +452,16 @@ class SkillectRepository(
     suspend fun fetchProfileById(userId: String): Result<ProfileDto?> = guardConfigured {
         val resp = postgrestApi.getProfiles(idFilter = "eq.$userId", limit = 1)
         if (!resp.isSuccessful) return@guardConfigured Result.failure(IllegalStateException(resp.parseError()))
-        val profile = resp.body()?.firstOrNull()
+        var profile = resp.body()?.firstOrNull() ?: run {
+            val preview = postgrestApi.getPrivateProfilePreview(mapOf("p_profile_id" to userId))
+            if (!preview.isSuccessful) return@guardConfigured Result.failure(IllegalStateException(preview.parseError()))
+            preview.body()?.firstOrNull()
+        }
+        if (profile != null && userId == sessionStore.currentSession().userId) {
+            val birthResponse = postgrestApi.getMyProfileBirthDate()
+            if (!birthResponse.isSuccessful) return@guardConfigured Result.failure(IllegalStateException(birthResponse.parseError()))
+            profile = profile.copy(dateOfBirth = birthResponse.body())
+        }
         if (profile != null) profileByIdCache[userId] = profile
         Result.success(profile)
     }
@@ -494,8 +522,11 @@ class SkillectRepository(
         }
         val saved = savedResponse.body()?.firstOrNull()
             ?: return@guardConfigured Result.failure(IllegalStateException("We couldn’t finish saving your profile. Please try again."))
-        profileByIdCache[uid] = saved
-        Result.success(saved)
+        val birthResponse = postgrestApi.getMyProfileBirthDate()
+        if (!birthResponse.isSuccessful) return@guardConfigured Result.failure(IllegalStateException(birthResponse.parseError()))
+        val savedWithPrivateBirthDate = saved.copy(dateOfBirth = birthResponse.body() ?: birth)
+        profileByIdCache[uid] = savedWithPrivateBirthDate
+        Result.success(savedWithPrivateBirthDate)
     }
 
     suspend fun updateProfileFields(userId: String, updates: Map<String, Any?>): Result<ProfileDto> = guardConfigured {
@@ -503,9 +534,14 @@ class SkillectRepository(
         if (userId != uid) return@guardConfigured Result.failure(IllegalArgumentException("You can only edit your own profile."))
         val existingResponse = postgrestApi.getProfiles(idFilter = "eq.$uid", limit = 1)
         if (!existingResponse.isSuccessful) return@guardConfigured Result.failure(IllegalStateException(existingResponse.parseError()))
-        val existing = existingResponse.body()?.firstOrNull()
+        val existingRow = existingResponse.body()?.firstOrNull()
             ?: return@guardConfigured Result.failure(IllegalStateException("Your profile could not be found."))
+        val birthResponse = postgrestApi.getMyProfileBirthDate()
+        if (!birthResponse.isSuccessful) return@guardConfigured Result.failure(IllegalStateException(birthResponse.parseError()))
+        val existing = existingRow.copy(dateOfBirth = birthResponse.body())
         val sanitized = updates.toMutableMap()
+        sanitized.remove("date_of_birth")
+        sanitized.remove("email")
         if (sanitized.containsKey("region_label") && !sanitized.containsKey("location")) {
             sanitized["location"] = sanitized.remove("region_label")
         }
@@ -559,8 +595,9 @@ class SkillectRepository(
         }
         val savedResponse = postgrestApi.getProfiles(idFilter = "eq.$uid", limit = 1)
         if (!savedResponse.isSuccessful) return@guardConfigured Result.failure(IllegalStateException(savedResponse.parseError()))
-        val saved = savedResponse.body()?.firstOrNull()
+        val savedRow = savedResponse.body()?.firstOrNull()
             ?: return@guardConfigured Result.failure(IllegalStateException("We couldn’t finish updating your profile. Please try again."))
+        val saved = savedRow.copy(dateOfBirth = birthResponse.body())
 
         val unpersistedFields = sanitized.keys.filter { key ->
             val expected = sanitized[key]
@@ -599,6 +636,16 @@ class SkillectRepository(
         val uid = requireUserId("save skills") ?: return@guardConfigured Result.failure(AuthenticationRequiredException("save skills"))
         val cleanSkills = skillNames.map { it.trim() }.filter { it.isNotBlank() }.distinct()
         updateProfileFields(uid, mapOf("skills" to cleanSkills)).map { Unit }
+    }
+
+    private fun PostDto.isShortVideo(): Boolean {
+        if (postType.equals("video", ignoreCase = true)) return true
+        if (mediaTypes.any { it.equals("video", ignoreCase = true) }) return true
+        return (mediaUrls + listOfNotNull(imageUrl)).any { url ->
+            val path = url.substringBefore('?').lowercase()
+            path.endsWith(".mp4") || path.endsWith(".mov") ||
+                path.endsWith(".m4v") || path.endsWith(".webm")
+        }
     }
 
     private fun PostDto.normalizedForUi(): PostDto {
@@ -703,8 +750,11 @@ class SkillectRepository(
                 offset = offset,
             )
             if (!resp.isSuccessful) return@guardConfigured Result.failure(IllegalStateException(resp.parseError()))
+            // Shorts are intentionally kept out of the regular feed. Hidden
+            // moderation-pending media must not leave a caption-only feed card.
             val posts = resp.body().orEmpty()
                 .map { it.normalizedForUi() }
+                .filterNot { it.moderationHidden || it.isShortVideo() }
                 .sortedByDescending { it.createdAt }
             val resolvedPosts = resolveB2PostMedia(posts)
             resolvedPosts.mapNotNull { it.author }.forEach { author -> profileByIdCache[author.id] = author }
@@ -752,15 +802,7 @@ class SkillectRepository(
         if (!resp.isSuccessful) return@guardConfigured Result.failure(IllegalStateException(resp.parseError()))
         val videos = resp.body().orEmpty()
             .map { it.normalizedForUi() }
-            .filter { post ->
-                post.postType.equals("video", ignoreCase = true) ||
-                    post.mediaTypes.any { it.equals("video", ignoreCase = true) } ||
-                    post.mediaUrls.any { url ->
-                        val path = url.substringBefore('?').lowercase()
-                        path.endsWith(".mp4") || path.endsWith(".mov") ||
-                            path.endsWith(".m4v") || path.endsWith(".webm")
-                    }
-            }
+            .filter { post -> !post.moderationHidden && post.isShortVideo() }
         Result.success(resolveB2PostMedia(videos.sortedByDescending { it.createdAt }))
     }
 
@@ -1004,6 +1046,207 @@ class SkillectRepository(
         )
     }
 
+    suspend fun recordCreatorContentEvent(
+        expectedViewerId: String,
+        postId: String,
+        eventType: String,
+        reportedWatchTimeMs: Long,
+    ): Result<Boolean> = guardConfigured {
+        if (expectedViewerId.isBlank()) {
+            return@guardConfigured Result.failure(AuthenticationRequiredException("record creator analytics"))
+        }
+        val activeViewerId = sessionStore.currentSession().userId
+        if (activeViewerId != expectedViewerId) {
+            return@guardConfigured Result.success(false)
+        }
+        if (requireUserId("record creator analytics").isNullOrBlank()) {
+            return@guardConfigured Result.failure(AuthenticationRequiredException("record creator analytics"))
+        }
+        if (postId.isBlank() || eventType !in setOf("feed_view", "short_playback")) {
+            return@guardConfigured Result.failure(IllegalArgumentException("Invalid creator analytics event"))
+        }
+        val threshold = if (eventType == "feed_view") 2_000L else 5_000L
+        if (reportedWatchTimeMs < threshold) return@guardConfigured Result.failure(IllegalArgumentException("Creator analytics threshold not reached"))
+        val response = postgrestApi.recordCreatorAnalytics(
+            mapOf(
+                "action" to "record",
+                // The server compares this captured identity with the JWT identity,
+                // closing the race where the active token changes before dispatch.
+                "viewer_id" to expectedViewerId,
+                "post_id" to postId,
+                "event_type" to eventType,
+                "event_key" to java.util.UUID.randomUUID().toString(),
+                // Keep every event inside the server's accepted range. Feed events
+                // only need the 2s eligibility threshold; long visibility is capped.
+                "reported_watch_time_ms" to reportedWatchTimeMs.coerceIn(threshold, 300_000L).toInt(),
+            ),
+        )
+        // A session can change while Retrofit is awaiting the response. Never surface
+        // an old viewer's result to the newly signed-in account.
+        if (sessionStore.currentSession().userId != expectedViewerId) {
+            return@guardConfigured Result.success(false)
+        }
+        if (!response.isSuccessful) return@guardConfigured Result.failure(IllegalStateException("Creator analytics event could not be recorded"))
+        Result.success(response.body()?.accepted == true)
+    }
+
+    suspend fun fetchCreatorAnalytics(expectedViewerId: String): Result<CreatorAnalyticsSummaryDto> = guardConfigured {
+        if (expectedViewerId.isBlank()) {
+            return@guardConfigured Result.failure(AuthenticationRequiredException("view creator analytics"))
+        }
+        if (sessionStore.currentSession().userId != expectedViewerId ||
+            requireUserId("view creator analytics").isNullOrBlank()
+        ) {
+            return@guardConfigured Result.failure(AuthenticationRequiredException("view creator analytics"))
+        }
+        val response = postgrestApi.getCreatorAnalytics(
+            mapOf("action" to "summary", "viewer_id" to expectedViewerId),
+        )
+        if (sessionStore.currentSession().userId != expectedViewerId) {
+            return@guardConfigured Result.failure(AuthenticationRequiredException("view creator analytics"))
+        }
+        if (!response.isSuccessful) return@guardConfigured Result.failure(IllegalStateException("Creator analytics are temporarily unavailable"))
+        Result.success(response.body() ?: return@guardConfigured Result.failure(IllegalStateException("Creator analytics are temporarily unavailable")))
+    }
+
+
+    /**
+     * Loads only the signed-in creator's wallet data. Ledger and payout rows are
+     * filtered by RLS; the eligibility RPC exposes only the caller's own status.
+     */
+    /** Admin-only payout queue. The database RPC independently checks active admin role. */
+    suspend fun fetchAdminCreatorPayouts(): Result<List<AdminCreatorPayoutRequestDto>> = guardConfigured {
+        val adminId = requireUserId("review creator payout requests")
+            ?: return@guardConfigured Result.failure(AuthenticationRequiredException("review creator payout requests"))
+        val response = postgrestApi.getAdminCreatorPayoutRequests(emptyMap())
+        if (sessionStore.currentSession().userId != adminId) {
+            return@guardConfigured Result.failure(AuthenticationRequiredException("review creator payout requests"))
+        }
+        if (!response.isSuccessful) {
+            return@guardConfigured Result.failure(IllegalStateException("You are not authorized to view the creator payout queue, or it is temporarily unavailable."))
+        }
+        Result.success(response.body().orEmpty())
+    }
+
+    /** Calls the isolated Gemini test endpoint; the Edge Function enforces the admin JWT claim. */
+    suspend fun runGeminiModerationTest(
+        mimeType: String,
+        videoBase64: String,
+    ): Result<String> = guardConfigured {
+        val adminId = requireUserId("run the Gemini moderation test")
+            ?: return@guardConfigured Result.failure(AuthenticationRequiredException("run the Gemini moderation test"))
+        if (mimeType !in setOf("video/mp4", "video/webm", "video/quicktime") ||
+            videoBase64.isBlank() || videoBase64.length > 12_000_000
+        ) {
+            return@guardConfigured Result.failure(IllegalArgumentException("Choose a supported video file no larger than 8 MB."))
+        }
+        val response = postgrestApi.runGeminiModerationTest(
+            mapOf("mime_type" to mimeType, "video_base64" to videoBase64),
+        )
+        if (sessionStore.currentSession().userId != adminId) {
+            return@guardConfigured Result.failure(AuthenticationRequiredException("run the Gemini moderation test"))
+        }
+        if (!response.isSuccessful) {
+            return@guardConfigured Result.failure(IllegalStateException(response.parseError()))
+        }
+        val resultBody = response.body()?.string().orEmpty()
+        if (resultBody.isBlank()) {
+            return@guardConfigured Result.failure(IllegalStateException("The moderation test returned an empty response."))
+        }
+        Result.success(resultBody)
+    }
+
+    /** Status changes are accepted only by the database's active-admin transition RPC. */
+    suspend fun transitionAdminCreatorPayout(
+        requestId: String,
+        nextStatus: String,
+        paymentReference: String? = null,
+    ): Result<Unit> = guardConfigured {
+        val adminId = requireUserId("process creator payout requests")
+            ?: return@guardConfigured Result.failure(AuthenticationRequiredException("process creator payout requests"))
+        if (requestId.isBlank() ||
+            nextStatus !in setOf("approved", "processing", "paid", "failed", "cancelled") ||
+            (nextStatus == "paid" && paymentReference.isNullOrBlank()) ||
+            (nextStatus != "paid" && paymentReference != null) ||
+            (paymentReference?.length ?: 0) > 200
+        ) {
+            return@guardConfigured Result.failure(IllegalArgumentException("Invalid payout status change"))
+        }
+        val params = mutableMapOf<String, Any>(
+            "p_request_id" to requestId,
+            "p_next_status" to nextStatus,
+        )
+        paymentReference?.let { params["p_payment_reference"] = it.trim() }
+        val response = postgrestApi.adminTransitionCreatorPayout(params)
+        if (sessionStore.currentSession().userId != adminId) {
+            return@guardConfigured Result.failure(AuthenticationRequiredException("process creator payout requests"))
+        }
+        if (!response.isSuccessful) {
+            return@guardConfigured Result.failure(IllegalStateException("The payout status could not be changed. Check the allowed status transition and try again."))
+        }
+        Result.success(Unit)
+    }
+
+    suspend fun fetchCreatorWallet(expectedViewerId: String): Result<CreatorWalletData> = guardConfigured {
+        if (expectedViewerId.isBlank() || sessionStore.currentSession().userId != expectedViewerId ||
+            requireUserId("view creator wallet").isNullOrBlank()
+        ) {
+            return@guardConfigured Result.failure(AuthenticationRequiredException("view creator wallet"))
+        }
+        val statusResponse = postgrestApi.getMyCreatorMonetizationStatus()
+        val earningsResponse = postgrestApi.getCreatorEarningEntries()
+        val payoutsResponse = postgrestApi.getMyCreatorPayoutRequests()
+        if (sessionStore.currentSession().userId != expectedViewerId) {
+            return@guardConfigured Result.failure(AuthenticationRequiredException("view creator wallet"))
+        }
+        if (!statusResponse.isSuccessful || !earningsResponse.isSuccessful || !payoutsResponse.isSuccessful) {
+            return@guardConfigured Result.failure(IllegalStateException("Creator wallet is temporarily unavailable"))
+        }
+        val status = statusResponse.body()?.firstOrNull()
+            ?: CreatorMonetizationStatusDto()
+        Result.success(
+            CreatorWalletData(
+                monetizationStatus = status,
+                earnings = earningsResponse.body().orEmpty(),
+                payouts = payoutsResponse.body().orEmpty(),
+            ),
+        )
+    }
+
+    /** Server-side trigger independently enforces DOB, verified-18+ status and balance. */
+    suspend fun requestCreatorPayout(
+        expectedViewerId: String,
+        amountMinor: Long,
+        payoutMethod: String,
+        currency: String,
+    ): Result<CreatorPayoutRequestDto> = guardConfigured {
+        if (expectedViewerId.isBlank() || sessionStore.currentSession().userId != expectedViewerId ||
+            requireUserId("request a creator payout").isNullOrBlank()
+        ) {
+            return@guardConfigured Result.failure(AuthenticationRequiredException("request a creator payout"))
+        }
+        if (amountMinor <= 0L || payoutMethod != "india_manual_upi" || currency != "INR") {
+            return@guardConfigured Result.failure(IllegalArgumentException("Invalid payout request"))
+        }
+        val response = postgrestApi.createCreatorPayoutRequest(
+            CreateCreatorPayoutRequestDto(
+                creatorId = expectedViewerId,
+                payoutMethod = payoutMethod,
+                amountMinor = amountMinor,
+                currency = currency,
+            ),
+        )
+        if (sessionStore.currentSession().userId != expectedViewerId) {
+            return@guardConfigured Result.failure(AuthenticationRequiredException("request a creator payout"))
+        }
+        if (!response.isSuccessful) {
+            return@guardConfigured Result.failure(IllegalStateException("Payout request was not accepted. Check eligibility and available balance."))
+        }
+        val created = response.body()?.firstOrNull()
+            ?: return@guardConfigured Result.failure(IllegalStateException("Payout request confirmation was not returned"))
+        Result.success(created)
+    }
+
     suspend fun fetchPostCount(userId: String): Result<Int> = guardConfigured {
         val response = postgrestApi.countPostsByAuthor(authorIdEq = "eq.$userId")
         if (!response.isSuccessful) return@guardConfigured Result.failure(IllegalStateException(response.parseError()))
@@ -1163,9 +1406,17 @@ class SkillectRepository(
     suspend fun fetchMyJoinedCommunityIds(): Result<Set<String>> = guardConfigured {
         val uid = sessionStore.currentSession().userId
         if (uid.isBlank()) return@guardConfigured Result.success(emptySet())
-        val resp = postgrestApi.getCommunityMembers(userIdEq = "eq.$uid", select = "community_id,user_id,role,created_at")
+        val resp = postgrestApi.getCommunityMembers(userIdEq = "eq.$uid", select = "community_id,user_id,role,status,created_at")
         if (!resp.isSuccessful) return@guardConfigured Result.failure(IllegalStateException(resp.parseError()))
-        Result.success(resp.body().orEmpty().map { it.communityId }.toSet())
+        Result.success(resp.body().orEmpty().filter { it.status == "active" }.map { it.communityId }.toSet())
+    }
+
+    suspend fun fetchMyPendingCommunityIds(): Result<Set<String>> = guardConfigured {
+        val uid = sessionStore.currentSession().userId
+        if (uid.isBlank()) return@guardConfigured Result.success(emptySet())
+        val resp = postgrestApi.getCommunityMembers(userIdEq = "eq.$uid", select = "community_id,user_id,role,status,created_at")
+        if (!resp.isSuccessful) return@guardConfigured Result.failure(IllegalStateException(resp.parseError()))
+        Result.success(resp.body().orEmpty().filter { it.status == "pending" }.map { it.communityId }.toSet())
     }
 
     suspend fun createCommunity(
@@ -1209,7 +1460,34 @@ class SkillectRepository(
 
     suspend fun joinCommunity(communityId: String): Result<Unit> = guardConfigured {
         val uid = requireUserId("join communities") ?: return@guardConfigured Result.failure(AuthenticationRequiredException("join communities"))
-        val resp = postgrestApi.joinCommunity(mapOf("community_id" to communityId, "user_id" to uid, "role" to "member"))
+        val resp = postgrestApi.joinCommunity(mapOf("community_id" to communityId, "user_id" to uid, "role" to "member", "status" to "active"))
+        if (resp.isSuccessful) Result.success(Unit) else Result.failure(IllegalStateException(resp.parseError()))
+    }
+
+    suspend fun requestCommunityJoin(communityId: String): Result<Unit> = guardConfigured {
+        val uid = requireUserId("request access to a private community")
+            ?: return@guardConfigured Result.failure(AuthenticationRequiredException("request access to a private community"))
+        val resp = postgrestApi.joinCommunity(
+            mapOf("community_id" to communityId, "user_id" to uid, "role" to "member", "status" to "pending"),
+        )
+        if (resp.isSuccessful) Result.success(Unit) else Result.failure(IllegalStateException(resp.parseError()))
+    }
+
+    suspend fun approveCommunityJoinRequest(communityId: String, userId: String): Result<Unit> = guardConfigured {
+        val resp = postgrestApi.approveCommunityJoinRequest(
+            communityIdEq = "eq.$communityId",
+            userIdEq = "eq.$userId",
+            updates = mapOf("status" to "active"),
+        )
+        if (resp.isSuccessful && !resp.body().isNullOrEmpty()) Result.success(Unit)
+        else Result.failure(IllegalStateException(if (resp.isSuccessful) "The request is no longer pending." else resp.parseError()))
+    }
+
+    suspend fun rejectCommunityJoinRequest(communityId: String, userId: String): Result<Unit> = guardConfigured {
+        val resp = postgrestApi.rejectCommunityJoinRequest(
+            communityIdEq = "eq.$communityId",
+            userIdEq = "eq.$userId",
+        )
         if (resp.isSuccessful) Result.success(Unit) else Result.failure(IllegalStateException(resp.parseError()))
     }
 
@@ -1381,6 +1659,20 @@ class SkillectRepository(
         }
     }
 
+    suspend fun fetchIncomingFollowRequests(): Result<List<FollowRequestDto>> = guardConfigured {
+        val uid = requireUserId("view connection requests") ?: return@guardConfigured Result.failure(AuthenticationRequiredException("view connection requests"))
+        val response = postgrestApi.getIncomingFollowRequests("eq.$uid")
+        if (!response.isSuccessful) return@guardConfigured Result.failure(IllegalStateException(response.parseError()))
+        Result.success(response.body().orEmpty())
+    }
+
+    suspend fun hasOutgoingFollowRequest(targetUserId: String): Result<Boolean> = guardConfigured {
+        val uid = requireUserId("check connection request") ?: return@guardConfigured Result.failure(AuthenticationRequiredException("check connection request"))
+        val response = postgrestApi.getOutgoingFollowRequests("eq.$uid", "eq.$targetUserId")
+        if (!response.isSuccessful) return@guardConfigured Result.failure(IllegalStateException(response.parseError()))
+        Result.success(!response.body().isNullOrEmpty())
+    }
+
     suspend fun fetchIncomingMessageRequests(): Result<List<MessageRequestDto>> = guardConfigured {
         val uid = requireUserId("view message requests")
             ?: return@guardConfigured Result.failure(AuthenticationRequiredException("view message requests"))
@@ -1491,6 +1783,32 @@ class SkillectRepository(
                 pushCommunities = row["notify_community_updates"] ?: true,
             ),
         )
+    }
+
+    suspend fun fetchMessagePrivacy(): Result<String> = guardConfigured {
+        val uid = requireUserId("load message privacy") ?: return@guardConfigured Result.failure(AuthenticationRequiredException("load message privacy"))
+        val response = postgrestApi.getMyMessagePrivacy("eq.$uid")
+        if (!response.isSuccessful) return@guardConfigured Result.failure(IllegalStateException(response.parseError()))
+        Result.success(response.body()?.firstOrNull()?.get("message_privacy") ?: "everyone")
+    }
+
+    suspend fun updateMessagePrivacy(value: String): Result<Unit> = guardConfigured {
+        val uid = requireUserId("update message privacy") ?: return@guardConfigured Result.failure(AuthenticationRequiredException("update message privacy"))
+        if (value !in setOf("everyone", "mutual_connections", "nobody")) return@guardConfigured Result.failure(IllegalArgumentException("Choose a valid message privacy option."))
+        val response = postgrestApi.updateMyMessagePrivacy(mapOf("p_message_privacy" to value))
+        if (response.isSuccessful) Result.success(Unit) else Result.failure(IllegalStateException(response.parseError()))
+    }
+
+    suspend fun requestPrivateConnection(targetUserId: String): Result<Unit> = guardConfigured {
+        requireUserId("request a connection") ?: return@guardConfigured Result.failure(AuthenticationRequiredException("request a connection"))
+        val response = postgrestApi.requestPrivateConnection(mapOf("p_target_id" to targetUserId))
+        if (response.isSuccessful) Result.success(Unit) else Result.failure(IllegalStateException(response.parseError()))
+    }
+
+    suspend fun respondPrivateConnection(requestId: String, accept: Boolean): Result<Unit> = guardConfigured {
+        requireUserId("respond to a connection request") ?: return@guardConfigured Result.failure(AuthenticationRequiredException("respond to a connection request"))
+        val response = postgrestApi.respondPrivateConnection(mapOf("p_request_id" to requestId, "p_accept" to accept))
+        if (response.isSuccessful) Result.success(Unit) else Result.failure(IllegalStateException(response.parseError()))
     }
 
     suspend fun updateNotificationPreferences(

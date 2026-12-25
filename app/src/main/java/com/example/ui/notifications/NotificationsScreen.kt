@@ -54,6 +54,10 @@ fun NotificationsScreen(
     viewModel: MessagesNotificationsViewModel,
     onBack: () -> Unit,
     onOpenProfile: (String) -> Unit,
+    onOpenPost: (String) -> Unit = {},
+    onOpenCommunity: (String) -> Unit = {},
+    onOpenConversation: (String) -> Unit = {},
+    onOpenMessageRequests: () -> Unit = {},
     onRequireAuth: (createAccount: Boolean, reason: String) -> Unit = { _, _ -> },
     modifier: Modifier = Modifier,
 ) {
@@ -164,7 +168,42 @@ fun NotificationsScreen(
                     }
                 }
 
-                if (uiState.notifications.isEmpty()) {
+                if (uiState.incomingFollowRequests.isNotEmpty()) {
+                    item {
+                        Text(
+                            text = "Connection requests",
+                            style = MaterialTheme.typography.titleMedium,
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
+                        )
+                    }
+                    items(uiState.incomingFollowRequests, key = { "follow-request-" + it.id }) { request ->
+                        Column(
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Text(
+                                text = (request.requester?.displayName ?: request.requester?.username ?: "Someone") + " wants to connect with you",
+                                style = MaterialTheme.typography.bodyMedium,
+                            )
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                SkillectPrimaryButton(
+                                    text = "Approve",
+                                    onClick = { viewModel.respondToFollowRequest(request.id, true) },
+                                )
+                                SkillectOutlinedButton(
+                                    text = "Decline",
+                                    onClick = { viewModel.respondToFollowRequest(request.id, false) },
+                                )
+                                request.requesterId.let { id ->
+                                    SkillectOutlinedButton(text = "View profile", onClick = { onOpenProfile(id) })
+                                }
+                            }
+                        }
+                        HorizontalDivider()
+                    }
+                }
+
+                if (uiState.notifications.isEmpty() && uiState.incomingFollowRequests.isEmpty()) {
                     item {
                         EmptyStateCard(
                             icon = Icons.Rounded.NotificationsNone,
@@ -185,7 +224,20 @@ fun NotificationsScreen(
                                 .background(rowBg)
                                 .clickable {
                                     viewModel.markNotificationRead(notif.id)
-                                    notif.actorId?.let(onOpenProfile)
+                                    when (notif.entityType) {
+                                        "post" -> notif.entityId?.let(onOpenPost)
+                                        "community" -> notif.entityId?.let(onOpenCommunity)
+                                        "conversation" -> notif.entityId?.let(onOpenConversation)
+                                        "message_request" -> onOpenMessageRequests()
+                                        "profile" -> (notif.entityId ?: notif.actorId)?.let(onOpenProfile)
+                                        else -> when (notif.type.lowercase()) {
+                                            "follow" -> notif.actorId?.let(onOpenProfile)
+                                            "message" -> notif.entityId?.let(onOpenConversation)
+                                            "like", "comment", "reply", "repost" -> notif.entityId?.let(onOpenPost)
+                                            "community" -> notif.entityId?.let(onOpenCommunity)
+                                            else -> notif.actorId?.let(onOpenProfile)
+                                        }
+                                    }
                                 },
                         ) {
                             Row(
@@ -201,14 +253,24 @@ fun NotificationsScreen(
                                 )
                                 Spacer(modifier = Modifier.width(12.dp))
                                 Column(modifier = Modifier.weight(1f)) {
-                                    val displayTitle = when (notif.type.lowercase()) {
+                                    val displayTitle = when (notif.entityType) {
+                                        "follow_request" -> "Connection request"
+                                        "message_request" -> "Message request"
+                                        "profile" -> if (notif.type == "connection_request_accepted") "Connection request approved" else "Profile update"
+                                        "community_join_request" -> "Community join request"
+                                        "community_join_approved" -> "Community request approved"
+                                        "community_join_rejected" -> "Community request declined"
+                                        "community_post" -> "New community post"
+                                        "community" -> "Community update"
+                                        else -> when (notif.type.lowercase()) {
                                         "follow", "new_follower" -> "New connection"
                                         "new_message" -> "New message"
                                         "post_like" -> "New like"
                                         "post_comment" -> "New comment"
                                         "community_post", "community_update" -> "Community update"
                                         "safety" -> "Account update"
-                                        else -> notif.title.ifBlank { notif.type.replaceFirstChar { it.uppercase() } }
+                                        else -> notif.type.replaceFirstChar { it.uppercase() }
+                                        }
                                     }
                                     val actorName = notif.actor?.displayName?.takeIf { it.isNotBlank() }
                                         ?: notif.actor?.username?.takeIf { it.isNotBlank() }?.let { "@$it" }
@@ -223,7 +285,7 @@ fun NotificationsScreen(
                                         style = MaterialTheme.typography.bodyMedium,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     )
-                                    val visibleBody = notif.body
+                                    val visibleBody = notif.message
                                     if (visibleBody.isNotBlank()) {
                                         Text(
                                             text = visibleBody,

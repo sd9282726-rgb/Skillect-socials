@@ -59,11 +59,17 @@ Deno.serve(async (request: Request) => {
     const profiles = await rest(base, service, "profiles?select=id,onboarded,date_of_birth&id=in.(" + ids.join(",") + ")");
     if (!Array.isArray(profiles) || profiles.length !== 2 || profiles.some((p: any) => !p.onboarded || !isAtLeast16(p.date_of_birth))) return json(403, { error: "Both accounts must remain eligible to message" });
     const recipientProfile = profiles.find((p: any) => p.id === recipientId);
-    if (recipientProfile && is16To17(recipientProfile.date_of_birth)) {
-      const recipientFollowsSender = await rest(base, service, "follows?select=id&follower_id=eq." + recipientId + "&following_id=eq." + row.sender_id + "&limit=1");
-      if (!Array.isArray(recipientFollowsSender) || !recipientFollowsSender.length) {
-        return json(403, { error: "This 16–17 account can only accept messages from people it follows" });
-      }
+    const preferences = await rest(base, service, "user_preferences?select=allow_message_requests,message_privacy&user_id=eq." + recipientId + "&limit=1");
+    const messagePrivacy = preferences?.[0]?.message_privacy || (preferences?.[0]?.allow_message_requests === false ? "nobody" : "everyone");
+    if (messagePrivacy === "nobody" || preferences?.[0]?.allow_message_requests === false) {
+      return json(403, { error: "This creator is no longer accepting messages" });
+    }
+    const recipientFollowsSender = await rest(base, service, "follows?select=id&follower_id=eq." + recipientId + "&following_id=eq." + row.sender_id + "&limit=1");
+    const senderFollowsRecipient = await rest(base, service, "follows?select=id&follower_id=eq." + row.sender_id + "&following_id=eq." + recipientId + "&limit=1");
+    const isMutual = Array.isArray(recipientFollowsSender) && recipientFollowsSender.length > 0 && Array.isArray(senderFollowsRecipient) && senderFollowsRecipient.length > 0;
+    if (messagePrivacy === "mutual_connections" && !isMutual) return json(403, { error: "This creator only accepts messages from mutual connections" });
+    if (recipientProfile && is16To17(recipientProfile.date_of_birth) && !isMutual) {
+      return json(403, { error: "This 16–17 account can only accept messages from mutual connections" });
     }
     const restrictions = await rest(base, service, "account_enforcements?select=user_id&user_id=in.(" + ids.join(",") + ")");
     if (Array.isArray(restrictions) && restrictions.length) return json(403, { error: "Messaging is unavailable for a restricted account" });

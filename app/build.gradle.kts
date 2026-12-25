@@ -35,6 +35,15 @@ android {
       "SUPABASE_URL",
       appEnv.getProperty("SUPABASE_URL", "").asBuildConfigString(),
     )
+    val admobAppId = appEnv.getProperty("ADMOB_APP_ID", "ca-app-pub-9242121456218968~2628220532").trim()
+    val admobNativeUnitId = appEnv.getProperty("ADMOB_NATIVE_AD_UNIT_ID", "ca-app-pub-9242121456218968/2945107277").trim()
+    val admobTestMode = appEnv.getProperty("ADMOB_TEST_MODE", "true").toBoolean()
+
+    manifestPlaceholders["ADMOB_APP_ID"] = admobAppId
+    buildConfigField("String", "ADMOB_APP_ID", admobAppId.asBuildConfigString())
+    buildConfigField("String", "ADMOB_NATIVE_AD_UNIT_ID", admobNativeUnitId.asBuildConfigString())
+    buildConfigField("Boolean", "ADMOB_TEST_MODE", admobTestMode.toString())
+
     buildConfigField(
       "String",
       "SUPABASE_ANON_KEY",
@@ -114,6 +123,8 @@ secrets {
   ignoreList.add("KEY_PASSWORD")
   ignoreList.add("SUPABASE_URL")
   ignoreList.add("SUPABASE_ANON_KEY")
+  ignoreList.add("ADMOB_APP_ID")
+  ignoreList.add("ADMOB_NATIVE_AD_UNIT_ID")
 }
 
 googleServices { missingGoogleServicesStrategy = MissingGoogleServicesStrategy.IGNORE }
@@ -145,6 +156,8 @@ dependencies {
   implementation(libs.firebase.analytics)
   implementation(libs.firebase.crashlytics)
   implementation(libs.firebase.perf)
+  implementation(libs.google.mobile.ads.nextgen)
+  implementation(libs.google.ump)
   implementation(libs.kotlinx.coroutines.android)
   implementation(libs.kotlinx.coroutines.core)
   implementation(libs.kotlinx.serialization.json)
@@ -180,6 +193,20 @@ tasks.configureEach {
       }
       val supabaseUrl = config.getProperty("SUPABASE_URL").orEmpty()
       val supabaseKey = config.getProperty("SUPABASE_ANON_KEY").orEmpty()
+      val admobAppId = config.getProperty("ADMOB_APP_ID", "").trim()
+      val admobNativeUnitId = config.getProperty("ADMOB_NATIVE_AD_UNIT_ID", "").trim()
+      val admobTestMode = config.getProperty("ADMOB_TEST_MODE", "").trim()
+      val validAdMobAppId = Regex("^ca-app-pub-[0-9]{16}~[0-9]{10}$").matches(admobAppId)
+      val validNativeAdUnitId = Regex("^ca-app-pub-[0-9]{16}/[0-9]{10}$").matches(admobNativeUnitId)
+      check(
+        admobTestMode.equals("false", ignoreCase = true) &&
+          validAdMobAppId &&
+          validNativeAdUnitId &&
+          admobAppId != "ca-app-pub-3940256099942544~3347511713" &&
+          admobNativeUnitId != "ca-app-pub-3940256099942544/2247696110"
+      ) {
+        "Release build requires valid production AdMob App and native ad unit IDs, and ADMOB_TEST_MODE=false."
+      }
       check(
         supabaseUrl.startsWith("https://") &&
           !supabaseUrl.contains("YOUR_PROJECT_REF") &&

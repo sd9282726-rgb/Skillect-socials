@@ -103,6 +103,7 @@ fun PostCard(
     onEditClick: () -> Unit,
     onDeleteClick: () -> Unit,
     onReportClick: () -> Unit,
+    showEditAction: Boolean = true,
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
@@ -260,14 +261,16 @@ fun PostCard(
                         },
                     )
                     if (isOwner) {
-                        DropdownMenuItem(
-                            text = { Text("Edit post") },
-                            leadingIcon = { Icon(Icons.Rounded.Edit, contentDescription = null) },
-                            onClick = {
-                                menuExpanded = false
-                                onEditClick()
-                            },
-                        )
+                        if (showEditAction) {
+                            DropdownMenuItem(
+                                text = { Text("Edit post") },
+                                leadingIcon = { Icon(Icons.Rounded.Edit, contentDescription = null) },
+                                onClick = {
+                                    menuExpanded = false
+                                    onEditClick()
+                                },
+                            )
+                        }
                         DropdownMenuItem(
                             text = { Text("Delete post") },
                             leadingIcon = { Icon(Icons.Rounded.Delete, contentDescription = null) },

@@ -13,6 +13,7 @@ import com.example.core.network.ModerationAppealDto
 import com.example.core.network.ModerationMediaDto
 import com.example.core.network.ModerationAuditLogDto
 import com.example.core.network.PostDto
+import com.example.core.network.CreatorAnalyticsSummaryDto
 import com.example.core.network.ProfileDto
 import com.example.core.network.ProfileCountsDto
 import com.example.core.network.ProjectDto
@@ -21,6 +22,8 @@ import com.example.core.network.SavedCollectionDto
 import com.example.core.network.SavedPostDto
 import com.example.core.network.UserPreferences
 import com.example.data.repository.SkillectRepository
+import com.example.data.repository.CreatorWalletData
+import com.example.core.network.AdminCreatorPayoutRequestDto
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
@@ -31,6 +34,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import java.time.LocalDate
+import java.util.concurrent.atomic.AtomicLong
 
 data class ProfileSettingsUiState(
     val viewedProfile: ProfileDto? = null,
@@ -40,6 +44,16 @@ data class ProfileSettingsUiState(
     val experiences: List<ExperienceDto> = emptyList(),
     val achievements: List<AchievementDto> = emptyList(),
     val savedCollections: List<SavedCollectionDto> = emptyList(),
+    val creatorAnalytics: CreatorAnalyticsSummaryDto? = null,
+    val isLoadingCreatorAnalytics: Boolean = false,
+    val creatorAnalyticsError: String? = null,
+    val creatorWallet: CreatorWalletData? = null,
+    val isLoadingCreatorWallet: Boolean = false,
+    val creatorWalletError: String? = null,
+    val isMonetizationAdmin: Boolean = false,
+    val adminCreatorPayouts: List<AdminCreatorPayoutRequestDto> = emptyList(),
+    val isLoadingAdminCreatorPayouts: Boolean = false,
+    val adminCreatorPayoutError: String? = null,
     val savedPosts: List<SavedPostDto> = emptyList(),
     val blockedAccounts: List<BlockRowDto> = emptyList(),
     val networkProfiles: List<ProfileDto> = emptyList(),
@@ -51,8 +65,10 @@ data class ProfileSettingsUiState(
     val moderationMedia: List<ModerationMediaDto> = emptyList(),
     val isModerator: Boolean = false,
     val preferences: UserPreferences = UserPreferences(),
+    val messagePrivacy: String = "everyone",
     val isFollowing: Boolean = false,
     val isFollowActionPending: Boolean = false,
+    val isFollowRequestPending: Boolean = false,
     val postsCount: Int? = null,
     val followersCount: Int? = null,
     val followingCount: Int? = null,
@@ -86,6 +102,10 @@ class ProfileSettingsViewModel(
 
     private val _uiState = MutableStateFlow(ProfileSettingsUiState())
     private var profileLoadJob: Job? = null
+    private var creatorAnalyticsJob: Job? = null
+    private var creatorWalletJob: Job? = null
+    private val creatorWalletRequestGeneration = AtomicLong(0L)
+    private val creatorAnalyticsRequestGeneration = AtomicLong(0L)
     private val profileCache = mutableMapOf<String, ProfileDto>()
     private val profileSectionsCache = mutableMapOf<String, CachedProfileSections>()
     private val networkListCache = mutableMapOf<Pair<String, Boolean>, List<ProfileDto>>()
@@ -113,12 +133,14 @@ class ProfileSettingsViewModel(
             val savedTask = async { repository.fetchSavedPosts().getOrDefault(emptyList()) }
             val blocksTask = async { repository.fetchBlockedAccounts().getOrDefault(emptyList()) }
             val notificationPreferencesTask = async { repository.fetchNotificationPreferences() }
+            val messagePrivacyTask = async { repository.fetchMessagePrivacy() }
             val my = myTask.await()
             if (my != null) repository.sessionStore.saveCachedProfile(my)
             val collections = collectionsTask.await()
             val saved = savedTask.await()
             val blocks = blocksTask.await()
             val notificationPreferencesResult = notificationPreferencesTask.await()
+            val messagePrivacyResult = messagePrivacyTask.await()
             if (notificationPreferencesResult.isSuccess) {
                 val serverPrefs = notificationPreferencesResult.getOrNull()
                 if (serverPrefs != null) {
@@ -141,11 +163,128 @@ class ProfileSettingsViewModel(
             _uiState.update {
                 it.copy(
                     myProfile = my,
+                    messagePrivacy = messagePrivacyResult.getOrDefault("everyone"),
                     savedCollections = collections,
                     savedPosts = saved,
                     blockedAccounts = blocks,
                 )
             }
+        }
+    }
+
+
+    fun refreshCreatorWallet() {
+        creatorWalletJob?.cancel()
+        val generation = creatorWalletRequestGeneration.incrementAndGet()
+        creatorWalletJob = viewModelScope.launch {
+            val requestedUserId = repository.sessionStore.currentSession().userId
+            if (requestedUserId.isBlank()) {
+                _uiState.update { it.copy(creatorWallet = null, isLoadingCreatorWallet = false, creatorWalletError = "Sign in to view your creator wallet.") }
+                return@launch
+            }
+            _uiState.update { it.copy(isLoadingCreatorWallet = true, creatorWalletError = null) }
+            repository.fetchCreatorWallet(requestedUserId).fold(
+                onSuccess = { wallet ->
+                    if (creatorWalletRequestGeneration.get() == generation &&
+                        repository.sessionStore.currentSession().userId == requestedUserId
+                    ) _uiState.update { it.copy(creatorWallet = wallet, isLoadingCreatorWallet = false, creatorWalletError = null) }
+                },
+                onFailure = { error ->
+                    if (creatorWalletRequestGeneration.get() == generation &&
+                        repository.sessionStore.currentSession().userId == requestedUserId
+                    ) _uiState.update { it.copy(isLoadingCreatorWallet = false, creatorWalletError = error.message ?: "Creator wallet could not be loaded.") }
+                },
+            )
+        }
+    }
+
+    fun cancelCreatorWalletRefresh() {
+        creatorWalletRequestGeneration.incrementAndGet()
+        creatorWalletJob?.cancel()
+        creatorWalletJob = null
+        _uiState.update { it.copy(isLoadingCreatorWallet = false) }
+    }
+
+    fun requestCreatorWalletPayout(amountMinor: Long, method: String, currency: String) {
+        viewModelScope.launch {
+            val requestedUserId = repository.sessionStore.currentSession().userId
+            if (requestedUserId.isBlank()) {
+                _uiState.update { it.copy(statusMessage = "Sign in to request a payout.") }
+                return@launch
+            }
+            repository.requestCreatorPayout(requestedUserId, amountMinor, method, currency).fold(
+                onSuccess = {
+                    _uiState.update { it.copy(statusMessage = "Payout request submitted.") }
+                    refreshCreatorWallet()
+                },
+                onFailure = { error ->
+                    _uiState.update { it.copy(statusMessage = error.message ?: "Payout request could not be submitted.") }
+                },
+            )
+        }
+    }
+
+    fun cancelCreatorAnalyticsRefresh() {
+        creatorAnalyticsRequestGeneration.incrementAndGet()
+        creatorAnalyticsJob?.cancel()
+        creatorAnalyticsJob = null
+        _uiState.update { state ->
+            if (state.isLoadingCreatorAnalytics) state.copy(isLoadingCreatorAnalytics = false) else state
+        }
+    }
+
+    fun clearCreatorAnalyticsForAccountChange() {
+        cancelCreatorWalletRefresh()
+        _uiState.update {
+            it.copy(
+                creatorWallet = null,
+                creatorWalletError = null,
+                isMonetizationAdmin = false,
+                adminCreatorPayouts = emptyList(),
+                isLoadingAdminCreatorPayouts = false,
+                adminCreatorPayoutError = null,
+            )
+        }
+        creatorAnalyticsRequestGeneration.incrementAndGet()
+        creatorAnalyticsJob?.cancel()
+        creatorAnalyticsJob = null
+        _uiState.update {
+            it.copy(
+                creatorAnalytics = null,
+                isLoadingCreatorAnalytics = false,
+                creatorAnalyticsError = null,
+            )
+        }
+    }
+
+    fun refreshCreatorAnalytics() {
+        creatorAnalyticsJob?.cancel()
+        val requestGeneration = creatorAnalyticsRequestGeneration.incrementAndGet()
+        creatorAnalyticsJob = viewModelScope.launch {
+            val requestedUserId = repository.sessionStore.currentSession().userId
+            if (requestedUserId.isBlank()) {
+                _uiState.update { it.copy(creatorAnalytics = null, isLoadingCreatorAnalytics = false, creatorAnalyticsError = "Sign in to view creator insights.") }
+                return@launch
+            }
+            _uiState.update { it.copy(isLoadingCreatorAnalytics = true, creatorAnalyticsError = null) }
+            repository.fetchCreatorAnalytics(requestedUserId).fold(
+                onSuccess = { summary ->
+                    val stillOwnProfile = creatorAnalyticsRequestGeneration.get() == requestGeneration &&
+                        repository.sessionStore.currentSession().userId == requestedUserId &&
+                        (_uiState.value.viewedProfile == null || _uiState.value.viewedProfile?.id == requestedUserId)
+                    if (stillOwnProfile) {
+                        _uiState.update { it.copy(creatorAnalytics = summary, isLoadingCreatorAnalytics = false, creatorAnalyticsError = null) }
+                    }
+                },
+                onFailure = { error ->
+                    val stillOwnProfile = creatorAnalyticsRequestGeneration.get() == requestGeneration &&
+                        repository.sessionStore.currentSession().userId == requestedUserId &&
+                        (_uiState.value.viewedProfile == null || _uiState.value.viewedProfile?.id == requestedUserId)
+                    if (stillOwnProfile) {
+                        _uiState.update { it.copy(isLoadingCreatorAnalytics = false, creatorAnalyticsError = error.message ?: "Creator analytics are temporarily unavailable.") }
+                    }
+                },
+            )
         }
     }
 
@@ -170,12 +309,17 @@ class ProfileSettingsViewModel(
     fun clearPrivateState() {
         profileLoadJob?.cancel()
         profileLoadJob = null
+        creatorAnalyticsJob?.cancel()
+        creatorAnalyticsJob = null
         profileCache.clear()
         profileSectionsCache.clear()
         networkListCache.clear()
         _uiState.update {
             it.copy(
                 myProfile = null,
+                creatorAnalytics = null,
+                isLoadingCreatorAnalytics = false,
+                creatorAnalyticsError = null,
                 savedCollections = emptyList(),
                 savedPosts = emptyList(),
                 blockedAccounts = emptyList(),
@@ -185,6 +329,7 @@ class ProfileSettingsViewModel(
                 isModerator = false,
                 isFollowing = false,
                 isFollowActionPending = false,
+                isFollowRequestPending = false,
                 postsCount = null,
                 followersCount = null,
                 followingCount = null,
@@ -206,6 +351,17 @@ class ProfileSettingsViewModel(
             }
 
             val isOwnProfile = effectiveId == myId
+            if (!isOwnProfile) {
+                creatorAnalyticsJob?.cancel()
+                creatorAnalyticsJob = null
+                _uiState.update {
+                    it.copy(
+                        creatorAnalytics = null,
+                        isLoadingCreatorAnalytics = false,
+                        creatorAnalyticsError = null,
+                    )
+                }
+            }
             val current = _uiState.value
             val persistedProfile = if (isOwnProfile) {
                 repository.sessionStore.cachedProfile(effectiveId)
@@ -219,7 +375,11 @@ class ProfileSettingsViewModel(
             _uiState.update { state ->
                 state.copy(
                     isLoading = cachedProfile == null,
+                    creatorAnalytics = if (isOwnProfile) state.creatorAnalytics else null,
+                    isLoadingCreatorAnalytics = if (isOwnProfile) state.isLoadingCreatorAnalytics else false,
+                    creatorAnalyticsError = null,
                     isFollowActionPending = if (state.viewedProfile?.id == effectiveId) state.isFollowActionPending else false,
+                    isFollowRequestPending = if (state.viewedProfile?.id == effectiveId) state.isFollowRequestPending else false,
                     errorMessage = null,
                     viewedProfile = cachedProfile,
                     posts = if (state.viewedProfile?.id == effectiveId) state.posts else emptyList(),
@@ -305,6 +465,7 @@ class ProfileSettingsViewModel(
             val loadedExperiences = experiencesResult.getOrDefault(cachedSections?.experiences ?: emptyList())
             val loadedAchievements = achievementsResult.getOrDefault(cachedSections?.achievements ?: emptyList())
             val loadedFollowing = profileCounts?.isFollowing ?: cachedSections?.isFollowing ?: false
+            val followRequestPending = !isOwnProfile && profile?.isPrivate == true && !loadedFollowing && repository.hasOutgoingFollowRequest(effectiveId).getOrDefault(false)
             val loadedPostCount = profileCounts?.postsCount ?: cachedSections?.postsCount ?: profile?.postsCount
             val loadedFollowersCount = profileCounts?.followersCount ?: cachedSections?.followersCount ?: profile?.followersCount
             val loadedFollowingCount = profileCounts?.followingCount ?: cachedSections?.followingCount ?: profile?.followingCount
@@ -342,6 +503,7 @@ class ProfileSettingsViewModel(
                     achievements = loadedAchievements,
                     // Keep the immediate Connect/Disconnect state if its save is still pending.
                     isFollowing = if (state.isFollowActionPending) state.isFollowing else loadedFollowing,
+                    isFollowRequestPending = followRequestPending,
                     postsCount = loadedPostCount,
                     followersCount = loadedFollowersCount,
                     followingCount = loadedFollowingCount,
@@ -605,6 +767,21 @@ class ProfileSettingsViewModel(
         }
     }
 
+    fun requestPrivateConnection(targetUserId: String) {
+        if (_uiState.value.isFollowActionPending || _uiState.value.isFollowRequestPending) return
+        _uiState.update { it.copy(isFollowActionPending = true, statusMessage = null) }
+        viewModelScope.launch {
+            repository.requestPrivateConnection(targetUserId).fold(
+                onSuccess = {
+                    _uiState.update { it.copy(isFollowActionPending = false, isFollowRequestPending = true, statusMessage = "Connection request sent. Waiting for approval.") }
+                },
+                onFailure = { error ->
+                    _uiState.update { it.copy(isFollowActionPending = false, statusMessage = error.message ?: "Could not send connection request.") }
+                },
+            )
+        }
+    }
+
     fun toggleFollow(targetUserId: String) {
         val before = _uiState.value
         if (before.isFollowActionPending) return
@@ -708,6 +885,49 @@ class ProfileSettingsViewModel(
         }
     }
 
+    fun adjustPostCommentCount(postId: String, delta: Int) {
+        _uiState.update { state ->
+            state.copy(posts = state.posts.map { post ->
+                if (post.id == postId) post.copy(commentsCount = (post.commentsCount + delta).coerceAtLeast(0)) else post
+            })
+        }
+    }
+
+    fun editPost(postId: String, newContent: String) {
+        val clean = newContent.trim()
+        if (clean.isBlank()) return
+        viewModelScope.launch {
+            repository.editPost(postId, clean).fold(
+                onSuccess = { updated ->
+                    _uiState.update { state ->
+                        state.copy(
+                            posts = state.posts.map { post -> if (post.id == postId) updated.copy(author = post.author) else post },
+                            statusMessage = "Post updated.",
+                        )
+                    }
+                },
+                onFailure = { error -> _uiState.update { it.copy(statusMessage = error.message) } },
+            )
+        }
+    }
+
+    fun adjustPostLikeCount(postId: String, delta: Int) {
+        _uiState.update { state ->
+            state.copy(posts = state.posts.map { post ->
+                if (post.id == postId) post.copy(likesCount = (post.likesCount + delta).coerceAtLeast(0)) else post
+            })
+        }
+    }
+
+    fun reportPost(postId: String, reason: String, details: String) {
+        viewModelScope.launch {
+            repository.submitReport("post", postId, reason, details).fold(
+                onSuccess = { _uiState.update { it.copy(statusMessage = "Post reported for safety review.") } },
+                onFailure = { err -> _uiState.update { it.copy(statusMessage = err.message) } },
+            )
+        }
+    }
+
     fun reportProfile(targetUserId: String, reason: String, details: String) {
         viewModelScope.launch {
             repository.submitReport("profile", targetUserId, reason, details, targetUserId = targetUserId).fold(
@@ -721,12 +941,16 @@ class ProfileSettingsViewModel(
         viewModelScope.launch {
             val uid = repository.sessionStore.currentSession().userId
             if (uid.isBlank()) return@launch
-            repository.updateProfileFields(
-                uid,
-                mapOf("is_private" to isPrivate),
-            ).fold(
+            repository.updateProfileFields(uid, mapOf("is_private" to isPrivate)).fold(
                 onSuccess = { updated ->
-                    _uiState.update { it.copy(myProfile = updated, statusMessage = "Privacy preferences saved.") }
+                    repository.updateMessagePrivacy(allowDmsFrom).fold(
+                        onSuccess = {
+                            _uiState.update { it.copy(myProfile = updated, messagePrivacy = allowDmsFrom, statusMessage = "Privacy preferences saved.") }
+                        },
+                        onFailure = { err ->
+                            _uiState.update { it.copy(myProfile = updated, statusMessage = err.message ?: "Message privacy could not be saved.") }
+                        },
+                    )
                 },
                 onFailure = { err -> _uiState.update { it.copy(statusMessage = err.message) } },
             )
@@ -768,22 +992,40 @@ class ProfileSettingsViewModel(
                 auditLogs = emptyList(),
                 moderationAppeals = emptyList(),
                 moderationMedia = emptyList(),
+                isMonetizationAdmin = false,
+                adminCreatorPayouts = emptyList(),
+                isLoadingAdminCreatorPayouts = true,
+                adminCreatorPayoutError = null,
             )
         }
         viewModelScope.launch {
+            // Financial access is checked by the database RPC against profiles.role=admin
+            // and account_status=active; moderator permissions never grant payout access.
+            val payoutQueue = repository.fetchAdminCreatorPayouts()
             val canModerate = repository.currentUserCanModerate()
-            if (!canModerate) {
-                _uiState.update {
-                    it.copy(
-                        isModerator = false,
-                        moderationReports = emptyList(),
-                        auditLogs = emptyList(),
-                        moderationAppeals = emptyList(),
-                        moderationMedia = emptyList(),
-                    )
-                }
-                return@launch
-            }
+            payoutQueue.fold(
+                onSuccess = { rows ->
+                    _uiState.update {
+                        it.copy(
+                            isMonetizationAdmin = true,
+                            adminCreatorPayouts = rows,
+                            isLoadingAdminCreatorPayouts = false,
+                            adminCreatorPayoutError = null,
+                        )
+                    }
+                },
+                onFailure = { error ->
+                    _uiState.update {
+                        it.copy(
+                            isMonetizationAdmin = false,
+                            adminCreatorPayouts = emptyList(),
+                            isLoadingAdminCreatorPayouts = false,
+                            adminCreatorPayoutError = if (canModerate) error.message else null,
+                        )
+                    }
+                },
+            )
+            if (!canModerate) return@launch
             val reports = repository.fetchModerationReports().getOrDefault(emptyList())
             val logs = repository.fetchAuditLogs().getOrDefault(emptyList())
             val appeals = repository.fetchModerationAppeals().getOrDefault(emptyList())
@@ -797,6 +1039,48 @@ class ProfileSettingsViewModel(
                     moderationMedia = media,
                 )
             }
+        }
+    }
+
+    fun runGeminiModerationTest(
+        mimeType: String,
+        videoBase64: String,
+        onComplete: (Result<String>) -> Unit,
+    ) {
+        if (!_uiState.value.isMonetizationAdmin) {
+            onComplete(Result.failure(IllegalStateException("Only an authorized admin can run this test.")))
+            return
+        }
+        viewModelScope.launch {
+            onComplete(repository.runGeminiModerationTest(mimeType, videoBase64))
+        }
+    }
+
+    fun refreshAdminCreatorPayouts() {
+        viewModelScope.launch {
+            _uiState.update { it.copy(isLoadingAdminCreatorPayouts = true, adminCreatorPayoutError = null) }
+            repository.fetchAdminCreatorPayouts().fold(
+                onSuccess = { rows ->
+                    _uiState.update { it.copy(isMonetizationAdmin = true, adminCreatorPayouts = rows, isLoadingAdminCreatorPayouts = false) }
+                },
+                onFailure = { error ->
+                    _uiState.update { it.copy(isLoadingAdminCreatorPayouts = false, adminCreatorPayoutError = error.message ?: "Payout queue could not be refreshed.") }
+                },
+            )
+        }
+    }
+
+    fun transitionAdminCreatorPayout(requestId: String, nextStatus: String, paymentReference: String?) {
+        viewModelScope.launch {
+            repository.transitionAdminCreatorPayout(requestId, nextStatus, paymentReference).fold(
+                onSuccess = {
+                    _uiState.update { it.copy(statusMessage = "Payout request updated. No money was transferred by Skillect.") }
+                    refreshAdminCreatorPayouts()
+                },
+                onFailure = { error ->
+                    _uiState.update { it.copy(statusMessage = error.message ?: "Payout request could not be updated.") }
+                },
+            )
         }
     }
 

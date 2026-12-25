@@ -5,6 +5,7 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
+import android.util.Base64
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
@@ -44,10 +45,12 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -56,6 +59,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.unit.dp
 import com.example.core.config.AppConfig
+import com.example.SkillectAds
 import com.example.core.config.ThemeMode
 import com.example.core.designsystem.EmptyStateCard
 import com.example.core.designsystem.SkillChip
@@ -67,6 +71,12 @@ import com.example.R
 import androidx.compose.ui.res.stringResource
 import com.example.ui.profile.ProfileSettingsUiState
 import com.example.ui.profile.ProfileSettingsViewModel
+import com.example.ui.creator.CreatorPayoutAdminSection
+import com.example.ui.creator.CreatorPayoutRow
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.ByteArrayOutputStream
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -81,6 +91,7 @@ fun SettingsScreen(
 ) {
     val isGuest = currentUserId.isBlank()
     val context = LocalContext.current
+    val privacyOptionsRequired by SkillectAds.privacyOptionsRequired.collectAsState()
     var showGuidelinesDialog by remember { mutableStateOf(false) }
     var showDeleteConfirm by remember { mutableStateOf(false) }
     val prefs = uiState.preferences
@@ -180,10 +191,29 @@ fun SettingsScreen(
                     }
                 }
             } else {
+                if (privacyOptionsRequired) {
+                    item {
+                        SkillectCard(modifier = Modifier.fillMaxWidth()) {
+                            Text("Privacy choices", style = MaterialTheme.typography.titleMedium)
+                            Spacer(modifier = Modifier.height(6.dp))
+                            Text(
+                                "Review or change the advertising consent choices available for this device.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            Spacer(modifier = Modifier.height(10.dp))
+                            SkillectOutlinedButton(
+                                text = "Manage privacy choices",
+                                onClick = { SkillectAds.showPrivacyOptions(context) },
+                            )
+                        }
+                    }
+                }
+
                 // Privacy & 16+ Safety Controls
                 item {
                     var isPrivate by remember(myProfile) { mutableStateOf(myProfile?.isPrivate ?: false) }
-                    var allowDms by remember(myProfile) { mutableStateOf(myProfile?.allowDmsFrom ?: "following_only") }
+                    var allowDms by remember(uiState.messagePrivacy) { mutableStateOf(uiState.messagePrivacy) }
 
                     SkillectCard(modifier = Modifier.fillMaxWidth()) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -200,7 +230,7 @@ fun SettingsScreen(
                             Column(modifier = Modifier.weight(1f)) {
                                 Text("Private Account", style = MaterialTheme.typography.bodyMedium)
                                 Text(
-                                    "Only approved network connections see private updates.",
+                                    "People must request approval before they can follow and see private updates.",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
@@ -219,7 +249,7 @@ fun SettingsScreen(
                         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             listOf(
                                 "everyone" to "Everyone",
-                                "following_only" to "Following Only",
+                                "mutual_connections" to "Mutual Connections",
                                 "nobody" to "Nobody",
                             ).forEach { (key, label) ->
                                 SkillChip(
@@ -433,7 +463,65 @@ fun ModerationAdminScreen(
     }
 
     val isAuthorizedMod = uiState.isModerator
+    val isAuthorizedFinancialAdmin = uiState.isMonetizationAdmin
     val uriHandler = LocalUriHandler.current
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var geminiTestLoading by remember { mutableStateOf(false) }
+    var geminiTestResult by remember { mutableStateOf<String?>(null) }
+    var geminiTestError by remember { mutableStateOf<String?>(null) }
+    val geminiVideoPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        if (uri != null && isAuthorizedFinancialAdmin && !geminiTestLoading) {
+            geminiTestLoading = true
+            geminiTestResult = null
+            geminiTestError = null
+            scope.launch {
+                val selectedVideo = withContext(Dispatchers.IO) {
+                    runCatching {
+                        val mimeType = context.contentResolver.getType(uri) ?: "video/mp4"
+                        require(mimeType in setOf("video/mp4", "video/webm", "video/quicktime")) {
+                            "Choose an MP4, WebM, or QuickTime video."
+                        }
+                        val bytes = context.contentResolver.openInputStream(uri)?.use { input ->
+                            val output = ByteArrayOutputStream()
+                            val buffer = ByteArray(16 * 1024)
+                            var total = 0
+                            while (true) {
+                                val count = input.read(buffer)
+                                if (count < 0) break
+                                total += count
+                                require(total <= 8 * 1024 * 1024) { "Video must be 8 MB or smaller." }
+                                output.write(buffer, 0, count)
+                            }
+                            output.toByteArray()
+                        } ?: error("Could not open the selected video.")
+                        require(bytes.isNotEmpty()) { "The selected video is empty." }
+                        mimeType to Base64.encodeToString(bytes, Base64.NO_WRAP)
+                    }
+                }
+                selectedVideo.fold(
+                    onSuccess = { (mimeType, encodedVideo) ->
+                        viewModel.runGeminiModerationTest(mimeType, encodedVideo) { result ->
+                            result.fold(
+                                onSuccess = {
+                                    geminiTestResult = it
+                                    geminiTestLoading = false
+                                },
+                                onFailure = {
+                                    geminiTestError = it.message ?: "Gemini moderation test failed."
+                                    geminiTestLoading = false
+                                },
+                            )
+                        }
+                    },
+                    onFailure = {
+                        geminiTestError = it.message ?: "Could not read the selected video."
+                        geminiTestLoading = false
+                    },
+                )
+            }
+        }
+    }
 
     Box(
         modifier = modifier.fillMaxSize(),
@@ -456,13 +544,65 @@ fun ModerationAdminScreen(
                 }
             }
 
-            if (!isAuthorizedMod) {
+            if (!isAuthorizedMod && !isAuthorizedFinancialAdmin) {
                 item {
                     EmptyStateCard(
                         icon = Icons.Rounded.Gavel,
                         title = "This area is for the moderation team",
                         subtitle = "Only approved moderators can review reports and account appeals here. You can manage your own privacy and safety from Settings.",
                     )
+                }
+            }
+
+            if (isAuthorizedFinancialAdmin) {
+                item {
+                    val payoutRows = uiState.adminCreatorPayouts.map { payout ->
+                        CreatorPayoutRow(
+                            id = payout.id,
+                            creatorLabel = payout.creatorId.take(8),
+                            amountLabel = payout.currency + " " + String.format(java.util.Locale.US, "%.2f", payout.amountMinor / 100.0),
+                            methodLabel = payout.payoutMethod.replace('_', ' '),
+                            statusLabel = payout.status,
+                            isTerminal = payout.status in setOf("paid", "failed", "cancelled"),
+                        )
+                    }
+                    CreatorPayoutAdminSection(
+                        payouts = payoutRows,
+                        isLoading = uiState.isLoadingAdminCreatorPayouts,
+                        error = uiState.adminCreatorPayoutError,
+                        onRefresh = viewModel::refreshAdminCreatorPayouts,
+                        onAdvancePayout = viewModel::transitionAdminCreatorPayout,
+                    )
+                }
+            }
+
+            if (isAuthorizedFinancialAdmin) {
+                item {
+                    SkillectCard(modifier = Modifier.fillMaxWidth()) {
+                        Text("Gemini video moderation test", style = MaterialTheme.typography.titleMedium)
+                        Spacer(modifier = Modifier.height(6.dp))
+                        Text(
+                            "Admin-only test endpoint. The selected video is sent to Gemini for a test decision only; it is not published, saved to Skillect, or added to the live moderation queue.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Spacer(modifier = Modifier.height(10.dp))
+                        TextButton(
+                            enabled = !geminiTestLoading,
+                            onClick = { geminiVideoPicker.launch("video/*") },
+                        ) {
+                            Text(if (geminiTestLoading) "Testing video…" else "Choose video and run test")
+                        }
+                        geminiTestError?.let {
+                            Spacer(modifier = Modifier.height(6.dp))
+                            Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                        }
+                        geminiTestResult?.let {
+                            Spacer(modifier = Modifier.height(8.dp))
+                            Text("Gemini test response", style = MaterialTheme.typography.titleSmall)
+                            Text(it, style = MaterialTheme.typography.bodySmall)
+                        }
+                    }
                 }
             }
 

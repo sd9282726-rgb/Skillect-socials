@@ -22,6 +22,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Groups
+import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.HorizontalDivider
@@ -44,6 +45,8 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.platform.LocalContext
+import android.content.Intent
 import androidx.compose.ui.res.painterResource
 import coil.compose.AsyncImage
 import androidx.compose.ui.unit.dp
@@ -208,6 +211,16 @@ fun CommunitiesScreen(
                                             else viewModel.toggleJoinCommunity(comm.id)
                                         },
                                     )
+                                } else if (comm.isPrivate) {
+                                    SkillectOutlinedButton(
+                                        text = if (comm.id in uiState.pendingCommunityIds) "Requested" else "Request",
+                                        enabled = comm.id !in uiState.communityActionsInProgress && comm.id !in uiState.pendingCommunityIds,
+                                        shape = RoundedCornerShape(50),
+                                        onClick = {
+                                            if (isGuest) onRequireAuth(false, "Sign in to request access to a private community.")
+                                            else viewModel.requestCommunityJoin(comm.id)
+                                        },
+                                    )
                                 } else {
                                     SkillectPrimaryButton(
                                         text = if (comm.id in uiState.communityActionsInProgress) "Joining..." else "Join",
@@ -273,7 +286,7 @@ fun CommunitiesScreen(
                     }
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Checkbox(checked = isPrivate, onCheckedChange = { isPrivate = it })
-                        Text("Private group (approval required)")
+                        Text("Private group (owners approve membership requests)")
                     }
                     if (!uiState.statusMessage.isNullOrBlank()) {
                         Text(
@@ -320,6 +333,7 @@ fun CommunityDetailScreen(
         viewModel.openCommunityDetail(communityId)
     }
 
+    val context = LocalContext.current
     val comm = uiState.selectedCommunity
     val isMember = communityId in uiState.joinedCommunityIds
 
@@ -339,7 +353,21 @@ fun CommunityDetailScreen(
                     IconButton(onClick = onBack) {
                         Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back")
                     }
-                    Text(comm?.name ?: "Community", style = MaterialTheme.typography.titleLarge)
+                    Text(comm?.name ?: "Community", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
+                    if (comm != null) {
+                        IconButton(onClick = {
+                            val shareIntent = Intent(Intent.ACTION_SEND).apply {
+                                type = "text/plain"
+                                putExtra(Intent.EXTRA_TEXT, AppConfig.externalShareText(
+                                    title = "Join the ${comm.name} community on Skillect",
+                                    description = comm.description,
+                                ))
+                            }
+                            context.startActivity(Intent.createChooser(shareIntent, "Share Community"))
+                        }) {
+                            Icon(Icons.Rounded.Share, contentDescription = "Share community")
+                        }
+                    }
                 }
             }
 
@@ -403,33 +431,50 @@ fun CommunityDetailScreen(
 
             item {
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    SkillectPrimaryButton(
-                        text = if (communityId in uiState.communityActionsInProgress) "Please wait..." else if (isMember) "Leave Group" else "Join Group",
-                        enabled = communityId !in uiState.communityActionsInProgress,
-                        shape = RoundedCornerShape(50),
-                        onClick = {
-                            if (isGuest) onRequireAuth(false, "Sign in to join communities.")
-                            else viewModel.toggleJoinCommunity(communityId)
-                        },
-                    )
-                    SkillectOutlinedButton(
-                        text = "Post in Group",
-                        shape = RoundedCornerShape(50),
-                        onClick = {
-                            if (isGuest) onRequireAuth(true, "Create an account or sign in to post in communities.")
-                            else onCreateCommunityPost(communityId)
-                        },
-                    )
+                    if (comm?.isPrivate == true && !isMember) {
+                        SkillectOutlinedButton(
+                            text = if (communityId in uiState.pendingCommunityIds) "Request Pending" else "Request to Join",
+                            enabled = communityId !in uiState.communityActionsInProgress && communityId !in uiState.pendingCommunityIds,
+                            shape = RoundedCornerShape(50),
+                            onClick = {
+                                if (isGuest) onRequireAuth(false, "Sign in to request access to a private community.")
+                                else viewModel.requestCommunityJoin(communityId)
+                            },
+                        )
+                    } else {
+                        SkillectPrimaryButton(
+                            text = if (communityId in uiState.communityActionsInProgress) "Please wait..." else if (isMember) "Leave Group" else "Join Group",
+                            enabled = communityId !in uiState.communityActionsInProgress,
+                            shape = RoundedCornerShape(50),
+                            onClick = {
+                                if (isGuest) onRequireAuth(false, "Sign in to join communities.")
+                                else viewModel.toggleJoinCommunity(communityId)
+                            },
+                        )
+                    }
+                    if (isMember) {
+                        SkillectOutlinedButton(
+                            text = "Post in Group",
+                            shape = RoundedCornerShape(50),
+                            onClick = { onCreateCommunityPost(communityId) },
+                        )
+                    }
                 }
             }
 
-            if (uiState.communityMembers.isNotEmpty()) {
+            val activeMembers = uiState.communityMembers.filter { it.status == "active" }
+            val pendingRequests = uiState.communityMembers.filter { it.status == "pending" }
+            val canManageCommunity = currentUserId.isNotBlank() && activeMembers.any {
+                it.userId == currentUserId && it.role in setOf("owner", "moderator")
+            }
+
+            if (activeMembers.isNotEmpty()) {
                 item {
                     SkillectCard(modifier = Modifier.fillMaxWidth()) {
                         Text("Members & Moderators", style = MaterialTheme.typography.titleMedium)
                         Spacer(modifier = Modifier.height(10.dp))
                         LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                            items(uiState.communityMembers, key = { it.userId }) { member ->
+                            items(activeMembers, key = { it.userId }) { member ->
                                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                                     SkillectAvatar(
                                         avatarUrl = member.profile?.avatarUrl,
@@ -453,18 +498,70 @@ fun CommunityDetailScreen(
                 }
             }
 
+            if (canManageCommunity && pendingRequests.isNotEmpty()) {
+                item {
+                    SkillectCard(modifier = Modifier.fillMaxWidth()) {
+                        Text("Membership requests", style = MaterialTheme.typography.titleMedium)
+                        Spacer(modifier = Modifier.height(10.dp))
+                        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                            pendingRequests.forEach { request ->
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
+                                    SkillectAvatar(
+                                        avatarUrl = request.profile?.avatarUrl,
+                                        contentDescription = "Requester avatar",
+                                        size = 40.dp,
+                                        onClick = { onOpenProfile(request.userId) },
+                                    )
+                                    Text(
+                                        text = request.profile?.displayName ?: "Member",
+                                        modifier = Modifier.weight(1f),
+                                        style = MaterialTheme.typography.bodyMedium,
+                                    )
+                                    SkillectPrimaryButton(
+                                        text = "Approve",
+                                        enabled = communityId !in uiState.communityActionsInProgress,
+                                        shape = RoundedCornerShape(50),
+                                        onClick = { viewModel.reviewCommunityJoinRequest(communityId, request.userId, true) },
+                                    )
+                                    SkillectOutlinedButton(
+                                        text = "Decline",
+                                        enabled = communityId !in uiState.communityActionsInProgress,
+                                        shape = RoundedCornerShape(50),
+                                        onClick = { viewModel.reviewCommunityJoinRequest(communityId, request.userId, false) },
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
             if (uiState.communityPosts.isEmpty()) {
                 item {
-                    EmptyStateCard(
-                        icon = Icons.Rounded.Groups,
-                        title = "No discussions yet",
-                        subtitle = "Start a topic or share a resource with this community.",
-                        actionLabel = "Write Group Post",
-                        onAction = {
-                            if (isGuest) onRequireAuth(true, "Create an account or sign in to post in communities.")
-                            else onCreateCommunityPost(communityId)
-                        },
-                    )
+                    if (isMember) {
+                        EmptyStateCard(
+                            icon = Icons.Rounded.Groups,
+                            title = "No discussions yet",
+                            subtitle = "Start a topic or share a resource with this community.",
+                            actionLabel = "Write Group Post",
+                            onAction = { onCreateCommunityPost(communityId) },
+                        )
+                    } else {
+                        SkillectCard(modifier = Modifier.fillMaxWidth()) {
+                            Text(
+                                if (communityId in uiState.pendingCommunityIds) {
+                                    "Your membership request is awaiting approval."
+                                } else {
+                                    "Join this community to view and start discussions."
+                                },
+                                style = MaterialTheme.typography.bodyMedium,
+                            )
+                        }
+                    }
                 }
             } else {
                 items(uiState.communityPosts, key = { it.id }) { post ->

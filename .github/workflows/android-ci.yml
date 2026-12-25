@@ -5,9 +5,13 @@ on:
     branches:
       - design/skillect-orange-studio-ui
       - feature/stage-a-content-view-tracking
+      - feature/stage-b-profile-creator-analytics
+      - fix/2.2.8-profile-column-compat
   pull_request:
     branches:
       - design/skillect-orange-studio-ui
+      - feature/stage-a-content-view-tracking
+      - feature/stage-b-profile-creator-analytics
   workflow_dispatch:
 
 permissions:

@@ -52,6 +52,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModel
@@ -65,6 +66,7 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.toRoute
 import com.example.AppContainer
+import com.example.SkillectAds
 import com.example.core.config.ThemeMode
 import com.example.core.designsystem.SkillectBrandBadge
 import com.example.core.designsystem.SkillectSnackbarPill
@@ -120,6 +122,7 @@ fun SkillectApp(
     container: AppContainer,
     deepLinkType: String? = null,
     deepLinkEntityId: String? = null,
+    deepLinkEntityType: String? = null,
     onNotificationDeepLinkConsumed: () -> Unit = {},
     authDeepLinkUri: String? = null,
     onAuthDeepLinkConsumed: () -> Unit = {},
@@ -136,6 +139,9 @@ fun SkillectApp(
     val exploreState by exploreVm.uiState.collectAsStateWithLifecycle()
     val msgState by msgVm.uiState.collectAsStateWithLifecycle()
     val profileState by profileVm.uiState.collectAsStateWithLifecycle()
+    val adsCanRequest by SkillectAds.canRequestAds.collectAsStateWithLifecycle()
+    val adsSdkReady by SkillectAds.adsSdkReady.collectAsStateWithLifecycle()
+    val adsContext = LocalContext.current
 
     val navController = rememberNavController()
     val snackbarHostState = remember { SnackbarHostState() }
@@ -144,6 +150,15 @@ fun SkillectApp(
         authState.currentProfile?.id ?: profileState.myProfile?.id ?: ""
     } else {
         ""
+    }
+
+    val isAdultForAds = currentUserId.isNotBlank() &&
+        ((authState.currentProfile ?: profileState.myProfile)?.birthDate?.let { com.example.core.config.AppConfig.calculateAgeYears(it) } ?: 0) >= 18
+    val showFeedAds = isAdultForAds && adsCanRequest && adsSdkReady
+
+    LaunchedEffect(isAdultForAds) {
+        if (isAdultForAds) SkillectAds.requestConsent(adsContext)
+        else SkillectAds.clearAdEligibility()
     }
 
     // Re-register the current device after a persisted session is restored.
@@ -188,6 +203,8 @@ fun SkillectApp(
         }
         if (previousUserId != currentUserId) {
             previousUserId = currentUserId
+            feedVm.cancelCreatorAnalyticsForOtherViewers(currentUserId)
+            profileVm.clearCreatorAnalyticsForAccountChange()
             if (currentUserId.isNotBlank()) {
                 feedVm.refreshAll()
                 exploreVm.refreshExplore()
@@ -198,7 +215,7 @@ fun SkillectApp(
                 msgVm.clearPrivateState()
                 profileVm.clearPrivateState()
                 exploreVm.clearPrivateState()
-                feedVm.clearUserSpecificState()
+                feedVm.clearUserSpecificState(currentUserId)
             }
         }
     }
@@ -219,7 +236,7 @@ fun SkillectApp(
         }
     }
 
-    LaunchedEffect(deepLinkType, deepLinkEntityId, authState.isAuthenticated, authState.isRestoringSession) {
+    LaunchedEffect(deepLinkType, deepLinkEntityId, deepLinkEntityType, authState.isAuthenticated, authState.isRestoringSession) {
         if (!authState.isRestoringSession && deepLinkType != null) {
             if (deepLinkType == "post" && !deepLinkEntityId.isNullOrBlank()) {
                 feedVm.openSharedPost(deepLinkEntityId)
@@ -228,10 +245,14 @@ fun SkillectApp(
             } else if (!authState.isAuthenticated) {
                 authVm.openAuthPrompt(AuthMode.SIGN_IN, "Sign in to view notifications and private messages.")
             } else {
-                if (deepLinkType == "message" && !deepLinkEntityId.isNullOrBlank()) {
-                    navController.navigate(SkillectRoute.ChatDetail(deepLinkEntityId))
-                } else {
-                    navController.navigate(SkillectRoute.Notifications)
+                when {
+                    (deepLinkEntityType == "community" || deepLinkType == "community") && !deepLinkEntityId.isNullOrBlank() ->
+                        navController.navigate(SkillectRoute.CommunityDetail(deepLinkEntityId))
+                    (deepLinkEntityType == "conversation" || deepLinkType == "message") && !deepLinkEntityId.isNullOrBlank() ->
+                        navController.navigate(SkillectRoute.ChatDetail(deepLinkEntityId))
+                    (deepLinkEntityType == "profile" || deepLinkType == "profile") && !deepLinkEntityId.isNullOrBlank() ->
+                        navController.navigate(SkillectRoute.Profile(deepLinkEntityId))
+                    else -> navController.navigate(SkillectRoute.Notifications)
                 }
                 onNotificationDeepLinkConsumed()
             }
@@ -437,6 +458,7 @@ fun SkillectApp(
                                 FeedScreen(
                                     uiState = feedState,
                                     currentUserId = currentUserId,
+                                    showAds = showFeedAds,
                                     unreadNotificationCount = msgState.unreadNotificationsCount,
                                     viewModel = feedVm,
                                     isDarkMode = isDarkActive,
@@ -459,6 +481,9 @@ fun SkillectApp(
                                         navController.navigate(SkillectRoute.Explore)
                                     },
                                     onRequireAuth = requireAuth,
+                                    onEligiblePostView = { postId, visibleTimeMs ->
+                                        feedVm.recordEligiblePostView(currentUserId, postId, visibleTimeMs)
+                                    },
                                 )
                             }
 
@@ -466,6 +491,7 @@ fun SkillectApp(
                                 ShortsScreen(
                                     uiState = feedState,
                                     currentUserId = currentUserId,
+                                    showAds = showFeedAds,
                                     viewModel = feedVm,
                                     onBack = { navController.popBackStack() },
                                     onOpenProfile = { uid -> navController.navigate(SkillectRoute.Profile(uid)) },
@@ -477,6 +503,9 @@ fun SkillectApp(
                                         }
                                     },
                                     onRequireAuth = requireAuth,
+                                    onEligibleShortView = { viewerId, postId, watchTimeMs ->
+                                        feedVm.recordEligibleShortView(viewerId, postId, watchTimeMs)
+                                    },
                                 )
                             }
 
@@ -567,6 +596,13 @@ fun SkillectApp(
                                     viewModel = msgVm,
                                     onBack = { navController.popBackStack() },
                                     onOpenProfile = { uid -> navController.navigate(SkillectRoute.Profile(uid)) },
+                                    onOpenPost = { postId ->
+                                        feedVm.openSharedPost(postId)
+                                        navController.navigate(SkillectRoute.Feed) { launchSingleTop = true }
+                                    },
+                                    onOpenCommunity = { communityId -> navController.navigate(SkillectRoute.CommunityDetail(communityId)) },
+                                    onOpenConversation = { conversationId -> navController.navigate(SkillectRoute.ChatDetail(conversationId)) },
+                                    onOpenMessageRequests = { navController.navigate(SkillectRoute.Messages) { launchSingleTop = true } },
                                     onRequireAuth = requireAuth,
                                 )
                             }
@@ -578,6 +614,13 @@ fun SkillectApp(
                                     currentUserId = currentUserId,
                                     uiState = profileState,
                                     viewModel = profileVm,
+                                    feedUiState = feedState,
+                                    feedViewModel = feedVm,
+                                    onSearchHashtag = { tag ->
+                                        exploreVm.updateQuery(tag)
+                                        exploreVm.refreshExplore()
+                                        navController.navigate(SkillectRoute.Explore)
+                                    },
                                     mediaUploadManager = container.mediaUploadManager,
                                     onOpenSettings = { navController.navigate(SkillectRoute.Settings) },
                                     onOpenConversation = { cid, peerName ->

@@ -14,3 +14,9 @@ verify_jwt = false
 
 [functions.b2-media]
 verify_jwt = false
+
+[functions.creator-analytics]
+verify_jwt = true
+
+[functions.auto-moderate-video]
+verify_jwt = false

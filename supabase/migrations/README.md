@@ -4,6 +4,25 @@ Project: `chohswyxsckpwyzlbzav`
 
 Live database inventory updated on 2026-11-16 after applying profile follow counts and tightening follow-request RPC permissions.
 
+## Current live recheck (2026-12-19)
+
+A read-only Supabase catalog check was performed while reviewing Stage B. This section supersedes the historical migration-count statement above for current status; the detailed table below remains the 2026-11-16 snapshot and is not a complete current migration listing.
+
+- The live `supabase_migrations.schema_migrations` table currently contains **91 recorded migrations**, from `20261106114348` through `20261219121530`.
+- The latest recorded migration is `20261219121530_creator_content_analytics_stage_b`.
+- The Stage B migration `20261219121530_creator_content_analytics_stage_b.sql` is **recorded as applied**.
+- The migration grants the Edge Function's `service_role` direct **SELECT only** on the event table; event insertion is restricted to the `SECURITY DEFINER` RPC. These privileges are installed and were verified against the live catalog.
+- Live catalog checks confirm that `public.creator_content_events` and `public.record_creator_content_event(uuid,uuid,uuid,text,integer)` exist. RLS is enabled; `anon` and `authenticated` cannot read the table or execute the RPC; `service_role` can SELECT and execute the RPC.
+- The migration was applied through Supabase migration deployment. No existing post, profile, or user rows were rewritten.
+
+### Stage B preflight notes
+
+- The migration depends on the live `public.posts` table and the `auth.users` identity table; both were verified before application.
+- Live schema checks confirmed the fields used by the Edge Function for posts, profiles, blocks, follows, community privacy, active community membership, and account enforcement.
+- The live `community_members.status` column exists; the production community visibility policy also uses active membership.
+- The migration history contains later entries than the 2026-11-16 snapshot above. The detailed inventory table below remains a historical snapshot, not a complete current migration listing.
+
+
 ## Migration history
 
 The live `supabase_migrations.schema_migrations` table contains **72 recorded application migrations**, from `20261106114348` through `20261116110209`.
@@ -128,4 +147,51 @@ The following production functions were deployed from the matching source files 
 
 - Security Advisor still reports leaked-password protection disabled. Supabase documents this as a Pro-plan-and-above Auth setting; if this project is on Free, the setting cannot be enabled without upgrading. On an eligible plan, enable it under Authentication → Sign In / Providers → Email. See https://supabase.com/docs/guides/auth/password-security.
 - Two signed-in SECURITY DEFINER RPCs remain flagged: `reject_follow_request` and `resolve_moderation_appeal`. They retain authenticated access for their respective signed-in workflows and perform authorization checks in their function bodies. Do not revoke authenticated execution or convert them to SECURITY INVOKER without a reviewed replacement.
-- Android lint, unit tests, Gradle compilation, and device tests have not been run for the current branch head. Do not treat source inspection or successful Edge Function deployment as Android build verification.
+- GitHub Actions now runs Android lint/unit tests, local Supabase migration replay plus pgTAP tests, Deno unit tests for moderation and Supabase secret-key selection, and an Android emulator launch smoke test. Results must be checked against the latest Stage B commit; cancelled runs do not count as verification. The signed-release job is intentionally skipped and no release APK is produced.
+
+
+## Stage B production deployment (2026-12-19)
+
+- Migration `20261219121530_creator_content_analytics_stage_b` is applied and recorded.
+- `creator-analytics` is ACTIVE at version 1 with JWT verification enabled.
+- `moderator-media-queue` is ACTIVE at version 12 and includes both pending and quarantined media for human review.
+- `submit-video-post` is ACTIVE at version 34. The currently deployed version creates video posts with `moderation_hidden = false` and starts background screening.
+- `review-video-post` is ACTIVE at version 24. Moderator approval saves the media approval before making the post visible and updates both `image_url` and `media_urls` for quarantine-backed media.
+- `media-moderation-callback` is ACTIVE at version 25. The currently deployed callback hides a post on an explicit detected violation, but a provider failure only quarantines the media asset and does not reliably hide the already-published post.
+- Production logs show Sightengine's current account returns HTTP 400 because Video Analysis is not included in its free plan. Therefore, do not treat production frame-level video screening as reliable.
+- Current Stage B branch behavior follows the product instruction to publish videos publicly immediately: `submit-video-post` creates the media asset as approved, creates the post with `moderation_hidden = false`, and returns a published response. It does not wait for Gemini or Sightengine screening. If the media record cannot be linked to the post, the handler now attempts to hide the post and returns an error. This branch behavior has **not** been deployed to production.
+- Android AdMob source integration uses GMA Next-Gen SDK 1.7.0 and UMP 4.0.0. Test app/ad IDs are defaults; release builds require real AdMob IDs and `ADMOB_TEST_MODE=false`. Ads are gated to authenticated users whose stored date of birth confirms age 18 or older, after UMP permits requests. Guests and users aged 16–17 do not receive ads.
+- Android lint and unit tests run in the Android CI workflow. An Android emulator app-launch smoke test is also configured; wait for its final result before treating device smoke testing as complete. No release APK is built.
+
+
+## Private community join requests (Stage B branch work)
+
+- Migration `20261219180000_private_community_join_requests.sql` adds pending membership requests using `community_members.status = 'pending'`.
+- Public community joins remain active immediately. Signed-in users can discover private community listings, but private posts and member lists remain restricted. Private community requests remain pending until an active owner or moderator approves them.
+- Approval changes the membership status to active, which uses the existing member-count trigger. Declining deletes the pending request.
+- Row-level security allows requesters to read their own membership row and community managers to review requests. Approval is guarded so a manager cannot change the requester, community, or role while approving.
+- Android UI and repository code now expose request, pending, approve, and decline actions. Only active members see the group-post action.
+- This migration is committed to the Stage B branch only. It has **not** been applied to Supabase production. The workflow is not usable in the live app until the migration is reviewed/applied and an Android build is tested.
+- Emulator launch testing is configured in GitHub Actions; the workflow must pass on the final branch head. No release APK has been built.
+
+
+## Video moderation code status (Stage B branch work)
+
+- The `auto-moderate-video` Edge Function contains a Gemini-based review implementation, but the current `submit-video-post` handler does not invoke it. It therefore does not gate or delay immediate publication.
+- The moderation function's hold/approve/quarantine logic is dormant unless an authorized caller or future workflow invokes it. Do not describe it as active automatic moderation or require `GEMINI_API_KEY` for the current immediate-publication upload path.
+- The production deployment snapshot above is historical and describes the previously deployed version. The immediate-publication change on this branch has not been deployed.
+- If automatic moderation is reintroduced later, it must be designed so it does not silently override the current immediate-publication requirement without explicit product approval.
+
+## Creator monetization foundation (Stage B branch only)
+
+- Migration `20261220103000_creator_monetization_foundation.sql` adds the 18+ verification record, append-only creator earnings ledger, and manual payout request table. Skillect monetization here means **platform rewards only**; there are no paid assignments, gigs, client jobs, or marketplace workflows.
+- Migration `20261220123000_issue_creator_platform_reward_rpc.sql` lets active administrators issue idempotent platform-funded reward credits only to verified adults. Admin authorization uses the trusted JWT `app_metadata.role = 'admin'` claim and denies accounts with an `account_enforcements` row; it does not depend on nonexistent `profiles.role` or `profiles.account_status` columns. Ad impressions, clicks, and rewarded-ad interactions must never be reward criteria.
+- Migration `20261220140000_secure_creator_payout_transitions.sql` restricts payout status transitions to active administrators using trusted `app_metadata.role` plus the account-enforcement check. A completed payout creates one ledger debit only after an out-of-band transfer succeeds and a transaction reference is supplied.
+- Migration `20261220170000_creator_monetization_self_status.sql` exposes only the signed-in creator's own verification status and 18+ eligibility boolean. It does not reveal verification method, verifier identity, or identity documents.
+- Migration `20261220180000_admin_creator_payout_queue_rpc.sql` exposes the payout review queue only through an RPC that checks the trusted JWT `app_metadata.role = 'admin'` claim and denies accounts with an `account_enforcements` row. It returns operational payout fields only and never exposes payment credentials.
+- The moderation hub now loads that queue independently from moderator permissions. Approve, processing, and paid transitions call the active-admin-only transition RPC; recording `paid` requires a transfer/provider reference after an out-of-band transfer has succeeded. Admin authorization uses the trusted JWT app-metadata role and rejects accounts with an active enforcement row. The Android payout form currently offers INR/UPI only.
+- Creators can read only their own ledger entries and payout requests, and can submit only a fresh payout request. The database independently checks profile DOB, trusted 18+ verification, and available balance. The current Android payout UI and backend schema support India manual UPI in INR only. There is no international Payoneer route in the schema, repository, or UI yet. The selected international onboarding design is for Skillect to generate a stable unique `payee_id`, create a Payoneer-hosted registration link, and track Payoneer's active payee status before any payout. Payout instructions will use that `payee_id` plus a unique client reference and asynchronous provider-status reconciliation. This remains unimplemented pending Payoneer program/API access, supported-country and currency validation, and server-side transfer/reconciliation work. No payment credentials or secrets are stored.
+- Platform reward rates, qualification criteria, and budgets have not been approved. No automatic reward calculation or payment-provider integration is included.
+- The Android creator analytics tab now loads the signed-in creator's eligibility, ledger history, payout requests, and submits payout requests through the authenticated repository. The server-side trigger remains the final authority for adult verification and available balance.
+- The creator wallet groups balances by currency and shows available balance, pending payout reservations, lifetime rewards, earning history, and payout history. The admin payout queue is exposed only after the database confirms active-admin access; status actions follow the database's allowed transition graph.
+- These creator-monetization migrations and app changes are committed to the Stage B branch only. They have **not** been applied to Supabase production. The Stage B CI now includes local Supabase migration replay plus pgTAP payout/reward tests, Deno moderation-decision tests, and Android emulator launch smoke tests. These checks must pass on the final branch head before the PR can be considered ready. The Gemini API secret and real-video moderation test remain blocked until `GEMINI_API_KEY` is configured in Supabase; no production function has been deployed. No release APK has been built.

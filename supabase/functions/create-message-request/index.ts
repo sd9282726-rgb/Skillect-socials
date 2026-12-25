@@ -57,13 +57,17 @@ Deno.serve(async (request: Request) => {
     if (Array.isArray(restrictions) && restrictions.length) return json(403, { error: "Messaging is unavailable for a restricted account" });
     const blocks = await rest(base, service, "blocks?select=id&or=(and(blocker_id.eq." + senderId + ",blocked_id.eq." + recipientId + "),and(blocker_id.eq." + recipientId + ",blocked_id.eq." + senderId + "))&limit=1");
     if (Array.isArray(blocks) && blocks.length) return json(403, { error: "Messaging is unavailable because one account has blocked the other" });
-    const preferences = await rest(base, service, "user_preferences?select=allow_message_requests&user_id=eq." + recipientId + "&limit=1");
-    if (preferences?.[0]?.allow_message_requests === false) return json(403, { error: "This creator is not accepting message requests" });
+    const preferences = await rest(base, service, "user_preferences?select=allow_message_requests,message_privacy&user_id=eq." + recipientId + "&limit=1");
+    const messagePrivacy = preferences?.[0]?.message_privacy || (preferences?.[0]?.allow_message_requests === false ? "nobody" : "everyone");
+    if (messagePrivacy === "nobody" || preferences?.[0]?.allow_message_requests === false) return json(403, { error: "This creator is not accepting messages" });
     const recipientFollowsSender = await rest(base, service, "follows?select=id&follower_id=eq." + recipientId + "&following_id=eq." + senderId + "&limit=1");
-    if (is16To17(recipient.date_of_birth) && (!Array.isArray(recipientFollowsSender) || !recipientFollowsSender.length)) {
-      return json(403, { error: "This 16–17 account only accepts messages from people it follows" });
+    const senderFollowsRecipient = await rest(base, service, "follows?select=id&follower_id=eq." + senderId + "&following_id=eq." + recipientId + "&limit=1");
+    const isMutual = Array.isArray(recipientFollowsSender) && recipientFollowsSender.length > 0 && Array.isArray(senderFollowsRecipient) && senderFollowsRecipient.length > 0;
+    if (messagePrivacy === "mutual_connections" && !isMutual) return json(403, { error: "This creator only accepts messages from mutual connections" });
+    if (is16To17(recipient.date_of_birth) && !isMutual) {
+      return json(403, { error: "This 16–17 account only accepts messages from mutual connections" });
     }
-    if (Array.isArray(recipientFollowsSender) && recipientFollowsSender.length) return json(409, { error: "This creator can receive a direct message. Refresh the profile and try again." });
+    if (isMutual) return json(409, { error: "You are mutual connections. Open the direct conversation to message this creator." });
     // Private profiles may receive a message request from a non-follower.
     // The recipient decides whether to accept or decline; existing age, block,
     // moderation, rate-limit and messaging-preference checks still apply.

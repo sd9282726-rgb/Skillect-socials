@@ -191,11 +191,34 @@ data class PostDto(
     @Json(name = "comments_count") val commentsCount: Int = 0,
     @Json(name = "reposts_count") val repostsCount: Int = 0,
     @Json(name = "moderation_status") val moderationStatus: String = "approved",
+    @Json(name = "moderation_hidden") val moderationHidden: Boolean = false,
     @Json(name = "is_edited") val isEdited: Boolean = false,
     @Json(name = "created_at") val createdAt: String = "",
     val author: ProfileDto? = null,
     @Json(name = "poll_options") val pollOptions: List<PollOptionDto> = emptyList(),
 )
+
+@JsonClass(generateAdapter = true)
+data class CreatorAnalyticsDailyDto(val date: String = "", val views: Int = 0)
+
+@JsonClass(generateAdapter = true)
+data class CreatorAnalyticsTopPostDto(
+    @Json(name = "postId") val postId: String = "",
+    val title: String = "",
+    val views: Int = 0,
+    @Json(name = "watchTimeMs") val watchTimeMs: Long = 0L,
+)
+
+@JsonClass(generateAdapter = true)
+data class CreatorAnalyticsSummaryDto(
+    @Json(name = "totalViews") val totalViews: Int = 0,
+    @Json(name = "totalWatchTimeMs") val totalWatchTimeMs: Long = 0L,
+    val daily: List<CreatorAnalyticsDailyDto> = emptyList(),
+    val topPosts: List<CreatorAnalyticsTopPostDto> = emptyList(),
+)
+
+@JsonClass(generateAdapter = true)
+data class CreatorAnalyticsRecordResponseDto(val accepted: Boolean = false)
 
 @JsonClass(generateAdapter = true)
 data class CreatePostRequest(
@@ -403,15 +426,25 @@ data class SendMessageRequest(
 @JsonClass(generateAdapter = true)
 data class NotificationDto(
     val id: String,
-    @Json(name = "user_id") val recipientId: String = "",
+    @Json(name = "user_id") val userId: String = "",
     @Json(name = "actor_id") val actorId: String? = null,
     val type: String = "activity",
     @Json(name = "entity_id") val entityId: String? = null,
-    val title: String = "",
-    @Json(name = "message") val body: String = "",
+    @Json(name = "entity_type") val entityType: String? = null,
+    val message: String = "",
     @Json(name = "read") val isRead: Boolean = false,
     @Json(name = "created_at") val createdAt: String = "",
     val actor: ProfileDto? = null,
+)
+
+@JsonClass(generateAdapter = true)
+data class FollowRequestDto(
+    val id: String,
+    @Json(name = "requester_id") val requesterId: String,
+    @Json(name = "target_id") val targetId: String,
+    val status: String = "pending",
+    @Json(name = "created_at") val createdAt: String = "",
+    val requester: ProfileDto? = null,
 )
 
 @JsonClass(generateAdapter = true)
@@ -604,4 +637,53 @@ data class CreateDirectConversationParams(
 data class DeviceTokenRpcParams(
     @Json(name = "p_fcm_token") val fcmToken: String,
     @Json(name = "p_platform") val platform: String = "android",
+)
+
+@JsonClass(generateAdapter = true)
+data class CreatorMonetizationStatusDto(
+    @Json(name = "verification_status") val verificationStatus: String = "unverified",
+    val eligible: Boolean = false,
+)
+
+@JsonClass(generateAdapter = true)
+data class CreatorEarningEntryDto(
+    val id: String,
+    @Json(name = "earning_source") val earningSource: String,
+    @Json(name = "entry_kind") val entryKind: String,
+    @Json(name = "amount_minor") val amountMinor: Long,
+    val currency: String,
+    @Json(name = "balance_status") val balanceStatus: String = "available",
+    val description: String = "",
+    @Json(name = "created_at") val createdAt: String = "",
+)
+
+@JsonClass(generateAdapter = true)
+data class CreatorPayoutRequestDto(
+    val id: String,
+    @Json(name = "payout_method") val payoutMethod: String,
+    @Json(name = "amount_minor") val amountMinor: Long,
+    val currency: String,
+    val status: String,
+    @Json(name = "requested_at") val requestedAt: String = "",
+    @Json(name = "processed_at") val processedAt: String? = null,
+)
+
+@JsonClass(generateAdapter = true)
+data class AdminCreatorPayoutRequestDto(
+    val id: String,
+    @Json(name = "creator_id") val creatorId: String,
+    @Json(name = "payout_method") val payoutMethod: String,
+    @Json(name = "amount_minor") val amountMinor: Long,
+    val currency: String,
+    val status: String,
+    @Json(name = "requested_at") val requestedAt: String = "",
+    @Json(name = "processed_at") val processedAt: String? = null,
+)
+
+@JsonClass(generateAdapter = true)
+data class CreateCreatorPayoutRequestDto(
+    @Json(name = "creator_id") val creatorId: String,
+    @Json(name = "payout_method") val payoutMethod: String,
+    @Json(name = "amount_minor") val amountMinor: Long,
+    val currency: String,
 )

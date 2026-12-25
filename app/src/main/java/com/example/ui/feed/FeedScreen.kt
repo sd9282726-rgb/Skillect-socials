@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -97,6 +98,7 @@ import com.example.core.designsystem.SkillectCard
 import com.example.core.designsystem.SkillectCrimson
 import com.example.core.designsystem.SkillectOutlinedButton
 import com.example.core.designsystem.SkillectPrimaryButton
+import com.example.SkillectNativeAd
 import com.example.core.media.UploadProgressState
 import com.example.core.media.VideoPlayerBox
 import com.example.core.network.PostDto
@@ -109,6 +111,7 @@ import kotlinx.coroutines.launch
 fun FeedScreen(
     uiState: FeedUiState,
     currentUserId: String,
+    showAds: Boolean = false,
     unreadNotificationCount: Int,
     viewModel: FeedViewModel,
     isDarkMode: Boolean = true,
@@ -500,7 +503,7 @@ fun FeedScreen(
                         }
                     }
                 } else {
-                    items(uiState.posts, key = { it.id }) { post ->
+                    itemsIndexed(uiState.posts, key = { _, post -> post.id }) { index, post ->
                         PostCard(
                             post = post,
                             currentUserId = currentUserId,
@@ -548,6 +551,13 @@ fun FeedScreen(
                                 else reportTarget = post
                             },
                         )
+                        if (showAds && index == 6) {
+                            SkillectNativeAd(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                            )
+                        }
                     }
 
                     if (uiState.hasMore) {
@@ -796,6 +806,7 @@ fun CommentsBottomSheet(
     viewModel: FeedViewModel,
     onOpenProfile: (String) -> Unit,
     onRequireAuth: (createAccount: Boolean, reason: String) -> Unit,
+    onCommentCountChanged: (postId: String, delta: Int) -> Unit = { _, _ -> },
 ) {
     uiState.activeCommentsPost ?: return
     ModalBottomSheet(onDismissRequest = viewModel::closeComments) {
@@ -907,6 +918,7 @@ fun CommentsBottomSheet(
                         onClick = {
                             viewModel.submitComment(draftComment, replyToId) { saved ->
                                 if (saved) {
+                                    onCommentCountChanged(uiState.activeCommentsPost?.id.orEmpty(), 1)
                                     draftComment = ""
                                     replyToId = null
                                 }

@@ -12,6 +12,16 @@ create table if not exists public.stories (
         check (split_part(media_url, '/', 1) = author_id::text)
 );
 
+-- Existing projects may already have stories from migration 0002, where this
+-- moderation column did not exist. Preserve those existing stories as approved
+-- while requiring moderation for newly created stories.
+alter table public.stories
+    add column if not exists moderation_status text not null default 'approved'
+    check (moderation_status in ('pending', 'approved', 'rejected'));
+
+alter table public.stories
+    alter column moderation_status set default 'pending';
+
 create index if not exists stories_active_by_author_created
     on public.stories (author_id, created_at desc);
 
@@ -51,7 +61,11 @@ using (
                       and f.following_id = stories.author_id
                 )
             )
-            and not private.is_blocked_between(author_id)
+            and not exists (
+                select 1 from public.blocks b
+                where (b.blocker_id = (select auth.uid()) and b.blocked_id = stories.author_id)
+                   or (b.blocker_id = stories.author_id and b.blocked_id = (select auth.uid()))
+            )
         )
     )
 );
@@ -61,7 +75,11 @@ create policy "skillect_stories_owner_insert"
 on public.stories for insert to authenticated
 with check (
     author_id = (select auth.uid())
-    and private.is_profile_onboarded()
+    and exists (
+        select 1 from public.profiles p
+        where p.id = (select auth.uid())
+          and p.account_status = 'active'
+    )
     and split_part(media_url, '/', 1) = (select auth.uid())::text
 );
 
@@ -127,7 +145,11 @@ using (
                             and f.following_id = s.author_id
                       )
                   )
-                  and not private.is_blocked_between(s.author_id)
+                  and not exists (
+                      select 1 from public.blocks b
+                      where (b.blocker_id = (select auth.uid()) and b.blocked_id = s.author_id)
+                         or (b.blocker_id = s.author_id and b.blocked_id = (select auth.uid()))
+                  )
               )
           )
     )

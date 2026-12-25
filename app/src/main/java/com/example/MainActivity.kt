@@ -66,6 +66,7 @@ class MainActivity : ComponentActivity() {
     private var deepLinkUriState by androidx.compose.runtime.mutableStateOf<String?>(null)
     private var deepLinkTypeState by androidx.compose.runtime.mutableStateOf<String?>(null)
     private var deepLinkEntityIdState by androidx.compose.runtime.mutableStateOf<String?>(null)
+    private var deepLinkEntityTypeState by androidx.compose.runtime.mutableStateOf<String?>(null)
 
     private fun readNotificationDeepLink(intent: Intent?) {
         val uri = intent?.data
@@ -88,6 +89,7 @@ class MainActivity : ComponentActivity() {
         val incomingType = intent?.getStringExtra("deep_link_type") ?: intent?.getStringExtra("type")
         deepLinkTypeState = if (incomingType == "new_message") "message" else incomingType
         deepLinkEntityIdState = intent?.getStringExtra("deep_link_entity_id") ?: intent?.getStringExtra("entity_id")
+        deepLinkEntityTypeState = intent?.getStringExtra("deep_link_entity_type") ?: intent?.getStringExtra("entity_type")
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -102,7 +104,8 @@ class MainActivity : ComponentActivity() {
                 container = app.container,
                 deepLinkType = deepLinkTypeState,
                 deepLinkEntityId = deepLinkEntityIdState,
-                onNotificationDeepLinkConsumed = { deepLinkTypeState = null; deepLinkEntityIdState = null },
+                deepLinkEntityType = deepLinkEntityTypeState,
+                onNotificationDeepLinkConsumed = { deepLinkTypeState = null; deepLinkEntityIdState = null; deepLinkEntityTypeState = null },
                 authDeepLinkUri = deepLinkUriState,
                 onAuthDeepLinkConsumed = { deepLinkUriState = null },
             )

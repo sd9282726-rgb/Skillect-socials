@@ -11,6 +11,7 @@ import com.example.core.network.SavedCollectionDto
 import com.example.data.repository.BackendNotConfiguredException
 import com.example.data.repository.FeedTab
 import com.example.data.repository.SkillectRepository
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
@@ -19,6 +20,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import java.util.concurrent.ConcurrentHashMap
 
 data class FeedUiState(
     val selectedTab: FeedTab = FeedTab.RECOMMENDED,
@@ -64,6 +66,7 @@ class FeedViewModel(
     private var feedLoadJob: Job? = null
     private var feedRequestGeneration: Long = 0L
     private var shortVideosLoadJob: Job? = null
+    private val creatorAnalyticsJobs = ConcurrentHashMap<Job, String>()
     private var shortVideosLoaded = false
     private val feedCache = mutableMapOf<FeedTab, List<PostDto>>()
     private val commentsCache = mutableMapOf<String, List<CommentDto>>()
@@ -80,6 +83,31 @@ class FeedViewModel(
                 }
             }
         }
+    }
+
+    fun recordEligiblePostView(viewerId: String, postId: String, visibleTimeMs: Long) {
+        if (viewerId.isBlank() || postId.isBlank() || visibleTimeMs < 2_000L) return
+        val job = viewModelScope.launch(start = CoroutineStart.LAZY) {
+            repository.recordCreatorContentEvent(viewerId, postId, "feed_view", visibleTimeMs)
+        }
+        creatorAnalyticsJobs[job] = viewerId
+        job.invokeOnCompletion { creatorAnalyticsJobs.remove(job) }
+        job.start()
+    }
+
+    fun recordEligibleShortView(viewerId: String, postId: String, watchTimeMs: Long) {
+        if (viewerId.isBlank() || postId.isBlank() || watchTimeMs < 5_000L) return
+        val job = viewModelScope.launch(start = CoroutineStart.LAZY) {
+            repository.recordCreatorContentEvent(
+                viewerId,
+                postId,
+                "short_playback",
+                watchTimeMs.coerceAtMost(300_000L),
+            )
+        }
+        creatorAnalyticsJobs[job] = viewerId
+        job.invokeOnCompletion { creatorAnalyticsJobs.remove(job) }
+        job.start()
     }
 
     fun selectTab(tab: FeedTab) {
@@ -104,7 +132,19 @@ class FeedViewModel(
         loadViewerInteractions()
     }
 
-    fun clearUserSpecificState() {
+    fun cancelCreatorAnalyticsForOtherViewers(activeViewerId: String) {
+        // Preserve submissions already started for the newly active account;
+        // only cancel work that belongs to a previous session.
+        creatorAnalyticsJobs.entries
+            .filter { it.value != activeViewerId }
+            .forEach { (job, _) ->
+                job.cancel()
+                creatorAnalyticsJobs.remove(job)
+            }
+    }
+
+    fun clearUserSpecificState(activeViewerId: String) {
+        cancelCreatorAnalyticsForOtherViewers(activeViewerId)
         commentsLoadJob?.cancel()
         commentsLoadJob = null
         _uiState.update {
@@ -260,7 +300,7 @@ class FeedViewModel(
         }
     }
 
-    fun toggleLike(post: PostDto) {
+    fun toggleLike(post: PostDto, onResult: (Boolean) -> Unit = {}) {
         val snapshot = _uiState.value
         if (post.id in snapshot.pendingLikePostIds) return
         val wasLiked = post.id in snapshot.likedPostIds
@@ -281,6 +321,7 @@ class FeedViewModel(
             repository.setPostLike(post.id, shouldLike).fold(
                 onSuccess = {
                     _uiState.update { it.copy(pendingLikePostIds = it.pendingLikePostIds - post.id) }
+                    onResult(true)
                 },
                 onFailure = { err ->
                     _uiState.update { state ->
@@ -295,8 +336,17 @@ class FeedViewModel(
                             snackbarMessage = err.message,
                         )
                     }
+                    onResult(false)
                 },
             )
+        }
+    }
+
+    fun setFollowStateLocally(userId: String, isFollowing: Boolean) {
+        _uiState.update { state ->
+            val updated = state.followingIds.toMutableSet()
+            if (isFollowing) updated.add(userId) else updated.remove(userId)
+            state.copy(followingIds = updated)
         }
     }
 
