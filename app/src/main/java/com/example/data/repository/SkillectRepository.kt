@@ -439,7 +439,12 @@ class SkillectRepository(
         if (uid.isBlank()) return@guardConfigured Result.success(null)
         val resp = postgrestApi.getProfiles(idFilter = "eq.$uid", limit = 1)
         if (!resp.isSuccessful) return@guardConfigured Result.failure(IllegalStateException(resp.parseError()))
-        Result.success(resp.body()?.firstOrNull())
+        val profile = resp.body()?.firstOrNull() ?: return@guardConfigured Result.success(null)
+        val birthResponse = postgrestApi.getMyProfileBirthDate()
+        if (!birthResponse.isSuccessful) return@guardConfigured Result.failure(IllegalStateException(birthResponse.parseError()))
+        val ownProfile = profile.copy(dateOfBirth = birthResponse.body())
+        profileByIdCache[uid] = ownProfile
+        Result.success(ownProfile)
     }
 
     fun cachedProfileById(userId: String): ProfileDto? = profileByIdCache[userId]
@@ -447,10 +452,15 @@ class SkillectRepository(
     suspend fun fetchProfileById(userId: String): Result<ProfileDto?> = guardConfigured {
         val resp = postgrestApi.getProfiles(idFilter = "eq.$userId", limit = 1)
         if (!resp.isSuccessful) return@guardConfigured Result.failure(IllegalStateException(resp.parseError()))
-        val profile = resp.body()?.firstOrNull() ?: run {
+        var profile = resp.body()?.firstOrNull() ?: run {
             val preview = postgrestApi.getPrivateProfilePreview(mapOf("p_profile_id" to userId))
             if (!preview.isSuccessful) return@guardConfigured Result.failure(IllegalStateException(preview.parseError()))
             preview.body()?.firstOrNull()
+        }
+        if (profile != null && userId == sessionStore.currentSession().userId) {
+            val birthResponse = postgrestApi.getMyProfileBirthDate()
+            if (!birthResponse.isSuccessful) return@guardConfigured Result.failure(IllegalStateException(birthResponse.parseError()))
+            profile = profile.copy(dateOfBirth = birthResponse.body())
         }
         if (profile != null) profileByIdCache[userId] = profile
         Result.success(profile)
@@ -512,8 +522,11 @@ class SkillectRepository(
         }
         val saved = savedResponse.body()?.firstOrNull()
             ?: return@guardConfigured Result.failure(IllegalStateException("We couldn’t finish saving your profile. Please try again."))
-        profileByIdCache[uid] = saved
-        Result.success(saved)
+        val birthResponse = postgrestApi.getMyProfileBirthDate()
+        if (!birthResponse.isSuccessful) return@guardConfigured Result.failure(IllegalStateException(birthResponse.parseError()))
+        val savedWithPrivateBirthDate = saved.copy(dateOfBirth = birthResponse.body() ?: birth)
+        profileByIdCache[uid] = savedWithPrivateBirthDate
+        Result.success(savedWithPrivateBirthDate)
     }
 
     suspend fun updateProfileFields(userId: String, updates: Map<String, Any?>): Result<ProfileDto> = guardConfigured {
@@ -521,9 +534,14 @@ class SkillectRepository(
         if (userId != uid) return@guardConfigured Result.failure(IllegalArgumentException("You can only edit your own profile."))
         val existingResponse = postgrestApi.getProfiles(idFilter = "eq.$uid", limit = 1)
         if (!existingResponse.isSuccessful) return@guardConfigured Result.failure(IllegalStateException(existingResponse.parseError()))
-        val existing = existingResponse.body()?.firstOrNull()
+        val existingRow = existingResponse.body()?.firstOrNull()
             ?: return@guardConfigured Result.failure(IllegalStateException("Your profile could not be found."))
+        val birthResponse = postgrestApi.getMyProfileBirthDate()
+        if (!birthResponse.isSuccessful) return@guardConfigured Result.failure(IllegalStateException(birthResponse.parseError()))
+        val existing = existingRow.copy(dateOfBirth = birthResponse.body())
         val sanitized = updates.toMutableMap()
+        sanitized.remove("date_of_birth")
+        sanitized.remove("email")
         if (sanitized.containsKey("region_label") && !sanitized.containsKey("location")) {
             sanitized["location"] = sanitized.remove("region_label")
         }
@@ -577,8 +595,9 @@ class SkillectRepository(
         }
         val savedResponse = postgrestApi.getProfiles(idFilter = "eq.$uid", limit = 1)
         if (!savedResponse.isSuccessful) return@guardConfigured Result.failure(IllegalStateException(savedResponse.parseError()))
-        val saved = savedResponse.body()?.firstOrNull()
+        val savedRow = savedResponse.body()?.firstOrNull()
             ?: return@guardConfigured Result.failure(IllegalStateException("We couldn’t finish updating your profile. Please try again."))
+        val saved = savedRow.copy(dateOfBirth = birthResponse.body())
 
         val unpersistedFields = sanitized.keys.filter { key ->
             val expected = sanitized[key]
